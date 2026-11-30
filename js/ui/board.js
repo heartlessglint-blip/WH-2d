@@ -1,0 +1,708 @@
+(function (global) {
+  'use strict';
+
+  var WH = (global.WH = global.WH || {});
+  WH.ui = WH.ui || {};
+
+  var React = global.React;
+  var html = global.htm.bind(React.createElement);
+
+  function unpack(params) {
+    var p = params || {};
+    return {
+      state: p.state || {},
+      ctx: p.ctx || {},
+      actions: p.actions || {}
+    };
+  }
+
+  function normBoard(ctx) {
+    var b = ctx && ctx.board;
+    if (b && b.W != null && b.H != null) {
+      return { W: b.W, H: b.H };
+    }
+    if (WH.mapsAPI && typeof WH.mapsAPI.boardForPoints === 'function') {
+      var pts = (ctx && ctx.cfg && ctx.cfg.points) || 1000;
+      return WH.mapsAPI.boardForPoints(pts);
+    }
+    return { W: 44, H: 44 };
+  }
+
+  function normTerrain(ctx) {
+    var raw = (ctx && ctx.terrain) || {};
+    var walls = Array.isArray(raw.wall)
+      ? raw.wall
+      : []
+          .concat(raw.wallx || [])
+          .concat(raw.wally || [])
+          .concat(raw.lwall || []);
+    return {
+      obj: Array.isArray(raw.obj) ? raw.obj : [],
+      ruin: Array.isArray(raw.ruin) ? raw.ruin : [],
+      crater: Array.isArray(raw.crater)
+        ? raw.crater
+        : (Array.isArray(raw.cra) ? raw.cra : []),
+      wall: walls
+    };
+  }
+
+  function getAllModels(ctx, units) {
+    if (ctx && Array.isArray(ctx.all)) return ctx.all;
+    return (units || []).reduce(function (acc, u) {
+      (u.models || []).forEach(function (m) {
+        acc.push(Object.assign({}, m, { p: u.p }));
+      });
+      return acc;
+    }, []);
+  }
+
+  function findUnitOf(mid, units, actions) {
+    if (actions && typeof actions.unitOf === 'function') return actions.unitOf(mid);
+    return (units || []).find(function (u) {
+      return (u.models || []).some(function (m) { return m.id === mid; });
+    });
+  }
+
+  function getHoverProps(actions, d, k) {
+    if (actions && typeof actions.hv === 'function') return actions.hv(d, k);
+    return {};
+  }
+
+  function resolveZoneRect(mapId, p, board) {
+    if (WH.mapsAPI && typeof WH.mapsAPI.zoneRect === 'function') {
+      return WH.mapsAPI.zoneRect(mapId, p, board);
+    }
+    var mapDef = (WH.maps && WH.maps[mapId]) || (WH.maps && WH.maps.dow);
+    if (mapDef && typeof mapDef.zoneRect === 'function') {
+      return mapDef.zoneRect(p, board);
+    }
+    var zd = board.H >= 60 ? 15 : 11;
+    return p === 0 ? [0, board.H - zd, board.W, board.H] : [0, 0, board.W, zd];
+  }
+
+  function isTerrainObj(o, terrain) {
+    if (WH.mapsAPI && typeof WH.mapsAPI.isTerrainObjective === 'function') {
+      return WH.mapsAPI.isTerrainObjective(o, terrain);
+    }
+    if (WH.mapsAPI && typeof WH.mapsAPI.terrainGroupAt === 'function') {
+      return !!(WH.mapsAPI.terrainGroupAt(o, terrain.ruin) || WH.mapsAPI.terrainGroupAt(o, terrain.crater));
+    }
+    return false;
+  }
+
+  function buildBadIdSet(state, au) {
+    if (state.badIds instanceof Set) return state.badIds;
+    if (Array.isArray(state.badIds)) return new Set(state.badIds);
+
+    var ids = Array.isArray(state.badB) ? state.badB.slice() : [];
+    var G = WH.geometry || {};
+    if (au && Array.isArray(au.models) && G.coh) {
+      var placed = au.models.filter(function (m) { return m.placed; });
+      if (placed.length === au.n) {
+        var cr = G.coh(placed);
+        if (cr && cr.bad) {
+          cr.bad.forEach(function (idx) {
+            if (placed[idx]) ids.push(placed[idx].id);
+          });
+        }
+      }
+    }
+    return new Set(ids);
+  }
+
+  function checkSelected(id, state, units, actions) {
+    if (state.step === 'battle' && state.mu && state.phase !== 'Movement') {
+      var uSel = findUnitOf(id, units, actions);
+      if (uSel && uSel.id === state.mu) return true;
+    }
+    if (actions && typeof actions.isSel === 'function') return actions.isSel(id);
+    if (state.sel === id) return true;
+    if (Array.isArray(state.ms) && state.ms.indexOf(id) >= 0) return true;
+    if (state.al) {
+      var u = findUnitOf(id, units, actions);
+      if (u && u.id === state.al.uid) return true;
+    }
+    return false;
+  }
+
+  function pileCheckFallback(ids, dx, dy, state, ctx, units, all) {
+    var R = WH.rules || {};
+    var pin = state.pin;
+    if (!pin || !ids || !ids.length || !R.pileErr) return '';
+    var u = findUnitOf(ids[0], units);
+    if (!u || u.id !== pin.uid) return 'Select the unit that is piling in.';
+    var oth = all.filter(function (o) { return ids.indexOf(o.id) < 0; });
+    for (var i = 0; i < ids.length; i++) {
+      var id = ids[i];
+      var m = (u.models || []).find(function (q) { return q.id === id; });
+      if (!m || !pin.start || !pin.start[id]) continue;
+      var err = R.pileErr(u, m, pin.start[id], { x: m.x + dx, y: m.y + dy }, oth, ctx);
+      if (err) return err;
+    }
+    return '';
+  }
+
+  /* ---- Ruler Overlay ---- */
+
+  function rulerEl(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var ctx = u.ctx;
+    var rm = state.rm;
+    if (!rm) return null;
+
+    var board = normBoard(ctx);
+    var H = board.H;
+    var mx = (rm.x0 + rm.x1) / 2;
+    var my = H - (rm.y0 + rm.y1) / 2;
+    var label = Math.hypot(rm.x1 - rm.x0, rm.y1 - rm.y0).toFixed(1) + '"';
+
+    return html`<g pointerEvents="none">
+      <line x1=${rm.x0} y1=${H - rm.y0} x2=${rm.x1} y2=${H - rm.y1} stroke="#fff" strokeWidth=".5" opacity=".8"/>
+      <line x1=${rm.x0} y1=${H - rm.y0} x2=${rm.x1} y2=${H - rm.y1} stroke="var(--ink)" strokeWidth=".22" strokeDasharray=".7 .4"/>
+      <circle cx=${rm.x0} cy=${H - rm.y0} r=".4" fill="var(--ink)" stroke="#fff" strokeWidth=".15"/>
+      <circle cx=${rm.x1} cy=${H - rm.y1} r=".4" fill="var(--ink)" stroke="#fff" strokeWidth=".15"/>
+      <rect x=${mx - 2.2} y=${my - 1.5} width="4.4" height="1.8" rx=".3" fill="var(--panel)" stroke="var(--ink)" strokeWidth=".12"/>
+      <text x=${mx} y=${my - 0.15} fontSize="1.2" textAnchor="middle" fill="var(--ink)" fontWeight="700">${label}</text>
+    </g>`;
+  }
+
+  /* ---- Battle Tactical Overlays ---- */
+
+  function overlay(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var ctx = u.ctx;
+    var actions = u.actions;
+
+    if (state.step !== 'battle') return null;
+
+    var G = WH.geometry || {};
+    var R = WH.rules || {};
+    var board = normBoard(ctx);
+    var terrain = normTerrain(ctx);
+    var H = board.H;
+    var units = ctx.units || state.units || [];
+    var all = getAllModels(ctx, units);
+    var phase = ctx.phase || state.phase || '';
+    var mvUnit = units.find(function (x) { return x.id === state.mu; }) || null;
+    var ms = Array.isArray(state.ms) ? state.ms : [];
+    var pv = state.pv || null;
+    var pin = state.pin || null;
+    var dis = state.dis || null;
+    var hov = state.hov || null;
+    var aiTrails = Array.isArray(state.aiTrails) ? state.aiTrails : [];
+    var rsU = units.find(function (x) { return x.id === state.rs && (x.status === 'reserves' || x.js); }) || null;
+
+    var isRect = G.isR || function () { return false; };
+    var rOfFn = G.rOf || function (o) { return (o && o.r) || 0.7; };
+    var armedFn = R.armed || function () { return true; };
+    var eligMFn = G.eligM || function () { return false; };
+    var maxMvFn = R.maxMv || function () { return 0; };
+
+    var els = [];
+
+    // Battle-layer solid walls
+    terrain.wall.forEach(function (w, i) {
+      els.push(html`<rect key=${'w' + i} x=${w.x0} y=${H - w.y1} width=${w.x1 - w.x0} height=${w.y1 - w.y0}
+        fill="var(--ink)" opacity=".6" pointerEvents="none"/>`);
+    });
+
+    // AI movement trails
+    aiTrails.forEach(function (t, i) {
+      (t.oldModels || []).forEach(function (m, j) {
+        els.push(html`<circle key=${'tg' + i + '_' + j} cx=${m.x} cy=${H - m.y} r=${m.r}
+          fill="var(--p1)" opacity="0.35" pointerEvents="none"/>`);
+      });
+      if (t.fromCen && t.toCen) {
+        els.push(html`<line key=${'tl' + i} x1=${t.fromCen.x} y1=${H - t.fromCen.y} x2=${t.toCen.x} y2=${H - t.toCen.y}
+          stroke="var(--p1)" strokeWidth=".2" strokeDasharray=".3 .5" pointerEvents="none"/>`);
+      }
+    });
+
+    // Shooting Phase: valid target rings & declared weapon aim lines
+    if (phase === 'Shooting' && mvUnit && mvUnit.status === 'placed' && !mvUnit.selectedToShoot && !state.aiTurn) {
+      var shootPlan = state.shootPlan || {};
+      var validShootTids = new Set();
+      (R.WPof ? R.WPof(mvUnit, ctx) : []).forEach(function (w) {
+        if (w.t !== 'r' || !R.usable(w) || (R.cant && R.cant(mvUnit, w, ctx)) || (mvUnit.shot || []).indexOf(w.n) >= 0) return;
+        (R.tgts ? R.tgts(mvUnit, w, ctx) : []).forEach(function (z) { validShootTids.add(z.t.id); });
+      });
+      var plannedCounts = {};
+      Object.keys(shootPlan).forEach(function (wn) {
+        var tid = shootPlan[wn];
+        if (tid) plannedCounts[tid] = (plannedCounts[tid] || 0) + 1;
+      });
+      var shooterCen = G.cen ? G.cen(mvUnit) : null;
+
+      units.forEach(function (tu) {
+        if (tu.p === mvUnit.p || tu.status !== 'placed' || !(tu.models && tu.models.length)) return;
+        var pCnt = plannedCounts[tu.id] || 0;
+        var isValidT = validShootTids.has(tu.id);
+        if (!pCnt && !isValidT) return;
+        tu.models.forEach(function (tm) {
+          if (tm.placed === false) return;
+          var tr = rOfFn(tm) + 0.32;
+          els.push(html`<circle key=${'sht_' + tm.id} cx=${tm.x} cy=${H - tm.y} r=${tr}
+            fill="none" stroke=${pCnt ? 'var(--bad)' : '#f2c94c'} strokeWidth=${pCnt ? 0.22 : 0.14}
+            strokeDasharray=${pCnt ? undefined : '.35 .25'} pointerEvents="none"/>`);
+        });
+        if (pCnt && shooterCen && G.cen) {
+          var tCen = G.cen(tu);
+          var midX = (shooterCen.x + tCen.x) / 2;
+          var midY = H - (shooterCen.y + tCen.y) / 2;
+          els.push(html`<line key=${'shl_' + tu.id} x1=${shooterCen.x} y1=${H - shooterCen.y} x2=${tCen.x} y2=${H - tCen.y}
+            stroke="var(--bad)" strokeWidth=".18" strokeDasharray=".5 .3" pointerEvents="none"/>`);
+          els.push(html`<text key=${'shtx_' + tu.id} x=${midX} y=${midY - 0.35} fontSize="1.0" fontWeight="700"
+            textAnchor="middle" fill="var(--bad)" pointerEvents="none">${pCnt} wpn${pCnt > 1 ? 's' : ''}</text>`);
+        }
+      });
+    }
+
+    // Charge Phase: 12" eligible target rings & declared charge vector lines
+    if (phase === 'Charge' && mvUnit && mvUnit.status === 'placed' && !mvUnit.chg && !(R.cantCh && R.cantCh(mvUnit, ctx)) && !state.aiTurn) {
+      var ctList = Array.isArray(state.ct) ? state.ct : [];
+      var chTgts = R.chTargets ? R.chTargets(mvUnit, ctx) : [];
+      var chMap = {};
+      chTgts.forEach(function (x) { chMap[x.t.id] = x; });
+      var chCen = G.cen ? G.cen(mvUnit) : null;
+
+      units.forEach(function (tu) {
+        var info = chMap[tu.id];
+        if (!info || !(tu.models && tu.models.length)) return;
+        var picked = ctList.indexOf(tu.id) >= 0;
+        tu.models.forEach(function (tm) {
+          if (tm.placed === false) return;
+          els.push(html`<circle key=${'cht_' + tm.id} cx=${tm.x} cy=${H - tm.y} r=${rOfFn(tm) + 0.32}
+            fill="none" stroke=${picked ? '#f28c18' : '#f2c94c'} strokeWidth=${picked ? 0.24 : 0.14}
+            strokeDasharray=${picked ? undefined : '.35 .25'} pointerEvents="none"/>`);
+        });
+        if (picked && chCen && G.cen) {
+          var tCenC = G.cen(tu);
+          var needRoll = Math.max(2, Math.ceil(info.d - info.e));
+          els.push(html`<line key=${'chl_' + tu.id} x1=${chCen.x} y1=${H - chCen.y} x2=${tCenC.x} y2=${H - tCenC.y}
+            stroke="#f28c18" strokeWidth=".2" strokeDasharray=".5 .3" pointerEvents="none"/>`);
+          els.push(html`<text key=${'chtx_' + tu.id} x=${(chCen.x + tCenC.x) / 2} y=${H - (chCen.y + tCenC.y) / 2 - 0.35}
+            fontSize="1.05" fontWeight="700" textAnchor="middle" fill="#f28c18" pointerEvents="none">${needRoll}+ charge</text>`);
+        }
+      });
+    }
+
+    // Fight eligibility rings & 3" Pile In / Consolidate limit rings
+    if (phase === 'Fight' && mvUnit && mvUnit.status === 'placed') {
+      var ens = all.filter(function (o) { return o.placed !== false && o.p !== mvUnit.p; });
+      (mvUnit.models || []).forEach(function (m) {
+        var ok = armedFn(mvUnit, m) && eligMFn(mvUnit, m, ens);
+        els.push(html`<circle key=${'e' + m.id} cx=${m.x} cy=${H - m.y} r=${rOfFn(m) + 0.3}
+          fill="none" stroke=${ok ? 'var(--ok)' : 'var(--mute)'} strokeWidth=".15"
+          strokeDasharray=${ok ? undefined : '.3 .2'} pointerEvents="none"/>`);
+        if (pin && pin.uid === mvUnit.id && pin.start && pin.start[m.id]) {
+          els.push(html`<circle key=${'p' + m.id} cx=${pin.start[m.id].x} cy=${H - pin.start[m.id].y} r="3"
+            fill="none" stroke="var(--ok)" strokeWidth=".1" strokeDasharray=".6 .4" pointerEvents="none"/>`);
+        }
+      });
+      if (mvUnit.pi && !mvUnit.fought && !state.aiTurn && R.engU) {
+        R.engU(mvUnit, ctx).forEach(function (eu) {
+          (eu.models || []).forEach(function (em) {
+            if (em.placed === false) return;
+            els.push(html`<circle key=${'fgt_' + em.id} cx=${em.x} cy=${H - em.y} r=${rOfFn(em) + 0.32}
+              fill="none" stroke="var(--bad)" strokeWidth=".18" strokeDasharray=".35 .25" pointerEvents="none"/>`);
+          });
+        });
+      }
+    }
+
+    // Movement range circles for selected unit
+    if (mvUnit && mvUnit.mv && !mvUnit.mv.locked && mvUnit.mv.start) {
+      var moveLimit = maxMvFn(mvUnit, ctx);
+      ms.forEach(function (id) {
+        var s = mvUnit.mv.start[id];
+        if (s) {
+          els.push(html`<circle key=${'r' + id} cx=${s.x} cy=${H - s.y} r=${moveLimit}
+            fill="none" stroke="var(--ok)" strokeWidth=".12" strokeDasharray=".6 .4" pointerEvents="none"/>`);
+        }
+      });
+    }
+
+    // Drag-move & wall-climb path preview
+    if (pv && pv.mode === 'move' && Array.isArray(pv.ids) && pv.ids.length) {
+      var dx = pv.x1 - pv.x0;
+      var dy = pv.y1 - pv.y0;
+      var us = findUnitOf(pv.ids[0], units, actions);
+      var why = phase === 'Fight'
+        ? (typeof actions.pileCheck === 'function'
+            ? actions.pileCheck(pv.ids, dx, dy)
+            : pileCheckFallback(pv.ids, dx, dy, state, ctx, units, all))
+        : (typeof actions.moveCheck === 'function'
+            ? actions.moveCheck(pv.ids, dx, dy)
+            : (R.moveCheck ? R.moveCheck(pv.ids, dx, dy, us, ctx) : ''));
+
+      if (us) {
+        var bl = R.blockers ? R.blockers(us, ctx) : [];
+        pv.ids.forEach(function (id) {
+          var m = (us.models || []).find(function (q) { return q.id === id; });
+          if (!m) return;
+          var s0 = phase === 'Movement' && us.mv && us.mv.start && us.mv.start[id];
+          var destPt = { x: m.x + dx, y: m.y + dy };
+          var needsWallPath = !!(s0 && G.findPath && terrain.wall.length && (!G.hitW || G.hitW(s0, destPt, rOfFn(m), terrain)));
+          var f0 = needsWallPath
+            ? G.findPath(s0, destPt, 1e9, m, bl, us.kw, board, terrain)
+            : null;
+          if (f0 && f0.climbed) {
+            els.push(html`<line key=${'wc' + id} x1=${s0.x} y1=${H - s0.y} x2=${m.x + dx} y2=${H - m.y - dy}
+              stroke="#f28c18" strokeWidth=".28" strokeDasharray=".5 .3" pointerEvents="none"/>`);
+          }
+          if (f0 && f0.pts && f0.pts.length > 1 && !f0.climbed) {
+            var polyPts = [s0].concat(f0.pts).map(function (q) { return q.x + ',' + (H - q.y); }).join(' ');
+            els.push(html`<polyline key=${'pp' + id} points=${polyPts}
+              fill="none" stroke=${why ? 'var(--bad)' : 'var(--ok)'} strokeWidth=".2" strokeDasharray=".4 .3" pointerEvents="none"/>`);
+          }
+          var gx = m.x + dx;
+          var gy = m.y + dy;
+          if (isRect(m)) {
+            els.push(html`<rect key=${'g' + id} x=${gx - m.bw / 2} y=${H - gy - m.l / 2} width=${m.bw} height=${m.l}
+              transform=${'rotate(' + (m.a || 0) + ' ' + gx + ' ' + (H - gy) + ')'}
+              fill=${why ? 'var(--bad)' : 'var(--ok)'} opacity=".5" pointerEvents="none"/>`);
+          } else {
+            els.push(html`<circle key=${'g' + id} cx=${gx} cy=${H - gy} r=${rOfFn(m)}
+              fill=${why ? 'var(--bad)' : 'var(--ok)'} opacity=".5" pointerEvents="none"/>`);
+          }
+        });
+      }
+    }
+
+    // Box-select rectangle
+    if (pv && pv.mode === 'box') {
+      els.push(html`<rect key="bx"
+        x=${Math.min(pv.x0, pv.x1)} y=${H - Math.max(pv.y0, pv.y1)}
+        width=${Math.abs(pv.x1 - pv.x0)} height=${Math.abs(pv.y1 - pv.y0)}
+        fill="var(--p0)" opacity=".15" stroke="var(--p0)" strokeWidth=".1" pointerEvents="none"/>`);
+    }
+
+    // >8" Reserves / Deep Strike / Da Jump exclusion zones (20.04 & 24.09)
+    if (rsU && rsU.models && rsU.models.length) {
+      all
+        .filter(function (o) { return o.placed !== false && o.p !== rsU.p; })
+        .forEach(function (o) {
+          if (isRect(o)) {
+            els.push(html`<rect key=${'z' + o.id}
+              x=${o.x - o.bw / 2 - 8} y=${H - o.y - o.l / 2 - 8}
+              width=${o.bw + 16} height=${o.l + 16} rx="8"
+              transform=${'rotate(' + (o.a || 0) + ' ' + o.x + ' ' + (H - o.y) + ')'}
+              fill="var(--bad)" opacity=".06" stroke="var(--bad)" strokeOpacity=".25"
+              strokeWidth=".1" strokeDasharray=".5 .3" pointerEvents="none"/>`);
+          } else {
+            els.push(html`<circle key=${'z' + o.id} cx=${o.x} cy=${H - o.y} r=${8 + rOfFn(o)}
+              fill="var(--bad)" opacity=".06" stroke="var(--bad)" strokeOpacity=".25"
+              strokeWidth=".1" strokeDasharray=".5 .3" pointerEvents="none"/>`);
+          }
+        });
+
+      if (hov) {
+        var m0 = rsU.models[0];
+        var resErr = typeof actions.resOk === 'function'
+          ? actions.resOk(hov.x, hov.y, rsU)
+          : (R.resOk ? R.resOk(hov.x, hov.y, rsU, ctx) : '');
+        if (isRect(m0)) {
+          els.push(html`<rect key="rg"
+            x=${hov.x - m0.bw / 2} y=${H - hov.y - m0.l / 2} width=${m0.bw} height=${m0.l}
+            transform=${'rotate(' + (m0.a || 0) + ' ' + hov.x + ' ' + (H - hov.y) + ')'}
+            fill=${resErr ? 'var(--bad)' : 'var(--ok)'} opacity=".5" pointerEvents="none"/>`);
+        } else {
+          els.push(html`<circle key="rg" cx=${hov.x} cy=${H - hov.y} r=${rOfFn(m0)}
+            fill=${resErr ? 'var(--bad)' : 'var(--ok)'} opacity=".5" pointerEvents="none"/>`);
+        }
+      }
+    }
+
+    // 3" / 6" Disembark rings & placement ghost
+    if (dis) {
+      var dc = units.find(function (x) { return x.id === dis.cid; });
+      var dt = units.find(function (x) { return x.id === dis.tid; });
+      if (dc && dt && dc.models && dc.models.length && dt.models && dt.models.length) {
+        var tm = dt.models[0];
+        var r = rOfFn(dc.models[0]);
+        var dr = dis.mode === 'Combat Disembark' ? 6 : 3;
+        if (isRect(tm)) {
+          els.push(html`<rect key="dsr"
+            x=${tm.x - tm.bw / 2 - dr} y=${H - tm.y - tm.l / 2 - dr}
+            width=${tm.bw + dr * 2} height=${tm.l + dr * 2} rx=${dr}
+            transform=${'rotate(' + (tm.a || 0) + ' ' + tm.x + ' ' + (H - tm.y) + ')'}
+            fill="none" stroke="var(--ok)" strokeWidth=".15" strokeDasharray=".6 .4" pointerEvents="none"/>`);
+        } else {
+          els.push(html`<circle key="dsr" cx=${tm.x} cy=${H - tm.y} r=${rOfFn(tm) + dr}
+            fill="none" stroke="var(--ok)" strokeWidth=".15" strokeDasharray=".6 .4" pointerEvents="none"/>`);
+        }
+        if (hov) {
+          var disOk = typeof actions.disembarkOk === 'function'
+            ? actions.disembarkOk(hov.x, hov.y, dc, dt, all, dis.mode)
+            : (R.disembarkWhy ? !R.disembarkWhy(hov.x, hov.y, dc, dt, ctx, dis.mode) : true);
+          els.push(html`<circle key="dsg" cx=${hov.x} cy=${H - hov.y} r=${r}
+            fill=${disOk ? 'var(--ok)' : 'var(--bad)'} opacity=".5" pointerEvents="none"/>`);
+        }
+      }
+    }
+
+    return els;
+  }
+
+  /* ---- Memoized Static Grid/Terrain & Objectives Layers ---- */
+
+  var StaticBoardLayer = React && React.memo ? React.memo(function StaticBoardLayerImpl(props) {
+    var W = props.W, H = props.H, mapId = props.mapId, step = props.step, terrain = props.terrain;
+    var board = { W: W, H: H };
+    var xTicks = [];
+    for (var xi = 10; xi < W; xi += 10) xTicks.push(xi);
+    var yTicks = [];
+    for (var yi = 10; yi < H; yi += 10) yTicks.push(yi);
+
+    var zr = function (r, p) {
+      return html`<rect key=${'z' + p} x=${r[0]} y=${H - r[3]} width=${r[2] - r[0]} height=${r[3] - r[1]}
+        fill=${p ? '#c8432b' : '#2b62c9'} opacity=".16" pointerEvents="none"/>`;
+    };
+
+    return html`<g pointerEvents="none">
+      ${zr(resolveZoneRect(mapId, 0, board), 0)}
+      ${zr(resolveZoneRect(mapId, 1, board), 1)}
+      ${Array.from({ length: W + 1 }, function (_, i) {
+        return html`<line key=${'v' + i} x1=${i} y1="0" x2=${i} y2=${H}
+          stroke="var(--grid)" strokeWidth=${i % 10 ? 0.04 : 0.12}/>`;
+      })}
+      ${Array.from({ length: H + 1 }, function (_, i) {
+        return html`<line key=${'h' + i} x1="0" y1=${H - i} x2=${W} y2=${H - i}
+          stroke="var(--grid)" strokeWidth=${i % 10 ? 0.04 : 0.12}/>`;
+      })}
+      ${xTicks.map(function (i) {
+        return html`<text key=${'x' + i} x=${i + 0.2} y=${H - 0.4} fontSize="1.2" fill="var(--mute)">${i}</text>`;
+      })}
+      ${yTicks.map(function (i) {
+        return html`<text key=${'y' + i} x=".3" y=${H - i - 0.3} fontSize="1.2" fill="var(--mute)">${i}</text>`;
+      })}
+      ${terrain.crater.map(function (r, i) {
+        return html`<g key=${'cr' + i}>
+          <rect x=${r.x0} y=${H - r.y1} width=${r.x1 - r.x0} height=${r.y1 - r.y0}
+            fill="var(--p1)" opacity=".22" stroke="var(--ink)" strokeWidth=".15" strokeDasharray=".4 .3"/>
+          <text x=${(r.x0 + r.x1) / 2} y=${H - (r.y0 + r.y1) / 2 + 0.4}
+            fontSize="1" textAnchor="middle" fill="var(--ink)">Crater</text>
+        </g>`;
+      })}
+      ${step !== 'battle' ? terrain.wall.map(function (w, i) {
+        return html`<rect key=${'wl' + i} x=${w.x0} y=${H - w.y1} width=${w.x1 - w.x0} height=${w.y1 - w.y0}
+          fill="var(--ink)" opacity=".85"/>`;
+      }) : null}
+      ${terrain.ruin.map(function (r, i) {
+        var showLabel = !(r.g && terrain.ruin.findIndex(function (q) { return q.g === r.g; }) !== i);
+        return html`<g key=${'ru' + i}>
+          <rect x=${r.x0} y=${H - r.y1} width=${r.x1 - r.x0} height=${r.y1 - r.y0}
+            fill="var(--mute)" opacity=".35" stroke="var(--ink)" strokeWidth=".15"/>
+          <text x=${(r.x0 + r.x1) / 2} y=${H - (r.y0 + r.y1) / 2 + 0.4}
+            fontSize="1" textAnchor="middle" fill="var(--ink)">${showLabel ? 'Ruins' : ''}</text>
+        </g>`;
+      })}
+    </g>`;
+  }, function (a, b) {
+    return a.W === b.W && a.H === b.H && a.mapId === b.mapId && a.step === b.step && a.rawTerrain === b.rawTerrain;
+  }) : null;
+
+  var ObjectivesLayer = React && React.memo ? React.memo(function ObjectivesLayerImpl(props) {
+    var H = props.H, terrain = props.terrain, ob = props.ob, stk = props.stk, markerR = props.markerR;
+    return html`<g pointerEvents="none">
+      ${terrain.obj.map(function (o, i) {
+        var h = ob && ob[i] ? ob[i].h : null;
+        var isTO = isTerrainObj(o, terrain);
+        var fillCol = h === 0 ? 'var(--p0)' : h === 1 ? 'var(--p1)' : 'var(--mute)';
+        var markerFill = h === 0 ? 'var(--p0)' : h === 1 ? 'var(--p1)' : 'var(--panel)';
+        var secColor = stk[i] === 0 ? 'var(--p0)' : 'var(--p1)';
+        return html`<g key=${'o' + i}>
+          ${!isTO
+            ? html`<g>
+                <circle cx=${o.x} cy=${H - o.y} r=${3 + markerR} fill=${fillCol}
+                  opacity=${h == null ? 0.12 : 0.25} stroke="var(--ink)" strokeWidth=".14" strokeDasharray=".5 .3"/>
+                <circle cx=${o.x} cy=${H - o.y} r=${markerR} fill=${markerFill}
+                  opacity=".65" stroke="var(--ink)" strokeWidth=".15"/>
+              </g>`
+            : html`<circle cx=${o.x} cy=${H - o.y} r="1.1" fill=${markerFill}
+                opacity=".75" stroke="var(--ink)" strokeWidth=".18"/>`}
+          <text x=${o.x} y=${H - o.y + 0.5} fontSize="1.3" textAnchor="middle" fill="var(--ink)">${i + 1}</text>
+          ${ob && ob[i] ? html`<text x=${o.x} y=${H - o.y + 2} fontSize=".8" textAnchor="middle" fill="var(--ink)">
+            A ${ob[i].oc[0]} | B ${ob[i].oc[1]}
+          </text>` : null}
+          ${stk[i] != null ? html`<g>
+            <circle cx=${o.x} cy=${H - o.y} r=${isTO ? 1.5 : 3 + markerR + 0.35}
+              fill="none" stroke=${secColor} strokeWidth=".2" strokeDasharray=".6 .35"/>
+            <text x=${o.x} y=${H - o.y + 4.6} fontSize=".9" fontWeight="700" textAnchor="middle" fill=${secColor}>SECURED</text>
+          </g>` : null}
+        </g>`;
+      })}
+    </g>`;
+  }, function (a, b) {
+    return a.H === b.H && a.rawTerrain === b.rawTerrain && a.ob === b.ob && a.stk === b.stk;
+  }) : null;
+
+  /* ---- Main Battlefield SVG Renderer ---- */
+
+  function renderBoard(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var ctx = u.ctx;
+    var actions = u.actions;
+
+    var G = WH.geometry || {};
+    var R = WH.rules || {};
+    var board = normBoard(ctx);
+    var rawTerrainRef = (ctx && ctx.terrain) || state.terrain;
+    var terrain = normTerrain(ctx);
+    var W = board.W;
+    var H = board.H;
+
+    var cfg = ctx.cfg || state.cfg || { map: 'dow', points: 1000 };
+    var units = ctx.units || state.units || [];
+    var all = getAllModels(ctx, units);
+    var step = state.step || 'deploy';
+    var ob = state.ob || null;
+    var stk = ctx.stk || state.stk || [];
+    var hov = state.hov || null;
+    var ruler = !!state.ruler;
+    var rm = state.rm || null;
+    var svgRef = state.svg || null;
+
+    var isRect = G.isR || function () { return false; };
+    var rOfFn = G.rOf || function (o) { return (o && o.r) || 0.7; };
+    var inRuinFn = G.inRuin || function () { return false; };
+    var markerR = G.OBJ_MARKER_RADIUS != null ? G.OBJ_MARKER_RADIUS : 0.7874;
+    var tNoVal = R.tNo ? R.tNo(ctx) : (ctx.tNo != null ? ctx.tNo : 0);
+
+    // Build O(1) model->unit lookup map if actions.unitOf isn't present
+    var localUnitMap = null;
+    var fastUnitOf = function (mid) {
+      if (actions && typeof actions.unitOf === 'function') return actions.unitOf(mid);
+      if (!localUnitMap) {
+        localUnitMap = new Map();
+        units.forEach(function (u0) {
+          (u0.models || []).forEach(function (m0) { localUnitMap.set(m0.id, u0); });
+        });
+      }
+      return localUnitMap.get(mid);
+    };
+
+    var au = units.find(function (x) { return x.id === state.active; }) || null;
+    var selM = state.sel ? all.find(function (m) { return m.id === state.sel; }) : null;
+    var selU = selM ? fastUnitOf(selM.id) : null;
+    var canEdit = !!(selU && au && selU.id === au.id);
+    var badIds = buildBadIdSet(state, au);
+
+    var ghost = step !== 'battle' && au && hov && (state.sel ? canEdit : (au.models || []).some(function (m) { return !m.placed; }))
+      ? hov
+      : null;
+    var ghostBad = '';
+    if (ghost && au && au.models && au.models.length) {
+      var m0 = au.models[0];
+      if (typeof actions.okPos11e === 'function') {
+        ghostBad = actions.okPos11e(cfg.map, au.p, ghost.x, ghost.y, all, state.sel, m0.r, au.kw, m0, au);
+      } else if (R.okPos11e) {
+        ghostBad = R.okPos11e(cfg.map, au.p, ghost.x, ghost.y, ctx, state.sel, m0.r, au.kw, m0, au);
+      }
+    }
+
+    var toggleRuler = function () {
+      if (actions.setRuler) actions.setRuler(function (r) { return !r; });
+      if (actions.setRm) actions.setRm(null);
+    };
+
+    var onLeaveBoard = function () {
+      if (state.cursorRef && state.cursorRef.current) {
+        state.cursorRef.current.textContent = '';
+      }
+      if (hov && actions.setHov) actions.setHov(null);
+    };
+
+    return html`<div>
+      <svg ref=${svgRef} viewBox=${'0 0 ' + W + ' ' + H}
+        onClick=${actions.board}
+        onPointerDown=${actions.down}
+        onPointerMove=${actions.pmove}
+        onPointerUp=${actions.up}
+        onPointerLeave=${onLeaveBoard}
+        role="img" aria-label="Battlefield grid">
+
+        ${StaticBoardLayer ? html`<${StaticBoardLayer} W=${W} H=${H} mapId=${cfg.map} step=${step} terrain=${terrain} rawTerrain=${rawTerrainRef} />` : null}
+        ${ObjectivesLayer ? html`<${ObjectivesLayer} H=${H} terrain=${terrain} rawTerrain=${rawTerrainRef} ob=${ob} stk=${stk} markerR=${markerR} />` : null}
+
+        ${all.filter(function (m) { return m.placed; }).map(function (m) {
+          var mu0 = fastUnitOf(m.id);
+          var selected = checkSelected(m.id, state, units, actions);
+          var isBad = badIds.has(m.id);
+          var strokeCol = isBad ? 'var(--bad)' : selected ? '#fff' : '#000';
+          var strokeW = isBad || selected ? 0.28 : 0.1;
+          var r = rOfFn(m);
+          var lastShot = mu0 && mu0.lastShotTurn != null ? mu0.lastShotTurn : -99;
+          var isHidden15 = step === 'battle' && mu0 &&
+            /Infantry|Beast|Swarm/i.test(mu0.kw || '') &&
+            inRuinFn(m, terrain) &&
+            (tNoVal - lastShot) > 1;
+          var hvProps = mu0 ? getHoverProps(actions, { t: 'unit', id: mu0.id }, 2) : {};
+
+          return html`<g key=${m.id} data-m=${m.id}
+            onClick=${function (e) { if (actions.tok) actions.tok(e, m); }}
+            style=${{ cursor: 'pointer' }} ...${hvProps}>
+            <title>${m.n}${m.w != null ? ' (' + m.w + ' W left)' : ''}</title>
+            ${isRect(m)
+              ? html`<rect x=${m.x - m.bw / 2 - 0.25} y=${H - m.y - m.l / 2 - 0.25}
+                  width=${m.bw + 0.5} height=${m.l + 0.5}
+                  transform=${'rotate(' + (m.a || 0) + ' ' + m.x + ' ' + (H - m.y) + ')'} fill="transparent"/>`
+              : html`<circle cx=${m.x} cy=${H - m.y} r=${r + 0.45} fill="transparent"/>`}
+            ${isRect(m)
+              ? html`<g>
+                  <rect x=${m.x - m.bw / 2} y=${H - m.y - m.l / 2} width=${m.bw} height=${m.l} rx=".35"
+                    transform=${'rotate(' + (m.a || 0) + ' ' + m.x + ' ' + (H - m.y) + ')'}
+                    fill=${m.p ? 'var(--p1)' : 'var(--p0)'} stroke=${strokeCol} strokeWidth=${strokeW}/>
+                  <line x1=${m.x} y1=${H - m.y} x2=${m.x} y2=${H - m.y - m.l / 2}
+                    transform=${'rotate(' + (m.a || 0) + ' ' + m.x + ' ' + (H - m.y) + ')'}
+                    stroke="#fff" strokeWidth=".3" pointerEvents="none"/>
+                </g>`
+              : html`<circle cx=${m.x} cy=${H - m.y} r=${r}
+                  fill=${m.p ? 'var(--p1)' : 'var(--p0)'} stroke=${strokeCol} strokeWidth=${strokeW}/>`}
+            <text x=${m.x} y=${H - m.y + r * 0.4} fontSize=${r * 1.3} textAnchor="middle" fill="#fff" pointerEvents="none">
+              ${(m.n || '').slice(0, 2)}
+            </text>
+            ${isHidden15 ? html`<circle cx=${m.x} cy=${H - m.y} r=${r + 0.25}
+              fill="none" stroke="#f2c94c" strokeWidth=".14" strokeDasharray=".25 .2" pointerEvents="none"/>` : null}
+          </g>`;
+        })}
+
+        ${overlay(params)}
+        ${rulerEl(params)}
+
+        ${ghost && au && au.models && au.models.length ? (
+          isRect(au.models[0])
+            ? html`<rect x=${ghost.x - au.models[0].bw / 2} y=${H - ghost.y - au.models[0].l / 2}
+                width=${au.models[0].bw} height=${au.models[0].l}
+                transform=${'rotate(' + (au.models[0].a || 0) + ' ' + ghost.x + ' ' + (H - ghost.y) + ')'}
+                fill=${ghostBad ? 'var(--bad)' : 'var(--ok)'} opacity=".5" pointerEvents="none"/>`
+            : html`<circle cx=${ghost.x} cy=${H - ghost.y} r=${rOfFn(au.models[0])}
+                fill=${ghostBad ? 'var(--bad)' : 'var(--ok)'} opacity=".5" pointerEvents="none"/>`
+        ) : null}
+      </svg>
+
+      <div className="btns">
+        <button aria-pressed=${ruler} className=${ruler ? 'go' : ''} onClick=${toggleRuler}>
+          Ruler: ${ruler ? 'ON' : 'OFF'}
+        </button>
+        ${rm ? html`<span className="sans"><b>${Math.hypot(rm.x1 - rm.x0, rm.y1 - rm.y0).toFixed(1)}"</b> between the two points</span>` : null}
+      </div>
+      ${ruler ? html`<p className="mute sans" style=${{ fontSize: 12 }}>
+        Drag between any two points on the board. 1 Unit = 1 inch. Normal move: up to M. Advance: M + 1D6. Charge: 2D6 against the distance minus the 2 Unit Engagement Range. Rapid Fire: inside half range.
+      </p>` : null}
+      <p className="mute sans" style=${{ fontSize: 12 }}>
+        <span ref=${state.cursorRef}>${hov ? 'Cursor: X ' + hov.x + ', Y ' + hov.y + '. ' : ''}</span>Y increases upward. Blue = Player A, red = Player B. Shaded areas are deployment zones.
+      </p>
+    </div>`;
+  }
+
+  WH.ui.renderBoard = renderBoard;
+  WH.ui.board = {
+    renderBoard: renderBoard,
+    overlay: overlay,
+    rulerEl: rulerEl
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : window);

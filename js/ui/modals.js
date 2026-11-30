@@ -1,0 +1,1051 @@
+(function (global) {
+  'use strict';
+
+  var WH = (global.WH = global.WH || {});
+  WH.ui = WH.ui || {};
+
+  var html = global.htm.bind(global.React.createElement);
+
+  var DEFAULT_ORD = {
+    ta: 'Take Aim! (+1 to Hit, ranged)',
+    mm: 'Move! Move! Move! (+2 M)',
+    fb: 'Fix Bayonets! (+1 to Hit, melee)',
+    fr: 'First Rank, Fire! (+1 A, Rapid Fire)',
+    tc: 'Take Cover! (+1 Sv, max 3+)',
+    dh: 'Duty and Honour! (+1 Ld, +1 OC)'
+  };
+
+  var DEFAULT_KT = {
+    con: ['Conservai', 'May perform actions while Engaged or Battle-shocked, and shoot while performing actions.'],
+    cal: ['Calistus', 'May move through all models during Normal, Advance or Fall Back moves (+2" Move in Solar Watch).'],
+    sal: ['Salvus', 'Ranged attacks ignore negative modifiers to BS, Hit rolls and Wound rolls (+6" Range in Aquilon Shield).'],
+    dac: ['Dacatarai', 'Re-roll Hit rolls of 1 in melee against targets that are not Monster, Vehicle or Titanic.'],
+    kap: ['Kaptaris', 'Incoming melee attacks suffer -1 to Hit rolls.'],
+    ren: ['Rendax', 'Melee attacks gain Lethal Hits against Monster, Vehicle and Titanic targets.']
+  };
+
+  function unpack(params) {
+    var p = params || {};
+    return {
+      state: p.state || {},
+      ctx: p.ctx || {},
+      actions: p.actions || {}
+    };
+  }
+
+  function tag(p) {
+    return html`<span className=${'tag' + p}>Player ${p ? 'B' : 'A'}</span>`;
+  }
+
+  function pn(p, ai) {
+    return 'PLAYER ' + (p ? 'B' : 'A') + (ai ? (p ? ' (AI)' : ' (YOU)') : '');
+  }
+
+  function badge(p, t, ai) {
+    return html`<div className=${'badge b' + p}>${pn(p, ai)} ROLLING${t ? ': ' + t : ''}</div>`;
+  }
+
+  function ownerBar(c, t, ai) {
+    return html`<p className="sans"><span className=${'badge b' + c.by}>ATTACKER: ${pn(c.by, ai)} rolls Hit and Wound dice</span> <span className=${'badge b' + t.p}>DEFENDER: ${pn(t.p, ai)} rolls Saves and allocates casualties</span></p>`;
+  }
+
+  function ro(c, st) {
+    return st === 2 ? 1 - c.by : c.by;
+  }
+
+  function getOrdTable() {
+    var R = WH.rules || {};
+    var igHooks = R.getFactionHooks ? R.getFactionHooks('ig') : null;
+    return (igHooks && igHooks.orders) || (WH.data && WH.data.ORD) || DEFAULT_ORD;
+  }
+
+  function getKtTable() {
+    return (WH.data && WH.data.KT) || DEFAULT_KT;
+  }
+
+  function hasDet(armSide, name) {
+    return !!(armSide && Array.isArray(armSide.dets) && armSide.dets.indexOf(name) >= 0);
+  }
+
+  function gtOn(u, arm) {
+    var side = arm && u && arm[u.p];
+    return !!(side && side.f === 'orcs' && hasDet(side, 'Green Tide'));
+  }
+
+  function moB(u, ch, arm) {
+    var side = arm && u && arm[u.p];
+    if (!side) return 0;
+    var cu = side.f === 'custodes' && hasDet(side, 'Might of the Moritoi') && /Walker/.test(u.kw || '') ? 1 : 0;
+    var dk = ch && side.f === 'drukhari' && hasDet(side, 'Spectacle of Spite') && /Wych Cult/.test(u.kw || '') ? 1 : 0;
+    return cu + dk;
+  }
+
+  function bossOf(u, arm) {
+    var side = arm && u && arm[u.p];
+    return !!(side && side.f === 'orcs' && u.ldr === 'Warboss');
+  }
+
+  function proOf(u) {
+    return !!(u && (u.name === 'Ghazghkull Thraka' || u.ldr === 'Ghazghkull Thraka'));
+  }
+
+  function grimHOf(u) {
+    return !!(u && u.name === 'Death Korps of Krieg' && (u.models || []).length < u.n);
+  }
+
+  function grimWOf(u) {
+    var R = WH.rules || {};
+    return !!(u && u.name === 'Death Korps of Krieg' && R.half && R.half(u));
+  }
+
+  /* ---- Smart Non-Blocking Tooltip Positioning & Hover-Intent Throttle ---- */
+
+  function computeTooltipCoords(x, y, cardW, cardH) {
+    var iw = global.innerWidth || 1280;
+    var ih = global.innerHeight || 800;
+    var w = cardW || 340;
+    var h = cardH || 380;
+    // Flip to the left/top of cursor near viewport edges so the card never sits over clicked buttons
+    var left = (x + 18 + w > iw - 8) ? Math.max(8, x - w - 18) : Math.max(8, x + 18);
+    var top = (y + 18 + h > ih - 8) ? Math.max(8, y - Math.min(h, y - 8) - 12) : Math.max(8, y + 18);
+    return { left: left, top: top };
+  }
+
+  function positionHoverCard(el, x, y, cardW, cardH) {
+    if (!el || !el.style) return;
+    var actualW = el.offsetWidth || cardW || 340;
+    var actualH = el.offsetHeight || cardH || 360;
+    var pos = computeTooltipCoords(x, y, actualW, actualH);
+    el.style.left = pos.left + 'px';
+    el.style.top = pos.top + 'px';
+  }
+
+  var _hoverTimer = null;
+  var _activeHoverKey = null;
+
+  function clearPendingHover() {
+    if (_hoverTimer) {
+      clearTimeout(_hoverTimer);
+      _hoverTimer = null;
+    }
+  }
+
+  // Wraps app.js hv(d, k) so mousemove updates DOM directly (0 React re-renders) & clicks never lag
+  function fastHover(rawProps, hoverKey, cardRef) {
+    if (!rawProps || typeof rawProps !== 'object') return {};
+    var origEnter = rawProps.onMouseEnter;
+    var origLeave = rawProps.onMouseLeave;
+    return {
+      onMouseEnter: function (e) {
+        if (!origEnter) return;
+        var cx = e.clientX, cy = e.clientY;
+        clearPendingHover();
+        if (_activeHoverKey === hoverKey) return;
+        _hoverTimer = setTimeout(function () {
+          _hoverTimer = null;
+          _activeHoverKey = hoverKey;
+          origEnter({ clientX: cx, clientY: cy, currentTarget: e.currentTarget, target: e.target });
+        }, 55);
+      },
+      onMouseMove: function (e) {
+        var el = cardRef && cardRef.current;
+        if (el) positionHoverCard(el, e.clientX, e.clientY);
+      },
+      onMouseLeave: function (e) {
+        clearPendingHover();
+        if (_activeHoverKey !== null) {
+          _activeHoverKey = null;
+          if (origLeave) origLeave(e);
+        }
+      },
+      onMouseDown: function () {
+        clearPendingHover();
+      }
+    };
+  }
+
+  WH.ui.computeTooltipCoords = computeTooltipCoords;
+  WH.ui.positionHoverCard = positionHoverCard;
+  WH.ui.fastHover = fastHover;
+
+  function hasDice(c, rs, ctx, preAtk) {
+    var R = WH.rules || {};
+    var st = rs ? rs.st : 0;
+    var a = preAtk || (R.calcAtk ? R.calcAtk(c, ctx) : null);
+    var w = c && c.w;
+    if (!a || !w) return false;
+    if (st === 0) return !a.tor || /D/.test(String(w.A));
+    if (st === 1) {
+      var h = (rs.hr || []).filter(function (x) { return x.ok; });
+      var critMin = a.critHit || 6;
+      var crit = h.filter(function (x) { return !x.auto && x.v >= critMin; }).length;
+      var lh = a.lh ? crit : 0;
+      var sus = a.shd ? (crit > 0 ? 1 : 0) : (a.sh || 0) * crit;
+      return h.length - lh + sus > 0;
+    }
+    if (st === 2) {
+      var dw = a.dw
+        ? (rs.wr || []).filter(function (x) { return x.ok && (x.v === 6 || (a.anti && x.v >= a.anti)); }).length
+        : 0;
+      var nw = (rs.wr || []).filter(function (x) { return x.ok; }).length + (rs.lh || 0);
+      return nw - dw > 0 && (a.sn <= 6 || !!a.mk);
+    }
+    if (st === 3) return /D/.test(String(w.D)) || !!a.hz;
+    return true;
+  }
+
+  function stLab(c, st, rs, ctx, ai, preAtk) {
+    var R = WH.rules || {};
+    var isAiRoll = ai && ro(c, st) === 1;
+    var names = ['hit dice', 'wound dice', 'save dice', 'damage dice'];
+    var n = names[st] || 'dice';
+    var a = preAtk || (R.calcAtk ? R.calcAtk(c, ctx) : null);
+    if (!hasDice(c, rs, ctx, a)) {
+      return st === 2 && a && a.sn > 6 && !a.mk
+        ? 'Continue (impossible save)'
+        : 'Continue (no dice to roll)';
+    }
+    if (st === 0) return (isAiRoll ? 'AI rolls ' : 'Roll ') + n;
+    if (st === 3) return isAiRoll ? 'Confirm & Continue: AI rolls damage dice' : 'Resolve damage';
+    return isAiRoll ? 'Confirm & Continue: AI rolls ' + n : 'Continue: roll your ' + n;
+  }
+
+  /* ---- 1. Help / Glossary Modal, Self-Test Modal & Dice Tumble Overlay ---- */
+
+  function helpModal(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var actions = u.actions;
+    if (!state.showHelp) return null;
+
+    var GL = (WH.data && WH.data.GL) || (WH.rules && WH.rules.GL) || [];
+    var close = function () {
+      if (actions.setShowHelp) actions.setShowHelp(false);
+    };
+
+    return html`<div className="modal" onClick=${close}>
+      <div className="mbox" role="dialog" aria-modal="true" aria-label="Help and Glossary" onClick=${function (e) { e.stopPropagation(); }}>
+        <h2>Help / Glossary (11th Edition)</h2>
+        <p className="mute">A cheat sheet for 11th Edition Core Rules & Universal Rules Updates v1.1.</p>
+        ${GL.map(function (entry) {
+          var cat = entry[0];
+          var items = entry[1] || [];
+          return html`<div key=${cat}>
+            <h3>${cat}</h3>
+            ${items.map(function (pair) {
+              return html`<p key=${pair[0]} style=${{ margin: '4px 0' }}><b>${pair[0]}:</b> ${pair[1]}</p>`;
+            })}
+          </div>`;
+        })}
+        <div className="btns"><button className="go" onClick=${close}>Close</button></div>
+      </div>
+    </div>`;
+  }
+
+  function testModal(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var actions = u.actions;
+    var testRep = state.testRep;
+    if (!testRep) return null;
+
+    var close = function () {
+      if (actions.setTestRep) actions.setTestRep(null);
+    };
+
+    return html`<div className="modal" onClick=${close}>
+      <div className="mbox" role="dialog" aria-modal="true" aria-label="11th Edition Self-Test Results" onClick=${function (e) { e.stopPropagation(); }}>
+        <h2>11th Edition Rule Self-Tests</h2>
+        <p className=${testRep.ok ? 'ok sans' : 'bad sans'}>
+          <b>${testRep.passed} / ${testRep.total} checks passed</b> ${testRep.ok ? '\u2014 ALL PASS' : '\u2014 FAILURES DETECTED'}
+        </p>
+        ${(testRep.results || []).map(function (r, i) {
+          return html`<div key=${i} className="row">
+            <span>${r.name}${r.detail ? ' \u2014 ' + r.detail : ''}</span>
+            <span className=${'chip ' + (r.pass ? 'y' : 'n')} style=${{ padding: '0 6px' }}>${r.pass ? 'PASS' : 'FAIL'}</span>
+          </div>`;
+        })}
+        <div className="btns"><button className="go" onClick=${close}>Close</button></div>
+      </div>
+    </div>`;
+  }
+
+  function fxEl(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var fx = state.fx;
+    if (!fx) return null;
+
+    var fxF = Array.isArray(state.fxF) && state.fxF.length ? state.fxF : [1, 2, 3];
+    var ai = !!state.ai;
+
+    return html`<div className="fx" role="status" aria-label="Rolling dice" style=${{ pointerEvents: 'none' }}>
+      <div>${fx.p === 0 || fx.p === 1 ? badge(fx.p, '', ai) : null}</div>
+      <div className="dice3">
+        ${fxF.map(function (f, i) {
+          return html`<span key=${i} className=${'die d' + i}>${String.fromCharCode(0x267F + f)}</span>`;
+        })}
+      </div>
+      <div className="fxt">ROLLING\u2026</div>
+    </div>`;
+  }
+
+  /* ---- 2. Hover Datasheet & Detachment Cards ---- */
+
+  function detCard(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var hc = state.hc;
+    if (!hc || !hc.d) return null;
+
+    var d = hc.d;
+    var F = WH.factions || {};
+    var D = WH.data || {};
+    var fac = F[d.f] || { name: d.f };
+    var dpCost = (D.DPC && D.DPC[d.d]) || 1;
+    var detRuleName = (D.DET && D.DET[d.d]) || d.d;
+    var detDesc = (D.DB && D.DB[d.d]) || '';
+    var pos = computeTooltipCoords(hc.x, hc.y, 340, 210);
+
+    return html`<div className="hcard" role="tooltip" ref=${state.cardRef}
+      style=${{ left: pos.left + 'px', top: pos.top + 'px', pointerEvents: 'none', userSelect: 'none' }}>
+      <h2>${d.d}</h2>
+      <div className="mute">${fac.name} \u00b7 Detachment \u00b7 Cost: ${dpCost} DP</div>
+      <h4>Rule: ${detRuleName}</h4>
+      <div>${detDesc}</div>
+    </div>`;
+  }
+
+  function secCard(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var ctx = u.ctx;
+    var hc = state.hc;
+    if (!hc || !hc.d) return null;
+
+    var R = WH.rules || {};
+    var d = hc.d;
+    var pIdx = d.p || 0;
+    var dk = state.dk || [{ deck: [], hand: [], disc: [] }, { deck: [], hand: [], disc: [] }];
+    var vp = state.vp || [[0, 0], [0, 0]];
+    var bt = (ctx && ctx.bt) || state.bt || { round: 1 };
+    var pDeck = dk[pIdx] || { deck: [], hand: [], disc: [] };
+    var isFixed = pDeck.mode === 'fixed';
+    var roundScored = (pDeck.scoredByRound && pDeck.scoredByRound[bt.round]) || 0;
+    var totalSecScored = (vp[pIdx] && vp[pIdx][1]) || 0;
+    var secCtx = Object.assign({}, ctx, { secPlayer: pIdx, turnOwner: state.ap != null ? state.ap : ctx.ap, vp: vp });
+    var rows = R.secRows ? R.secRows(secCtx) : [];
+    var r = rows.find(function (z) { return z.k === d.k; });
+    var pos = computeTooltipCoords(hc.x, hc.y, 350, 240);
+
+    if (!r) {
+      return html`<div className="hcard" role="tooltip" ref=${state.cardRef}
+        style=${{ left: pos.left + 'px', top: pos.top + 'px', pointerEvents: 'none', userSelect: 'none' }}>
+        <h2>${isFixed ? 'Fixed' : 'Tactical'} Secondary Missions (${tag(pIdx)})</h2>
+        <div className="mute">Open Info \u00b7 Round ${bt.round}: ${roundScored}/15 VP \u00b7 Total: ${totalSecScored}/45 VP${isFixed ? '' : ' \u00b7 Deck: ' + (pDeck.deck || []).length + ', Discard: ' + (pDeck.disc || []).length}</div>
+        <p style=${{ marginTop: '6px' }}>${isFixed ? 'Fixed Missions remain active all battle (max 20 VP per card).' : 'Draws 2 Secondary Mission cards at the start of each Command Phase. Discard 1+ unscored cards at End of Turn for +1 CP.'}</p>
+      </div>`;
+    }
+
+    var cardEarned = (pDeck.scoredByCard && pDeck.scoredByCard[r.k]) || 0;
+    var liveWorth = r.vp || r.previewVp || 0;
+
+    return html`<div className="hcard" role="tooltip" ref=${state.cardRef}
+      style=${{ left: pos.left + 'px', top: pos.top + 'px', pointerEvents: 'none', userSelect: 'none' }}>
+      <h2>${r.n} <small className="mute">(${r.v})</small></h2>
+      <div className="mute">
+        ${tag(pIdx)} \u00b7 ${isFixed ? 'Fixed (' + cardEarned + '/20 VP)' : 'Tactical (Deck ' + (pDeck.deck || []).length + ')'} \u00b7 Round: ${roundScored}/15 VP \u00b7 Total: ${totalSecScored}/45 VP
+      </div>
+      ${r.whenLabel ? html`<div className="mute" style=${{ marginTop: '2px' }}><b>When:</b> ${r.whenLabel}</div>` : null}
+      <h4>Progress &amp; Condition</h4>
+      <div>${r.d}</div>
+      <h4 className=${r.vp ? 'ok' : (liveWorth ? 'ok' : 'mute')} style=${{ marginTop: '8px' }}>
+        ${r.vp
+          ? '\u2714 Scorable this turn: worth +' + r.vp + ' VP!'
+          : liveWorth
+            ? ('Currently meeting condition (' + liveWorth + ' VP) \u2014 scores at ' + (r.whenLabel || 'specified window') + '.')
+            : (isFixed ? 'Not yet met this turn (Fixed card stays active all battle).' : 'Not yet met (stays active, or discard at End of Turn for +1 CP).')}
+      </h4>
+    </div>`;
+  }
+
+  function cardEl(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var ctx = u.ctx;
+    var actions = u.actions;
+
+    var hc = state.hc;
+    var hoverOn = state.hoverOn !== false;
+    var diceBusy = !!(state.cb || state.cg || state.fx || state.ex || state.sc || state.stkPop || state.skipConfirm);
+    var isSec = !!(hc && hc.d && hc.d.t === 'sec');
+    if (!hc || (!hoverOn && !isSec) || diceBusy) return null;
+    if (isSec) return secCard(params);
+    if (hc.d && hc.d.t === 'det') return detCard(params);
+
+    var F = WH.factions || {};
+    var WP = WH.weapons || {};
+    var D = WH.data || {};
+    var R = WH.rules || {};
+    var INVL = D.INVL || {};
+    var AB = D.AB || {};
+    var DB = D.DB || {};
+    var DET = D.DET || {};
+    var ARMYRULE = D.ARMYRULE || {};
+    var ORD = getOrdTable();
+    var KT = getKtTable();
+
+    var units = ctx.units || state.units || [];
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var tNoVal = R.tNo ? R.tNo(ctx) : (ctx.tNo != null ? ctx.tNo : 0);
+
+    var d = hc.d;
+    var def = d.t === 'def';
+    var unit = def
+      ? (F[d.f] && F[d.f].units && F[d.f].units[d.i] ? Object.assign({}, F[d.f].units[d.i]) : null)
+      : units.find(function (z) { return z.id === d.id; });
+    if (!unit) return null;
+
+    var p = def ? d.p : unit.p;
+    var A = arm[p] || { f: '', dets: [] };
+    var att = !def && !!unit.ldr;
+    var prof = att
+      ? [[unit.name, unit.stats, unit.bgk], [unit.ldr, unit.lst, unit.ldk]]
+      : [[unit.name, unit.stats, unit.kw]];
+
+    var ocKwFn = R.ocKw || function () { return 1; };
+    var rows = [];
+    prof.forEach(function (entry) {
+      var nm = entry[0];
+      var st = entry[1] || '';
+      var kw = entry[2] || '';
+      st.split(' / ').forEach(function (q) {
+        var g = function (re) { return (re.exec(q) || [])[1] || '?'; };
+        var nn = (/^([A-Za-z]+) M/.exec(q) || [])[1] || nm;
+        var oc = /OC(\d+|-)/.exec(q);
+        rows.push({
+          n: nn,
+          M: g(/M(\d+|-)/),
+          T: g(/T(\d+)/),
+          Sv: g(/Sv(\d)\+/) + '+',
+          I: nn === 'Makari' ? '2+' : (!def && unit.ninv) ? '-' : (INVL[nm] ? INVL[nm] + '+' : '-'),
+          W: g(/W(\d+)/),
+          Ld: g(/Ld(\d)\+/) + '+',
+          OC: oc ? oc[1] : ocKwFn(kw)
+        });
+      });
+    });
+
+    var ws = def ? (WP[unit.name] || []) : (R.WPof ? R.WPof(unit, ctx) : (WP[unit.name] || []));
+    var ab = (AB[unit.name] || []).concat(att ? (AB[unit.ldr] || []) : []);
+    var bf = [];
+
+    if (A.f === 'orcs') {
+      bf.push('Waaagh!: friendly Orks units may re-roll Advance rolls (whole battle).');
+    } else if (/Officer/.test(unit.kw || '') || unit.name === 'Kasrkin') {
+      bf.push('Voice of Command: can issue Orders to friendly units within ' + (/^(Tank Commander|Rogal Dorn Commander)$/.test(unit.name) ? '12' : '6') + ' Units in the Command Phase.');
+    }
+    (A.dets || []).forEach(function (x) {
+      if (DB[x]) bf.push(x + ' (' + (DET[x] || x) + '): ' + DB[x]);
+    });
+
+    if (!def) {
+      (unit.ords || []).forEach(function (o) {
+        bf.push('Order' + (o.s === 'self' ? ' (Warrior Elite)' : '') + ': ' + (ORD[o.k] || o.k));
+      });
+      if (unit.ru) bf.push('Riled Up: may charge after Advancing, ranged weapons have Assault, 5+ Invulnerable Save.');
+      if (unit.gg) bf.push('Go to Ground: Benefit of Cover and 6+ Invulnerable Save.');
+      if (unit.mkd) bf.push('Marked (Daring Recon): no Benefit of Cover; Hit rolls of 1 against it are re-rolled.');
+      if (unit.bs) bf.push('Battleshocked: 0 Objective Control.');
+
+      var isAff = typeof actions.isAfflicted === 'function' ? actions.isAfflicted(unit) : false;
+      if (isAff) {
+        var plagueName = (arm[1 - unit.p] && arm[1 - unit.p].plague) || 'Skullsquirm Blight';
+        var dgRule = ARMYRULE.deathguard;
+        var plagueDesc = dgRule && dgRule.l
+          ? ((dgRule.l.find(function (z) { return z[0] === plagueName; }) || [])[1] || '')
+          : '';
+        bf.push('Afflicted (Nurgle\u2019s Gift): -1 Toughness. Active plague, ' + plagueName + ': ' + plagueDesc);
+      }
+      if (unit.gc != null && tNoVal <= unit.gc + 1) bf.push('Gift of Contagion: -2 Move until the end of its next turn.');
+      if (unit.withered != null && tNoVal <= unit.withered) bf.push('Withering Hail: incoming attacks gain +1 AP this phase.');
+      if (unit.squigged != null && tNoVal <= unit.squigged + 1 && !/Monster|Vehicle/.test(unit.kw || '')) {
+        bf.push('Squig Barrage: -1 to Hit until the Orks player\u2019s next turn.');
+      }
+      if (unit.rv === tNoVal) bf.push('Riven (Kharseth): incoming Drukhari attacks gain +1 Strength this turn.');
+      if (unit.engInv != null && tNoVal <= unit.engInv + 1) bf.push('Omnissiah\u2019s Blessing: 4+ Invulnerable Save.');
+      if (unit.mekBuff != null && tNoVal <= unit.mekBuff + 1) bf.push('Mekaniak: +1 to Hit.');
+      if (R.isShaken && R.isShaken(unit, ctx)) bf.push('Shaken (Earthshaker Cannon): -2" Move and -2 to Charge rolls.');
+      if (unit.thrillTurn === tNoVal) bf.push('Thrilling Spectacle active: 3+ Invulnerable Save, A12 and AP -4.');
+      if (unit.novaTurn === tNoVal) bf.push('Nova Charge active: ranged weapons gain Devastating Wounds.');
+      if (unit.bbm && unit.bbm.n === tNoVal) {
+        bf.push('Blight Bombardment target: Death Guard re-roll Hit rolls of 1 against it, and Blast weapons re-roll failed Hit rolls.');
+      }
+      if (R.brk && R.brk(unit)) bf.push('Damaged: -2 Move and -1 to Hit rolls.');
+      if (bossOf(unit, arm)) bf.push('Da Boss is Watchin\u2019: +1 to Hit in melee.');
+      if (proOf(unit)) bf.push('Prophet of da Great Waaagh!: +1 to Hit and +1 to Wound in melee (6" Aura).');
+      if (grimHOf(unit) || grimWOf(unit)) {
+        bf.push('Grim Demeanor active: ' + [grimHOf(unit) ? '+1 to Hit' : '', grimWOf(unit) ? '+1 to Wound' : ''].filter(Boolean).join(', ') + '.');
+      }
+      if (unit.abl) bf.push('Ablative Plating has been used.');
+      if (unit.kt && KT[unit.kt]) bf.push('Martial Ka\u2019tah (' + KT[unit.kt][0] + '): ' + KT[unit.kt][1]);
+    }
+
+    var wfmtFn = R.wfmt || function (w) { return w.n; };
+    var strengthFn = R.strength || function (x) { return (x.models || []).length + ' models'; };
+    var pos = computeTooltipCoords(hc.x, hc.y, 346, 410);
+
+    return html`<div className="hcard" role="tooltip" ref=${state.cardRef}
+      style=${{ left: pos.left + 'px', top: pos.top + 'px', pointerEvents: 'none', userSelect: 'none' }}>
+      <h2>${def ? unit.name + ' (' + unit.cost + ' pts)' : unit.label}</h2>
+      <div className="mute">${unit.kw} \u00b7 ${def ? unit.n + ' model' + (unit.n > 1 ? 's' : '') : strengthFn(unit)}</div>
+      <table>
+        <thead>
+          <tr><th></th>${['M', 'T', 'Sv', 'Inv', 'W', 'Ld', 'OC'].map(function (h) { return html`<th key=${h}>${h}</th>`; })}</tr>
+        </thead>
+        <tbody>
+          ${rows.map(function (r, i) {
+            return html`<tr key=${i}>
+              <td>${r.n}</td><td>${r.M}</td><td>${r.T}</td><td>${r.Sv}</td><td>${r.I}</td><td>${r.W}</td><td>${r.Ld}</td><td>${r.OC}</td>
+            </tr>`;
+          })}
+        </tbody>
+      </table>
+      <h4>Weapons</h4>
+      ${ws.map(function (w) {
+        return html`<div key=${w.n + (w.own || '')}>
+          <b>${w.n}</b> <span className="mute">${w.t === 'r' ? 'Ranged' : 'Melee'}${w.own === 'ld' ? ', Leader' : ''}</span><br/>
+          ${wfmtFn(w)}
+        </div>`;
+      })}
+      <h4>Active buffs and Orders</h4>
+      ${bf.length ? html`<ul>${bf.map(function (t, i) { return html`<li key=${i}>${t}</li>`; })}</ul>` : html`<div className="mute">None.</div>`}
+      <h4>Special abilities</h4>
+      ${ab.length ? html`<ul>${ab.map(function (t, i) { return html`<li key=${i}>${t}</li>`; })}</ul>` : html`<div className="mute">None.</div>`}
+    </div>`;
+  }
+
+  /* ---- 3. Combat Math Modal & Stage View ---- */
+
+  function stageView(params, preAtk) {
+    var u = unpack(params);
+    var state = u.state;
+    var ctx = u.ctx;
+    var actions = u.actions;
+    var R = WH.rules || {};
+
+    var c = state.cb;
+    if (!c) return null;
+    var rs = c.res;
+    var st = rs ? rs.st : 0;
+    var k = ['', 'hr', 'wr', 'sr'][st];
+    var p = st === 3 ? 1 - c.by : c.by;
+    var uid = st === 3 ? c.tid : c.uid;
+    var units = ctx.units || state.units || [];
+    var t = units.find(function (x) { return x.id === c.tid; });
+    if (!t) return null;
+
+    var ai = !!state.ai;
+    var cp = ctx.cp || state.cp || [0, 0];
+    var phase = ctx.phase || state.phase || '';
+    var a0 = preAtk || (R.calcAtk ? R.calcAtk(c, ctx) : null);
+    if (!a0) return null;
+
+    var ggCost = R.stratCost11e ? R.stratCost11e(t.p, t.id, 1, ctx) : 1;
+    var rrCost = R.stratCost11e ? R.stratCost11e(p, uid, 1, ctx) : 1;
+    var canS = function (plIdx, code, targetId) {
+      return R.canS ? R.canS(plIdx, code, targetId, ctx) : true;
+    };
+
+    var gg = st === 0 &&
+      c.kind === 'shoot' &&
+      !c.ow &&
+      phase === 'Shooting' &&
+      (t.kw || '').indexOf('Infantry') >= 0 &&
+      !t.gg &&
+      cp[t.p] >= ggCost &&
+      canS(t.p, 'gg', t.id) &&
+      !(ai && t.p === 1);
+
+    var onAdvance = function () {
+      if (hasDice(c, rs, ctx, a0) && actions.spin && actions.rollStep) {
+        actions.spin(actions.rollStep, ro(c, st));
+      } else if (actions.rollStep) {
+        actions.rollStep();
+      }
+    };
+
+    return html`${rs ? (rs.log || []).map(function (l, i) { return html`<div key=${i} className="mute">${l}</div>`; }) : null}
+      ${st === 2 && a0.lp ? html`<div className="step">
+        <b>Precision</b>: the defender may allocate this attack to the attached Leader.
+        <label>
+          <input type="checkbox" disabled=${ai && t.p === 1} checked=${!!c.ld}
+            onChange=${function () { if (actions.setCb) actions.setCb(Object.assign({}, c, { ld: !c.ld })); }}/>
+          Allocate to the Leader (use the Leader's saves)
+        </label>
+      </div>` : null}
+      ${gg ? html`<div className="step">
+        <b>Go to Ground</b> (${ggCost} CP, ${tag(t.p)}): the target gets the Benefit of Cover and a 6+ Invulnerable Save.
+        <button onClick=${function () { if (actions.goToGround) actions.goToGround(t); }}>Use</button>
+      </div>` : null}
+      ${k ? html`<h3>
+        ${['', 'Hit', 'Wound', 'Save'][st]} rolls: ${ai && p === 1
+          ? 'dice rolled by Player B (AI)'
+          : (st === 1 && (a0.ow || a0.indBlind)
+            ? 'Hit re-rolls prohibited (' + (a0.ow ? 'Snap Shooting, 15.09' : 'Indirect Fire, 10.07') + ')'
+            : html`click a die to Command Re-Roll (${rrCost} CP; ${tag(p)} has ${cp[p]}${canS(p, 'rr', uid) ? '' : ', unavailable for this unit/phase'})`)}
+      </h3>
+      <p>
+        ${(rs[k] || []).map(function (x, i) {
+          var noClick = x.rr || (st === 1 && (a0.ow || a0.indBlind));
+          return html`<span key=${i} className=${'chip ' + (x.ok ? 'y' : 'n')}
+            style=${{ cursor: noClick ? 'default' : 'pointer', outline: x.rr ? '2px solid var(--ink)' : 'none' }}
+            onClick=${function () { if (actions.rerollDie) actions.rerollDie(st, i); }}>${x.v}</span>`;
+        })}
+      </p>` : null}
+      ${badge(ro(c, st), ['hit dice', 'wound dice', 'save dice', 'damage dice'][st], ai)}
+      <div className="btns">
+        <button className="go" onClick=${onAdvance}>${stLab(c, st, rs, ctx, ai, a0)}</button>
+        ${st === 0 && !(ai && c.by === 1) && !(c.salvoIdx > 0) ? html`<button onClick=${function () {
+          if (actions.setCb) actions.setCb(null);
+          if (actions.setQa) actions.setQa(null);
+        }}>Cancel</button>` : null}
+      </div>`;
+  }
+
+  function combatModal(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var ctx = u.ctx;
+    var actions = u.actions;
+    var R = WH.rules || {};
+
+    var c = state.cb;
+    if (!c) return null;
+
+    var units = ctx.units || state.units || [];
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var ai = !!state.ai;
+    var useLH = state.useLH !== false;
+
+    var w = c.w;
+    var a = R.calcAtk ? R.calcAtk(c, ctx) : null;
+    var attacker = units.find(function (x) { return x.id === c.uid; });
+    var t = units.find(function (x) { return x.id === c.tid; });
+    if (!a || !attacker || !t) return null;
+
+    var rs = c.res;
+    var sk = c.kind === 'shoot' ? 'BS' : 'WS';
+    var effSkill = c.kind === 'shoot' && w.k != null ? (a.effBS != null ? a.effBS : w.k + (a.trueCv || 0)) : w.k;
+    var minFail = a.indMode === 'blind' ? 6 : a.indMode === 'spotted' ? 4 : 2;
+    var hn = a.ow ? 6 : Math.min(6, Math.max((effSkill || 4) - (a.hm || 0), minFail));
+    var sn = a.sn;
+    var nd = function (n) { return n > 6 ? 'impossible (' + n + '+)' : n + '+'; };
+    var chips = function (arr) {
+      return (arr || []).map(function (x, i) {
+        return html`<span key=${i} className=${'chip ' + (x.ok ? 'y' : 'n')}>${x.auto ? '\u2713' : x.v}</span>`;
+      });
+    };
+
+    var indDesc = a.indMode === 'direct'
+      ? 'Indirect Fire (10.07) \u2014 Mode: DIRECT (visible target: normal BS & re-rolls).'
+      : a.indMode === 'spotted'
+        ? 'Indirect Fire (10.07) \u2014 Mode: SPOTTED (stationary + friendly unit has LoS: target gets Benefit of Cover, unmodified 1\u20133 fail, NO Hit re-rolls).'
+        : a.indMode === 'blind'
+          ? 'Indirect Fire (10.07) \u2014 Mode: BLIND (no friendly spotter or moved: target gets Benefit of Cover, unmodified 1\u20135 fail, NO Hit re-rolls).'
+          : '';
+
+    var armedFn = R.armed || function () { return true; };
+    var armedCount = (attacker.models || []).filter(function (m) { return armedFn(attacker, m); }).length;
+    var woundNeed = a.anti > 0
+      ? Math.min(a.anti, Math.max(a.wn[0] - (a.wm || 0), 2))
+      : Math.min(6, Math.max(a.wn[0] - (a.wm || 0), 2));
+    var critHitNeed = a.critHit || 6;
+    var antiLabel = (function () {
+      if (!a.anti) return '';
+      var kwStr = (a.kx || w.kw || '');
+      var mAnti = /\bAnti-([A-Za-z][A-Za-z -]*?)\s+\d\+/i.exec(kwStr);
+      if (mAnti) return 'Anti-' + mAnti[1].trim() + ' ' + a.anti + '+';
+      if (/\bAV4\b/.test(kwStr) && /Vehicle/i.test(t.kw || '')) return 'Anti-Vehicle ' + a.anti + '+';
+      return 'Anti-Infantry ' + a.anti + '+';
+    })();
+    var rrDmgCost = R.stratCost11e ? R.stratCost11e(c.by, c.uid, 1, ctx) : 1;
+
+    var hzTriggered = function (hz) {
+      return !!(hz && ((hz.fails != null && hz.fails > 0) || (hz.fails == null && hz.v <= (hz.t || 1))));
+    };
+
+    var closeLabel = rs
+      ? (rs.fail && !hzTriggered(rs.hz) && !rs.sporeMW
+        ? 'Confirm & Continue'
+        : (rs.dmg && rs.dmg.length) || rs.mw || rs.sporeMW || hzTriggered(rs.hz)
+          ? (ai && t.p === 1 ? 'Confirm & Continue: AI allocates casualties' : 'Allocate damage')
+          : (ai && c.by === 1 ? 'Confirm & Continue' : 'Close'))
+      : 'Close';
+
+    return html`<div className="modal"><div className="mbox">
+      <h2>
+        ${c.kind === 'shoot' ? 'Shooting' : 'Melee'}: ${attacker.label} \u2192 ${t.label}
+        ${c.salvoTotal > 1 ? html` <small className="mute">(Weapon ${(c.salvoIdx || 0) + 1} of ${c.salvoTotal})</small>` : null}
+      </h2>
+      ${ownerBar(c, t, ai)}
+      <p className="mute">
+        ${w.n}. ${a.models.length} model${a.models.length > 1 ? 's' : ''} attacking${c.kind === 'melee'
+          ? ' (models within 2" horizontal Engagement Range of the target, 03.04 & 04.02; ' + armedCount + ' armed in the unit)'
+          : ''}. Check the math before rolling.
+      </p>
+
+      <div className="step">
+        <b>Attacks</b>: ${a.models.length} \u00d7 A ${w.A}${a.models.some(function (x) { return x.b; })
+          ? ' + bonus per model (' + a.models.map(function (x) { return x.b; }).join(', ') + ')'
+          : ''}${(w.kw || '').indexOf('RF') >= 0 ? '. Rapid Fire: +1 inside half range.' : ''}${(w.kw || '').indexOf('BL') >= 0
+          ? '. Blast: +1 per 5 target models (target has ' + a.tm + ').' : ''}
+      </div>
+
+      <div className="step">
+        <b>Step A: Hit</b><br/>
+        ${a.bg ? html`<span className="bad">Close-Quarters / Engaged Vehicle (10.06 / 17.03): -1 to Hit.</span><br/>` : null}
+        ${a.fz && a.fz.length ? html`<span className="ok">Fire Zone Purge: ${a.fz.join('; ')}.</span><br/>` : null}
+        ${a.bk ? html`<span className="bad">Damaged vehicle (at or below 1/3 of starting Wounds): -1 to all Hit rolls.</span><br/>` : null}
+        ${a.trueCv ? html`<span className="bad">Benefit of Cover (13.08): Base BS ${w.k}+ \u2192 Effective BS ${effSkill}+ (+1 BS; stacks with Hit modifiers).</span><br/>` : null}
+        ${indDesc ? html`<span className=${a.indMode === 'direct' ? 'ok' : 'bad'}>${indDesc}</span><br/>` : null}
+        ${(a.ch || []).map(function (x, i) { return html`<span key=${'h' + i} className=${x[0]}>${x[1]}<br/></span>`; })}
+        ${a.tor ? 'Torrent weapon' : (c.kind === 'shoot' && a.trueCv ? 'Base BS ' + w.k + '+ \u2192 Effective BS ' + effSkill + '+' : sk + ' ' + w.k + '+')}${a.hm && !a.tor ? ', Hit modifier ' + (a.hm > 0 ? '+' : '') + a.hm : ''}${a.ow ? '. Fire Overwatch (Snap Shooting, 15.09): hits only on unmodified 6, no re-rolls' : ''}.
+        ${a.tor
+          ? html` <b>Torrent: every attack hits automatically (no Hit roll).</b>`
+          : html` <b>Needs a ${hn}+ to Hit.</b> An unmodified 6 always hits, and an unmodified 1 always fails.`}
+        ${a.lh ? ' Lethal Hits (24.23): Critical Hits (unmodified ' + critHitNeed + '+) may auto-wound.' : ''}
+        ${a.shd ? ' Sustained Hits D3: each unmodified ' + critHitNeed + '+ adds D3 extra hits.' : ''}
+        ${a.sh ? ' Sustained Hits ' + a.sh + ': each unmodified ' + critHitNeed + '+ adds ' + a.sh + ' extra hit' + (a.sh > 1 ? 's' : '') + '.' : ''}
+        ${a.lh && a.dw && (!rs || rs.st < 2) ? html`<div style=${{ marginTop: '4px' }}>
+          <label>
+            <input type="checkbox" disabled=${ai && c.by === 1} checked=${useLH}
+              onChange=${function (e) { if (actions.setUseLH) actions.setUseLH(e.target.checked); }}/>
+            <b>Use Lethal Hits (24.23)</b> <small className="mute">(uncheck to roll Wounds and fish for Devastating Wounds)</small>
+          </label>
+        </div>` : null}
+      </div>
+
+      <div className="step">
+        <b>Step B: Wound</b><br/>
+        ${(a.cw || []).map(function (x, i) { return html`<span key=${'w' + i} className=${x[0]}>${x[1]}<br/></span>`; })}
+        Attacker S ${a.S} vs Defender T ${a.T}: ${a.wn[1]}. <b>Needs a ${woundNeed}+ to Wound</b>${a.anti > 0 ? ' (' + antiLabel + ' Critical Wound overrides S vs T)' : ''}${a.wm ? ' (base ' + a.wn[0] + '+, ' + (a.wm > 0 ? 'improved by +' + a.wm : 'worsened by ' + a.wm) + ')' : ''}. An unmodified 6 always wounds, and an unmodified 1 always fails.${a.dw ? ' Devastating Wounds (24.10): each Critical Wound inflicts Mortal Wounds equal to Damage (no saves), capped at 1 model max per Critical Wound (excess damage does not spill).' : ''}
+      </div>
+
+      <div className="step">
+        <b>Step C: Armor Save (defender)</b><br/>
+        Sv ${a.sv}+ with AP -${a.ap} gives ${a.sv + a.ap}+ (armor).${a.inv < 9 ? ' Invulnerable save ' + a.inv + '+ (ignores AP).' : ''}
+        ${a.lo ? ' Precision: saves use the Leader (' + t.ldr + '): Sv ' + a.sv + '+' + (a.inv < 9 ? ', Invulnerable ' + a.inv + '+' : ', no Invulnerable save') + '. ' : ' '}
+        ${(a.cs || []).map(function (x, i) { return html`<span key=${'s' + i} className=${x[0]}>${x[1]} </span>`; })}
+        <b>Uses the better: needs a ${nd(sn)} to Save.</b>
+        ${a.mk ? ' Makari is alive, so saves are rolled one by one at his 2+ Invulnerable Save. The first failed save destroys Makari; every remaining wound then uses Ghazghkull: needs a ' + nd(a.snG) + ' (better of armour ' + (a.sv + a.ap) + '+ or his 4+ Invulnerable Save).' : ''}
+      </div>
+
+      <div className="step">
+        <b>Step D: Damage</b><br/>
+        ${w.D}${a.dm ? ' +1' : ''}${a.dmgMod ? (a.dmgMod > 0 ? ' +' + a.dmgMod : ' ' + a.dmgMod) + ' (min 1)' : ''} Wounds lost per failed save.${a.dw ? ' Devastating Wounds packets are resolved per attack (1-model max cap per packet, 24.10).' : ''}${a.mtX ? ' Melta ' + a.mtX + ': a failed save from a model within half range (' + (w.R / 2) + ' Units) adds +' + a.mtX + ' Damage (' + a.mtn + ' of ' + a.models.length + ' attacking model' + (a.models.length === 1 ? ' is' : 's are') + ' in half range).' : ''}${a.hz ? ' Hazard Roll (06.03 / 24.15): on a ' + (a.hzt > 1 ? '1 or 2' : '1') + ' the firing unit suffers ' + a.hz + ' Mortal Wound' + (a.hz > 1 ? 's' : '') + ' per failed roll.' : ''}
+      </div>
+
+      ${!rs || rs.st < 4
+        ? stageView(params, a)
+        : html`<h3>${attacker.label} ${c.kind === 'shoot' ? 'shot' : 'fought'} ${t.label} and rolled... (green = success)</h3>
+          ${rs.fail ? html`<p className="bad" style=${{ fontWeight: 700 }}>${rs.fail}</p>` : null}
+          <p>Attacks: ${(rs.ats || []).join(' + ')} = ${rs.total}</p>
+          <p>Hit rolls (${hn}+): ${chips(rs.hr)} \u2192 ${rs.hits} hit${rs.hits === 1 ? '' : 's'}${rs.lh ? ' (' + rs.lh + ' Lethal: auto-wound)' : ''}${rs.sus ? ' (+' + rs.sus + ' Sustained extra hits)' : ''}</p>
+          <p>Wound rolls (${woundNeed}+): ${chips(rs.wr)} \u2192 ${rs.nw} wound${rs.nw === 1 ? '' : 's'}${rs.dw ? ' (' + rs.dw + ' Devastating: [' + (rs.dwPkts || []).map(function (p) { return p.dmg; }).join(', ') + '] non-spilling MW packets, 1-model cap)' : ''}</p>
+          <p>Save rolls (${nd(sn)}): ${chips(rs.sr)} \u2192 ${(rs.dmg || []).length} failed${(rs.dmg || []).length ? '. Damage per failed save: ' : ''}${(rs.dmg || []).map(function (v, i) {
+            var alreadyRr = (rs.dr || []).indexOf(i) >= 0;
+            var canRr = /D/.test(String(w.D)) && !alreadyRr;
+            return html`<span key=${i} className="chip"
+              style=${{ cursor: canRr ? 'pointer' : 'default', outline: alreadyRr ? '2px solid var(--ink)' : 'none', padding: '0 4px' }}
+              onClick=${function () { if (actions.rerollDmg) actions.rerollDmg(i); }}>${v}</span>`;
+          })}${(rs.dmg || []).length && /D/.test(String(w.D)) ? ' (click a damage die to Command Re-Roll, ' + rrDmgCost + ' CP)' : ''}</p>
+          ${rs.sporeNote ? html`<p className="ok">${rs.sporeNote}</p>` : null}
+          ${rs.shakenNote ? html`<p className="ok">${rs.shakenNote}</p>` : null}
+          ${rs.hz ? html`<p>${rs.hz.t > 1 ? 'Hazard Roll (06.03)' : 'Push Dat Button'}: rolled ${(rs.hz.rolls || [rs.hz.v]).join(', ')} (fails on ${rs.hz.t > 1 ? '1\u20132' : '1'}). ${rs.hz.mw > 0 && hzTriggered(rs.hz) ? 'The firing unit suffers ' + rs.hz.mw + ' Mortal Wound' + (rs.hz.mw > 1 ? 's' : '') + '.' : 'No effect.'}</p>` : null}
+          <div className="btns">
+            <button className="go" onClick=${function () { if (actions.afterRes) actions.afterRes(); }}>${closeLabel}</button>
+          </div>`}
+    </div></div>`;
+  }
+
+  /* ---- 4. Charge, Transport Explosion, Objective Control, Sticky & AI Report Modals ---- */
+
+  function cgModal(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var ctx = u.ctx;
+    var actions = u.actions;
+    var R = WH.rules || {};
+
+    var cg = state.cg;
+    if (!cg) return null;
+
+    var units = ctx.units || state.units || [];
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var cp = ctx.cp || state.cp || [0, 0];
+    var ai = !!state.ai;
+
+    var charger = units.find(function (x) { return x.id === cg.uid; });
+    if (!charger) return null;
+    var ts = (cg.tids || [cg.tid]).map(function (id) {
+      return units.find(function (x) { return x.id === id; });
+    }).filter(Boolean);
+
+    var r = cg.res;
+    var shPen = R.isShaken && R.isShaken(charger, ctx) ? 2 : 0;
+    var mvMod = R.getMoveMod ? R.getMoveMod(charger, ctx) : null;
+    var chBonus = mvMod && mvMod.chargeBonus != null ? mvMod.chargeBonus : moB(charger, 1, arm);
+    var chFid = arm[charger.p] && arm[charger.p].f;
+    var chHooks = R.getFactionHooks ? R.getFactionHooks(chFid) : null;
+    var hasFreeChargeReroll = !!(
+      charger.ldr === 'Blade Champion' ||
+      (chHooks && typeof chHooks.canChargeReroll === 'function' && chHooks.canChargeReroll(charger, ctx))
+    );
+    var freeChargeRerollLabel = charger.ldr === 'Blade Champion'
+      ? 'Blade Champion'
+      : chFid === 'custodes'
+        ? 'Dread Host'
+        : chFid === 'orcs'
+          ? 'Da Big Hunt'
+          : 'Free Charge Re-Roll';
+    var rrCost = R.stratCost11e ? R.stratCost11e(charger.p, charger.id, 1, ctx) : 1;
+    var canRr = R.canS ? R.canS(charger.p, 'rr', charger.id, ctx) : true;
+    var runRoll = function (arg) {
+      if (actions.spin && actions.rollCharge) {
+        actions.spin(function () { actions.rollCharge(arg); }, charger.p);
+      } else if (actions.rollCharge) {
+        actions.rollCharge(arg);
+      }
+    };
+
+    return html`<div className="modal"><div className="mbox">
+      <h2>Charge: ${charger.label} \u2192 ${ts.map(function (x) { return x.label; }).join(' + ')}</h2>
+      ${badge(charger.p, 'charge 2D6', ai)}
+      <div className="step"><b>Distance</b>: ${cg.d.toFixed(1)} Units${cg.wp ? ' (includes +' + cg.wp + ' wall climb)' : ''}, closest model to closest model (limit 12).</div>
+      <div className="step">
+        <b>Needs</b>: 2D6 total \u2265 distance \u2212 2" Engagement Range (${cg.e.toFixed(1)} centre-to-centre) = ${(cg.d - cg.e).toFixed(1)},
+        so <b>a 2D6 total of ${Math.ceil(cg.d - cg.e) + shPen - chBonus} or more</b>${shPen ? ' (includes Earthshaker Shaken -2 to Charge roll)' : ''}${chBonus ? ' (Charge bonus +' + chBonus + ')' : ''}.
+      </div>
+      ${!r
+        ? html`<div className="btns">
+            <button className="go" onClick=${function () { runRoll(); }}>${ai && charger.p === 1 ? 'AI rolls 2D6' : 'Roll 2D6'}</button>
+            ${ai && charger.p === 1 ? null : html`<button onClick=${function () { if (actions.setCg) actions.setCg(null); }}>Cancel</button>`}
+          </div>`
+        : html`<p>
+            <span className="chip">${r.a}</span><span className="chip">${r.b}</span>
+            Rolled ${r.a} + ${r.b} = ${r.a + r.b}${r.cb ? ' + ' + r.cb + ' (Charge bonus)' : ''}${r.pen ? ' \u2212 ' + r.pen + ' (Shaken)' : ''}. <b>${r.msg}</b>
+          </p>
+          ${r.krush ? html`<div className="step">
+            <b>${r.krush.name || 'Krushin\u2019 Impetus (Warboss in Mega Armour)'}</b>: rolled ${r.krush.v} (${r.krush.need || 3}+ = D3 MW).
+            ${r.krush.mw ? r.krush.tlabel + ' suffers ' + r.krush.mw + ' Mortal Wound' + (r.krush.mw > 1 ? 's' : '') + '!' : 'No effect.'}
+          </div>` : null}
+          ${(r.fr || []).map(function (x, fi) {
+            return html`<div key=${'f' + fi + '_' + x[0]} className="step">
+              <b>Free Charge re-roll</b>. Die ${x[0]} showed ${x[1]} \u2192
+              <span className="chip y">${x[2]}</span>${ai && charger.p === 1 ? ' (automatic, no CP)' : ' (no CP spent)'}.
+            </div>`;
+          })}
+          ${gtOn(charger, arm) && !(ai && charger.p === 1) && !r.ok && r.a + r.b + (r.cb || 0) - (r.pen || 0) < r.need
+            ? [[1, r.a], [2, r.b]]
+                .filter(function (pair) {
+                  return pair[1] === 1 && !(r.fr || []).some(function (x) { return x[0] === pair[0]; });
+                })
+                .map(function (pair) {
+                  var dieIdx = pair[0];
+                  return html`<div key=${'g' + dieIdx} className="btns">
+                    <button onClick=${function () { runRoll(dieIdx + 2); }}>Green Tide: re-roll die ${dieIdx} (free, no CP)</button>
+                  </div>`;
+                })
+            : null}
+          ${!r.ok && !r.rr && r.a + r.b + (r.cb || 0) - (r.pen || 0) < r.need && cp[charger.p] >= rrCost && canRr && !(ai && charger.p === 1)
+            ? html`<div className="btns">
+                <button onClick=${function () { runRoll(6); }}>Command Re-Roll: re-roll BOTH 2D6 (${rrCost} CP, 15.02)</button>
+              </div>`
+            : null}
+          ${hasFreeChargeReroll && !(ai && charger.p === 1) && !r.ok && !r.bc && r.a + r.b + (r.cb || 0) - (r.pen || 0) < r.need
+            ? html`<div className="btns">
+                <button onClick=${function () { runRoll(5); }}>${freeChargeRerollLabel}: re-roll the Charge roll (free, no CP)</button>
+              </div>`
+            : null}
+          <div className="btns">
+            <button className="go" onClick=${function () { if (actions.closeCg) actions.closeCg(); }}>Confirm & Continue</button>
+          </div>`}
+    </div></div>`;
+  }
+
+  function exModal(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var actions = u.actions;
+    var ex = state.ex;
+    if (!ex) return null;
+
+    return html`<div className="modal"><div className="mbox">
+      <h2>Transport destroyed: ${ex.name}</h2>
+      ${badge(ex.p, 'Emergency Disembark & Deadly Demise', !!state.ai)}
+      ${(ex.rep || []).map(function (r, i) {
+        return html`<div key=${i} className="step">
+          ${r.h ? html`<b>${r.h}</b><br/>` : null}${r.t}
+          ${r.d ? r.d.map(function (v, j) { return html`<span key=${j} className=${'chip' + (v <= 2 ? ' n' : '')}>${v}</span>`; }) : null}
+        </div>`;
+      })}
+      <div className="btns">
+        <button className="go" onClick=${function () { if (actions.exGo) actions.exGo(); }}>
+          ${ex.items && ex.items.length ? 'Allocate mortal wounds' : 'Close'}
+        </button>
+      </div>
+    </div></div>`;
+  }
+
+  function scModal(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var actions = u.actions;
+    var sc = state.sc;
+    if (!sc) return null;
+
+    return html`<div className="modal"><div className="mbox">
+      <h2>End of Command Phase: Objective Control</h2>
+      ${(sc.c || []).map(function (o, i) {
+        return html`<div key=${i} className="step">
+          <b>Objective ${i + 1}</b><br/>
+          Player A: ${o.oc[0]} OC ${o.det[0].length ? '(' + o.det[0].join(', ') + ')' : ''}<br/>
+          Player B: ${o.oc[1]} OC ${o.det[1].length ? '(' + o.det[1].join(', ') + ')' : ''}<br/>
+          ${o.h == null
+            ? 'Tied: nobody controls it.'
+            : o.sticky
+              ? 'Player ' + (o.h ? 'B' : 'A') + ' keeps it (Sticky Objective).'
+              : 'Player ' + (o.h ? 'B' : 'A') + ' controls it (highest total OC).'}
+        </div>`;
+      })}
+      <div className="step"><b>Primary VP for Player ${sc.ap ? 'B' : 'A'}</b>: ${sc.pts} VP. ${sc.why}</div>
+      <div className="btns">
+        <button className="go" onClick=${function () { if (actions.setSc) actions.setSc(null); }}>Close</button>
+      </div>
+    </div></div>`;
+  }
+
+  function stkModal(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var actions = u.actions;
+    var stkPop = state.stkPop;
+    if (!stkPop) return null;
+
+    var items = stkPop.items || [];
+    var hasVirulent = items.some(function (z) { return /Virulent Vectorium/.test(z.why || ''); });
+
+    return html`<div className="modal"><div className="mbox">
+      <h2>Sticky Objective${items.length > 1 ? 's' : ''}: ${tag(stkPop.p)}</h2>
+      ${items.map(function (z) {
+        return html`<div key=${z.i} className="step">
+          <b>Objective ${z.i + 1}</b> just became Sticky.<br/>
+          Triggered by: ${z.why}.
+        </div>`;
+      })}
+      <div className="step">
+        <b>What Sticky Objective means</b><br/>
+        You keep control of the Objective Marker, and keep scoring Primary VP from it, even after your units move off it.
+        You only lose control if the opponent has more total Objective Control (OC) on it than you at the start or end of a turn.${hasVirulent
+          ? ' With Virulent Vectorium, enemy units within 3 Units of your sticky Objective are also Afflicted.' : ''}
+      </div>
+      <div className="btns">
+        <button className="go" onClick=${function () { if (actions.setStkPop) actions.setStkPop(null); }}>Close</button>
+      </div>
+    </div></div>`;
+  }
+
+  function repModal(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var actions = u.actions;
+    var aiRep = state.aiRep;
+    if (!aiRep) return null;
+
+    var ai = state.ai !== false;
+    var aiTrails = Array.isArray(state.aiTrails) ? state.aiTrails : [];
+
+    return html`<div className="panelrep">
+      <div className="badge b1">${pn(1, ai)} ${(aiRep.dice || []).length ? 'ROLLING' : 'ACTION REPORT'}</div>
+      <h2>${aiRep.title}</h2>
+      ${(aiRep.dice || []).map(function (d, i) {
+        return html`<div key=${i} className="step">
+          <b>${d.l}</b>: ${(d.v || []).map(function (v, j) {
+            return html`<span key=${j} className=${'chip' + (d.ok === undefined ? '' : d.ok ? ' y' : ' n')}>${v}</span>`;
+          })}
+        </div>`;
+      })}
+      ${(aiRep.lines || []).map(function (l, i) { return html`<p key=${i}>${l}</p>`; })}
+      ${/^Movement/.test(aiRep.title || '') && aiTrails.length
+        ? html`<h3>All AI moves this phase</h3>
+          ${aiTrails.map(function (t, i) {
+            return html`<div key=${i} className="mute">${t.label}: ${t.note}</div>`;
+          })}`
+        : null}
+      <div className="btns">
+        <button className="go" onClick=${function () { if (actions.repOk) actions.repOk(); }}>Confirm & Continue</button>
+      </div>
+    </div>`;
+  }
+
+  function skipPhaseModal(params) {
+    var u = unpack(params);
+    var state = u.state;
+    var actions = u.actions;
+    var scf = state.skipConfirm;
+    if (!scf) return null;
+
+    var onNo = function () {
+      if (actions.cancelNextPhase) actions.cancelNextPhase();
+    };
+    var onYes = function () {
+      if (actions.confirmNextPhase) actions.confirmNextPhase();
+    };
+
+    return html`<div className="modal" onClick=${onNo}>
+      <div className="mbox" role="dialog" aria-modal="true" aria-label="Confirm Next Phase" onClick=${function (e) { e.stopPropagation(); }}>
+        <h2>${scf.phase || 'Next'} Phase: ${tag(scf.p || 0)}</h2>
+        <p>${scf.text}</p>
+        <div className="btns">
+          <button className="go" onClick=${onYes}>Yes</button>
+          <button onClick=${onNo}>No</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function activeModal(params) {
+    var u = unpack(params);
+    var state = u.state;
+    if (state.ex) return exModal(params);
+    if (state.sc) return scModal(params);
+    if (state.stkPop) return stkModal(params);
+    if (state.cg) return cgModal(params);
+    if (state.cb) return combatModal(params);
+    if (state.skipConfirm) return skipPhaseModal(params);
+    return null;
+  }
+
+  WH.ui.modals = {
+    helpModal: helpModal,
+    testModal: testModal,
+    fxEl: fxEl,
+    detCard: detCard,
+    secCard: secCard,
+    cardEl: cardEl,
+    stageView: stageView,
+    combatModal: combatModal,
+    cgModal: cgModal,
+    exModal: exModal,
+    scModal: scModal,
+    stkModal: stkModal,
+    skipPhaseModal: skipPhaseModal,
+    repModal: repModal,
+    activeModal: activeModal,
+    tag: tag,
+    pn: pn,
+    badge: badge,
+    ownerBar: ownerBar
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : window);
