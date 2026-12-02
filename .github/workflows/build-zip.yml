@@ -1,0 +1,27 @@
+name: Package HTML Game
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: write
+
+jobs:
+  zip-game:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout game files
+        uses: actions/checkout@v4
+
+      - name: Create zip archive
+        run: zip -r game-build.zip . -x ".git/*" ".github/*"
+
+      - name: Upload to rolling 'latest' release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Game Build
+          files: game-build.zip
+          make_latest: true

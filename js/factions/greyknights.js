@@ -1,0 +1,954 @@
+// js/factions/greyknights.js
+(function (global) {
+  'use strict';
+
+  var WH = (global.WH = global.WH || {});
+  if (typeof WH.registerFaction !== 'function' || !WH.factionUtils) {
+    throw new Error('js/factions/greyknights.js requires js/registry.js to be loaded first.');
+  }
+
+  var U = WH.factionUtils;
+
+  // All 9 Matched Play Detachments (Codex: Grey Knights + June 2026 11th Edition Faction Pack v1.0)
+  var DETS = [
+    'Warpbane Task Force',
+    'Brotherhood Strike',
+    'Hallowed Conclave',
+    'Banishers',
+    'Sanctic Spearhead',
+    'Augurium Task Force',
+    'Argent Assault',
+    'Fires of Purgation',
+    'Immaterial Interdiction'
+  ];
+
+  // October 2026 11th Edition Munitorum Field Manual Datasheets & Points
+  var UNITS = [
+    // Epic Heroes
+    'Castellan Crowe|105|1|Infantry, Character, Epic Hero, Psyker, Grenades|M6 T4 Sv2+ W5 Ld6+ OC1',
+    'Grand Master Voldus|130|1|Infantry, Character, Epic Hero, Psyker, Terminator|M5 T5 Sv2+ W6 Ld6+ OC1',
+
+    // Characters
+    'Grand Master|100|1|Infantry, Character, Officer, Psyker, Terminator, Grenades|M5 T5 Sv2+ W6 Ld6+ OC1',
+    'Brother-Captain|100|1|Infantry, Character, Officer, Psyker, Terminator, Grenades|M5 T5 Sv2+ W6 Ld6+ OC1',
+    'Brotherhood Librarian|95|1|Infantry, Character, Psyker, Terminator|M5 T5 Sv2+ W5 Ld6+ OC1',
+    'Brotherhood Chaplain|70|1|Infantry, Character, Officer, Psyker, Terminator|M5 T5 Sv2+ W5 Ld5+ OC1',
+    'Brotherhood Techmarine|75|1|Infantry, Character, Psyker, Grenades|M6 T4 Sv2+ W4 Ld6+ OC1',
+    'Brotherhood Champion|75|1|Infantry, Character, Psyker, Grenades|M6 T4 Sv2+ W4 Ld6+ OC1',
+    'Grand Master in Nemesis Dreadknight|210|1|Vehicle, Walker, Character, Officer, Psyker|M8 T8 Sv2+ W13 Ld6+ OC4',
+    'Venerable Dreadnought|140|1|Vehicle, Walker, Character, Psyker, Smoke|M8 T9 Sv2+ W8 Ld6+ OC3',
+
+    // Battleline
+    'Brotherhood Terminator Squad|150|4|Infantry, Battleline, Psyker, Terminator, Grenades|M5 T5 Sv2+ W3 Ld6+ OC2',
+    'Strike Squad|125|5|Infantry, Battleline, Psyker, Grenades|M6 T4 Sv2+ W2 Ld6+ OC2',
+
+    // Infantry & Elites
+    'Paladin Squad|185|4|Infantry, Elite, Psyker, Terminator, Grenades|M5 T5 Sv2+ W3 Ld6+ OC1',
+    'Purifier Squad|145|5|Infantry, Elite, Psyker, Grenades|M6 T4 Sv2+ W2 Ld6+ OC1',
+    'Interceptor Squad|135|5|Infantry, Fly, Psyker, Grenades|M12 T4 Sv2+ W2 Ld6+ OC1',
+    'Purgation Squad|115|5|Infantry, Psyker, Grenades|M6 T4 Sv2+ W2 Ld6+ OC1',
+
+    // Walkers
+    'Nemesis Dreadknight|205|1|Vehicle, Walker, Psyker|M8 T8 Sv2+ W13 Ld6+ OC4',
+
+    // Dedicated Transports, Heavy Vehicles & Aircraft
+    'Rhino|80|1|Vehicle, Transport, Smoke, Frame|M12 T9 Sv3+ W10 Ld6+ OC2',
+    'Razorback|75|1|Vehicle, Transport, Smoke, Frame|M12 T9 Sv3+ W10 Ld6+ OC2',
+    'Land Raider|205|1|Vehicle, Transport, Smoke, Frame|M10 T12 Sv2+ W16 Ld6+ OC5',
+    'Land Raider Crusader|220|1|Vehicle, Transport, Smoke, Frame, Grenades|M12 T12 Sv2+ W16 Ld6+ OC5',
+    'Land Raider Redeemer|240|1|Vehicle, Transport, Smoke, Frame, Grenades|M12 T12 Sv2+ W16 Ld6+ OC5',
+    'Stormraven Gunship|280|1|Vehicle, Transport, Fly, Hover, Frame|M14 T10 Sv3+ W14 Ld6+ OC3',
+    'Stormhawk Interceptor|160|1|Vehicle, Aircraft, Fly, Frame|M20 T9 Sv3+ W10 Ld6+ OC0',
+    'Stormtalon Gunship|170|1|Vehicle, Aircraft, Fly, Frame|M20 T8 Sv3+ W10 Ld6+ OC0',
+    'Grey Knights Thunderhawk Gunship|805|1|Vehicle, Titanic, Transport, Fly, Hover, Frame|M20 T12 Sv2+ W30 Ld6+ OC0'
+  ].join('\n');
+
+  var WEAPONS = [
+    // Epic Heroes & Characters
+    'Castellan Crowe|Purifying Flame|r|18|3|2|4|-1|1|Anti-Infantry 2+, Ignores Cover, Psychic',
+    'Castellan Crowe|Storm Bolter|r|24|2|2|4|0|1|RF',
+    'Castellan Crowe|Black Blade of Antwyr|m||6|2|6|-2|2|DW PREC',
+    'Grand Master Voldus|Searing Purity|r|12|D3+1|2|12|-2|2|DW Psychic',
+    'Grand Master Voldus|Storm Bolter|r|24|2|2|4|0|1|RF',
+    'Grand Master Voldus|Malleus Argyrum|m||5|2|10|-2|3|Psychic',
+    'Grand Master|Storm Bolter|r|24|2|2|4|0|1|RF',
+    'Grand Master|Nemesis Force Weapon|m||5|2|6|-2|2|Psychic',
+    'Brother-Captain|Storm Bolter|r|24|2|2|4|0|1|RF',
+    'Brother-Captain|Nemesis Force Weapon|m||4|2|6|-2|2|Psychic',
+    'Brotherhood Librarian|Vortex of Doom|r|18|D6+3|3|8|-2|2|BL Psychic',
+    'Brotherhood Librarian|Storm Bolter|r|24|2|3|4|0|1|RF',
+    'Brotherhood Librarian|Nemesis Force Weapon|m||4|3|6|-2|2|Psychic',
+    'Brotherhood Chaplain|Absolvor Bolt Pistol|r|18|1|3|5|-1|2|PIS',
+    'Brotherhood Chaplain|Crozius Arcanum|m||5|2|6|-1|2|',
+    'Brotherhood Techmarine|Boltgun|r|24|2|3|4|0|1|',
+    'Brotherhood Techmarine|Flamer|r|12|D6|?|4|0|1|Torrent, Ignores Cover',
+    'Brotherhood Techmarine|Plasma Cutter|r|12|2|3|8|-3|2|PIS HZ',
+    'Brotherhood Techmarine|Omnissian Power Axe|m||4|3|6|-2|2|Psychic',
+    'Brotherhood Techmarine|Servo-arms|m||2|4|8|-2|3|',
+    'Brotherhood Champion|Storm Bolter|r|24|2|2|4|0|1|RF',
+    'Brotherhood Champion|Nemesis Force Weapon|m||5|2|6|-2|2|PREC Psychic',
+    'Grand Master in Nemesis Dreadknight|Fragstorm Grenade Launcher|r|18|D6|3|4|0|1|BL',
+    'Grand Master in Nemesis Dreadknight|Dreadfists|m||6|2|6|-1|2|',
+    'Venerable Dreadnought|Assault Cannon|r|24|6|3|6|0|1|DW',
+    'Venerable Dreadnought|Storm Bolter|r|24|2|3|4|0|1|RF',
+    'Venerable Dreadnought|Dreadnought Combat Weapon|m||5|3|12|-2|3|',
+
+    // Battleline & Infantry
+    'Brotherhood Terminator Squad|Storm Bolter|r|24|2|3|4|0|1|RF',
+    'Brotherhood Terminator Squad|Nemesis Force Weapon|m||4|3|6|-2|2|Psychic',
+    'Strike Squad|Storm Bolter|r|24|2|3|4|0|1|RF',
+    'Strike Squad|Nemesis Force Weapon|m||3|3|6|-2|2|Psychic',
+    'Paladin Squad|Storm Bolter|r|24|2|2|4|0|1|RF',
+    'Paladin Squad|Nemesis Force Weapon|m||4|2|6|-2|2|Psychic',
+    'Purifier Squad|Purifying Flame|r|18|1|3|4|-1|1|Anti-Infantry 2+, Ignores Cover, Psychic',
+    'Purifier Squad|Storm Bolter|r|24|2|3|4|0|1|RF',
+    'Purifier Squad|Nemesis Force Weapon|m||3|3|6|-2|2|Psychic',
+    'Interceptor Squad|Storm Bolter|r|24|2|3|4|0|1|RF',
+    'Interceptor Squad|Nemesis Force Weapon|m||3|3|6|-2|2|Psychic',
+    'Purgation Squad|Storm Bolter|r|24|2|3|4|0|1|RF',
+    'Purgation Squad|Nemesis Force Weapon|m||3|3|6|-2|2|Psychic',
+
+    // Walkers
+    'Nemesis Dreadknight|Dreadfists|m||6|3|6|-1|2|',
+
+    // Transports, Heavy Vehicles & Aircraft
+    'Rhino|Storm Bolter|r|24|2|3|4|0|1|RF',
+    'Rhino|Armoured Tracks|m||3|4|6|0|1|',
+    'Razorback|Twin Heavy Bolter|r|36|3|3|5|-1|2|SH1',
+    'Razorback|Storm Bolter|r|24|2|3|4|0|1|RF',
+    'Razorback|Armoured Tracks|m||3|4|6|0|1|',
+    'Land Raider|Godhammer Lascannons (x2)|r|48|4|3|12|-3|D6+1|',
+    'Land Raider|Twin Heavy Bolter|r|36|3|3|5|-1|2|SH1',
+    'Land Raider|Armoured Tracks|m||6|4|8|0|1|',
+    'Land Raider Crusader|Hurricane Bolters (x2)|r|24|12|3|4|0|1|RF',
+    'Land Raider Crusader|Twin Assault Cannon|r|24|6|3|6|0|1|DW',
+    'Land Raider Crusader|Armoured Tracks|m||6|4|8|0|1|',
+    'Land Raider Redeemer|Flamestorm Cannons (x2)|r|12|2D6+6|?|6|-2|2|Torrent, Ignores Cover',
+    'Land Raider Redeemer|Twin Assault Cannon|r|24|6|3|6|0|1|DW',
+    'Land Raider Redeemer|Armoured Tracks|m||6|4|8|0|1|',
+    'Stormraven Gunship|Stormstrike Missile Launchers (x2)|r|48|2|3|10|-2|3|',
+    'Stormraven Gunship|Twin Assault Cannon|r|24|6|3|6|0|1|DW',
+    'Stormraven Gunship|Typhoon Missile Launcher|r|48|2|3|9|-2|D6|',
+    'Stormraven Gunship|Armoured Hull|m||6|4|8|0|1|',
+    'Stormhawk Interceptor|Las-talon|r|24|2|3|10|-3|D6+1|',
+    'Stormhawk Interceptor|Twin Assault Cannon|r|24|6|3|6|0|1|DW',
+    'Stormhawk Interceptor|Skyhammer Missile Launcher|r|48|3|3|8|-1|D3|Anti-Fly 2+',
+    'Stormhawk Interceptor|Armoured Hull|m||3|4|6|0|1|',
+    'Stormtalon Gunship|Twin Assault Cannon|r|24|6|3|6|0|1|DW',
+    'Stormtalon Gunship|Skyhammer Missile Launcher|r|48|3|3|8|-1|D3|Anti-Fly 2+',
+    'Stormtalon Gunship|Armoured Hull|m||3|4|6|0|1|',
+    'Grey Knights Thunderhawk Gunship|Thunderhawk Heavy Cannon|r|48|D6+6|3|10|-2|3|BL',
+    'Grey Knights Thunderhawk Gunship|Lascannons (x2)|r|48|2|3|12|-3|D6+1|',
+    'Grey Knights Thunderhawk Gunship|Twin Heavy Bolters (x4)|r|36|12|3|5|-1|2|SH1',
+    'Grey Knights Thunderhawk Gunship|Armoured Hull|m||6|4|9|0|1|'
+  ].join('\n');
+
+  var INVL = {
+    'Castellan Crowe': 4,
+    'Grand Master Voldus': 4,
+    'Grand Master': 4,
+    'Brother-Captain': 4,
+    'Brotherhood Librarian': 4,
+    'Brotherhood Chaplain': 4,
+    'Brotherhood Champion': 4,
+    'Grand Master in Nemesis Dreadknight': 4,
+    'Brotherhood Terminator Squad': 4,
+    'Paladin Squad': 4,
+    'Nemesis Dreadknight': 4
+  };
+
+  var AB = {
+    'Castellan Crowe': [
+      'Champion of the Order of Purifiers (Psychic): while leading a Purifier Squad, add +1 Attack to Purifying Flame weapons in that unit.',
+      'Foresight (Psychic): re-roll Hit rolls for attacks made by this model targeting a Character unit. Leads Purifier Squad.'
+    ],
+    'Grand Master Voldus': [
+      'Sanctuary (Psychic): while leading a unit, incoming attacks targeting that unit suffer -1 to Hit.',
+      'Hammer Aflame (Psychic): when selected to fight, deal 1 / D3 / D3+3 Mortal Wounds (on 2-3 / 4-5 / 6) to an engaged enemy. Leads Brotherhood Terminators or Paladins.'
+    ],
+    'Grand Master': [
+      'Warrior Strategist: once per battle round, reduce the CP cost of a Stratagem targeting this unit by 1 CP.',
+      'Might of Titan (Psychic): once per battle in the Fight phase, this model gains +3 Attacks and +3 Strength on its melee weapon. Leads Brotherhood Terminators or Paladins.'
+    ],
+    'Brother-Captain': [
+      'Hammerhand (Psychic): while leading a unit, melee weapons equipped by models in that unit gain Lethal Hits.',
+      'Eye of Judgement (Psychic): this model re-rolls Wound rolls for its attacks. Leads Brotherhood Terminators or Paladins.'
+    ],
+    'Brotherhood Librarian': [
+      'Haloed in Soulfire (Psychic): while leading a unit, that unit cannot be targeted by ranged attacks from more than 18 Units away.',
+      'Sanctic Hood: attached unit gains Feel No Pain 4+ against Psychic attacks. Leads Brotherhood Terminators or Paladins.'
+    ],
+    'Brotherhood Chaplain': [
+      'Zealous Path: while leading a unit, you can re-roll Charge rolls made for that unit.',
+      'Litanies of Sanctity: once per battle, clear Battle-shock from a friendly Grey Knights unit within 12 Units. Leads Brotherhood Terminators or Paladins.'
+    ],
+    'Brotherhood Techmarine': [
+      'Blessing of the Omnissiah: heal D3 wounds on a friendly Grey Knights Vehicle within 3 Units and grant it +1 to Hit.',
+      'Operative / Guardians of the Machine: Lone Operative while within 3 Units of a friendly Grey Knights Vehicle. Leads Strike Squad or Purgation Squad.'
+    ],
+    'Brotherhood Champion': [
+      'Clarion of Haste (Psychic): while leading a unit, that unit is eligible to declare a Charge in a turn in which it Advanced.',
+      'Inspiring Exemplar: destroying an enemy Character in melee grants +1 CP and +1 Attack for the rest of the battle. Leads Strike Squad or Purgation Squad.'
+    ],
+    'Grand Master in Nemesis Dreadknight': [
+      'Surge of Wrath: re-roll Hit rolls, Wound rolls and Damage rolls for melee attacks targeting Monster or Vehicle units.',
+      'Warrior Strategist: once per battle round, reduce a Stratagem CP cost targeting this unit by 1 CP. Deep Strike & Gate of Infinity.'
+    ],
+    'Venerable Dreadnought': [
+      'Guidance of the Ancients (Psychic): after shooting, select 1 enemy unit hit; friendly Grey Knights units add +1 to Hit against that target this phase. Deep Strike & Gate of Infinity.'
+    ],
+    'Brotherhood Terminator Squad': [
+      'Hammerhand / Driven Steel: melee weapons improve AP by 1 against non-Monster/Vehicle targets.',
+      'Narthecium & Ancient\u2019s Banner: Apothecary returns 1 destroyed Terminator in your Command Phase; Banner adds +1 OC to models in the unit.'
+    ],
+    'Strike Squad': [
+      'Sanctifying Ritual (Psychic): sticky objectives; retains control of an Objective Marker after moving off it. Scouts 6", Deep Strike & Gate of Infinity.'
+    ],
+    'Paladin Squad': [
+      'Martial Paragon: on a turn in which this unit made a Charge move, add +1 to the Damage characteristic of its melee weapons.',
+      'Narthecium & Ancient\u2019s Banner: Apothecary returns 1 destroyed Paladin in your Command Phase; Banner adds +1 OC.'
+    ],
+    'Purifier Squad': [
+      'Sanctity of Purpose: re-roll Wound rolls of 1 (+1 to Hit below Starting Strength, +1 to Wound below Half-strength).',
+      'Warpbane Synergy: projects a 6-Unit Hallowed Ground aura in Warpbane Task Force.'
+    ],
+    'Interceptor Squad': [
+      'Personal Teleporters: in your Shooting phase, after shooting, may make a 6-Unit Normal move (cannot charge; or D6+1" Echojump with Charge kept in Immaterial Interdiction).'
+    ],
+    'Purgation Squad': [
+      'Righteous Persecution: after shooting, 1 non-Monster/Vehicle enemy hit is Pinned (-2" Move and -2 to Charge rolls until your next turn).'
+    ],
+    'Nemesis Dreadknight': [
+      'Indomitable Spirit (Psychic): eligible to shoot and declare a Charge in a turn in which it Advanced or Fell Back. Deep Strike & Gate of Infinity.'
+    ],
+    'Rhino': [
+      'Carries 12 non-Terminator Grey Knights Infantry. Self-Repair (1W/turn) & Aegis (6+ FNP vs Mortal Wounds within 6 Units).'
+    ],
+    'Razorback': [
+      'Carries 6 non-Terminator Grey Knights Infantry. Fire Support: disembarked units re-roll Wound rolls against a target hit by this Razorback this phase.'
+    ],
+    'Land Raider': [
+      'Carries 12 Infantry (Terminators count as 2). Assault Ramp: units disembarking after a Normal move may still declare a Charge.'
+    ],
+    'Land Raider Crusader': [
+      'Carries 16 Infantry (Terminators count as 2). Assault Ramp: units disembarking after a Normal move may still declare a Charge.'
+    ],
+    'Land Raider Redeemer': [
+      'Carries 14 Infantry (Terminators count as 2). Assault Ramp: units disembarking after a Normal move may still declare a Charge.'
+    ],
+    'Stormraven Gunship': [
+      '11e Hover Gunship (M14", Aircraft removed): carries 12 Infantry (Terminators count as 2). Resilient: incoming Damage reduced by 1 (minimum 1).'
+    ]
+  };
+
+  var DB = {
+    'Warpbane Task Force': 'Hallowed Ground: re-roll Hit rolls of 1 army-wide; Purifier Squads and units wholly within Hallowed Ground (your DZ, within 6" of Purifiers, or NML/Enemy DZ when controlling >= half its Objectives) re-roll ALL Hit rolls.',
+    'Brotherhood Strike': 'Fury of Titan: units set up via Deep Strike this turn re-roll Hit rolls of 1 and Wound rolls of 1.',
+    'Hallowed Conclave': 'Duty Before All: Grey Knights Terminator units are eligible to shoot and declare a Charge in a turn in which they Fell Back.',
+    'Banishers': 'Channelled Force: in the Fight phase, Psychic melee weapons gain Sustained Hits 1 (or Lethal Hits against Monster/Vehicle targets).',
+    'Sanctic Spearhead': 'Mailed Fist: Grey Knights Vehicle units auto-Advance +6" and their ranged weapons gain [Assault].',
+    'Augurium Task Force': 'Prescient Redeployment: from Battle Round 2 onwards, redeploy 1 unengaged Grey Knights unit into Strategic Reserves at the start of your Movement phase.',
+    'Argent Assault': 'Dauntless Champions: when a Paladin Squad fights and its melee Strength is lower than the target\u2019s Toughness, add +1 to the Wound roll.',
+    'Fires of Purgation': 'Searing Soulflame: Purgation Squad ranged attacks gain +1 Strength on Objectives and Pinned targets must take a Battle-shock test at -1.',
+    'Immaterial Interdiction': 'Echojump: Interceptor Squads may make a D6+1" post-shooting move that still leaves them eligible to declare a Charge.'
+  };
+
+  var DET = {
+    'Warpbane Task Force': 'Hallowed Ground',
+    'Brotherhood Strike': 'Fury of Titan',
+    'Hallowed Conclave': 'Duty Before All',
+    'Banishers': 'Channelled Force',
+    'Sanctic Spearhead': 'Mailed Fist',
+    'Augurium Task Force': 'Prescient Redeployment',
+    'Argent Assault': 'Dauntless Champions',
+    'Fires of Purgation': 'Searing Soulflame',
+    'Immaterial Interdiction': 'Echojump'
+  };
+
+  // Exact 11th Edition Grey Knights Faction Pack v1.0 Detachment Point costs
+  var DPC = {
+    'Warpbane Task Force': 3,
+    'Brotherhood Strike': 2,
+    'Hallowed Conclave': 2,
+    'Banishers': 2,
+    'Sanctic Spearhead': 2,
+    'Augurium Task Force': 2,
+    'Argent Assault': 1,
+    'Fires of Purgation': 1,
+    'Immaterial Interdiction': 1
+  };
+
+  var EPIC = {
+    'Castellan Crowe': ['Purifier Squad'],
+    'Grand Master Voldus': ['Brotherhood Terminator Squad', 'Paladin Squad'],
+    'Grand Master': ['Brotherhood Terminator Squad', 'Paladin Squad'],
+    'Brother-Captain': ['Brotherhood Terminator Squad', 'Paladin Squad'],
+    'Brotherhood Librarian': ['Brotherhood Terminator Squad', 'Paladin Squad'],
+    'Brotherhood Chaplain': ['Brotherhood Terminator Squad', 'Paladin Squad'],
+    'Brotherhood Techmarine': ['Strike Squad', 'Purgation Squad'],
+    'Brotherhood Champion': ['Strike Squad', 'Purgation Squad']
+  };
+
+  var MAXM = {
+    'Brotherhood Terminator Squad': 4,
+    'Strike Squad': 2,
+    'Paladin Squad': 4,
+    'Purifier Squad': 2,
+    'Interceptor Squad': 2,
+    'Purgation Squad': 2
+  };
+
+  // Exact October 2026 Munitorum Field Manual Squad Size Tiers
+  var SZ = {
+    'Brotherhood Terminator Squad': [[4, 150], [5, 185], [8, 315], [10, 380]],
+    'Strike Squad': [[5, 125], [10, 250]],
+    'Paladin Squad': [[4, 185], [5, 230], [8, 385], [10, 490]],
+    'Purifier Squad': [[5, 145], [10, 290]],
+    'Interceptor Squad': [[5, 135], [10, 270]],
+    'Purgation Squad': [[5, 115], [10, 230]]
+  };
+
+  var ALT = {
+    'Grand Master': {
+      sq: [
+        {
+          n: 'Psycannon & Nemesis Force Weapon',
+          rep: ['Storm Bolter'],
+          w: ['Psycannon|r|24|3|2|8|-1|2|Psychic']
+        },
+        {
+          n: 'Incinerator & Nemesis Force Weapon',
+          rep: ['Storm Bolter'],
+          w: ['Incinerator|r|12|D6|?|6|-1|1|Torrent, Ignores Cover']
+        }
+      ]
+    },
+    'Brother-Captain': {
+      sq: [
+        {
+          n: 'Psycannon & Nemesis Force Weapon',
+          rep: ['Storm Bolter'],
+          w: ['Psycannon|r|24|3|2|8|-1|2|Psychic']
+        },
+        {
+          n: 'Incinerator & Nemesis Force Weapon',
+          rep: ['Storm Bolter'],
+          w: ['Incinerator|r|12|D6|?|6|-1|1|Torrent, Ignores Cover']
+        }
+      ]
+    },
+    'Brotherhood Librarian': {
+      sq: [
+        {
+          n: 'Combi-weapon',
+          rep: ['Storm Bolter'],
+          w: ['Combi-weapon|r|24|1|4|4|0|1|RF Anti-Infantry 4+ DW']
+        }
+      ]
+    },
+    'Grand Master in Nemesis Dreadknight': {
+      sq: [
+        {
+          n: 'Nemesis Daemon Greathammer',
+          rep: ['Dreadfists'],
+          w: ['Nemesis Daemon Greathammer|m||5|3|14|-3|D6+1|Psychic']
+        },
+        {
+          n: 'Nemesis Greatsword',
+          rep: ['Dreadfists'],
+          w: [
+            'Nemesis Greatsword (Strike)|m||5|2|10|-2|D6|Psychic',
+            'Nemesis Greatsword (Sweep)|m||10|2|5|-1|1|Psychic'
+          ]
+        },
+        {
+          n: 'Nemesis Mace (Anti-Character)',
+          rep: ['Dreadfists'],
+          w: ['Nemesis Mace|m||5|2|6|-3|3|Anti-Character 2+, PREC, Psychic']
+        },
+        {
+          n: 'Nemesis Flail',
+          rep: ['Dreadfists'],
+          w: ['Nemesis Flail|m||10|2|5|-1|2|Psychic']
+        }
+      ],
+      md: [
+        {
+          g: 'Ranged Heavy Weapons (up to 2, no duplicates)',
+          cap: 2,
+          o: [
+            { n: 'Heavy Psycannon', slot: 'r', w: ['Heavy Psycannon|r|24|6|3|10|-2|3|Ignores Cover, Psychic'] },
+            { n: 'Sublimator', slot: 'r', w: ['Sublimator|r|18|2|3|9|-4|D6|Melta 4, Psychic'] },
+            { n: 'Gatling Psilencer', slot: 'r', w: ['Gatling Psilencer|r|24|12|3|6|-1|1|SH1, Psychic'] },
+            { n: 'Heavy Incinerator', slot: 'r', w: ['Heavy Incinerator|r|18|2D6|?|6|-1|1|Torrent, Ignores Cover'] }
+          ]
+        }
+      ]
+    },
+    'Nemesis Dreadknight': {
+      sq: [
+        {
+          n: 'Nemesis Daemon Greathammer',
+          rep: ['Dreadfists'],
+          w: ['Nemesis Daemon Greathammer|m||5|4|14|-3|D6+1|Psychic']
+        },
+        {
+          n: 'Nemesis Greatsword',
+          rep: ['Dreadfists'],
+          w: [
+            'Nemesis Greatsword (Strike)|m||5|3|10|-2|D6|Psychic',
+            'Nemesis Greatsword (Sweep)|m||10|3|5|-1|1|Psychic'
+          ]
+        }
+      ],
+      md: [
+        {
+          g: 'Ranged Heavy Weapons (up to 2, no duplicates)',
+          cap: 2,
+          o: [
+            { n: 'Heavy Psycannon', slot: 'r', w: ['Heavy Psycannon|r|24|6|3|10|-2|3|Ignores Cover, Psychic'] },
+            { n: 'Heavy Incinerator', slot: 'r', w: ['Heavy Incinerator|r|18|2D6|?|6|-1|1|Torrent, Ignores Cover'] },
+            { n: 'Gatling Psilencer', slot: 'r', w: ['Gatling Psilencer|r|24|12|3|6|-1|1|SH1, Psychic'] }
+          ]
+        }
+      ]
+    },
+    'Venerable Dreadnought': {
+      sq: [
+        {
+          n: 'Twin Lascannon',
+          rep: ['Assault Cannon'],
+          w: ['Twin Lascannon|r|48|1|3|12|-3|D6+1|']
+        },
+        {
+          n: 'Heavy Plasma Cannon',
+          rep: ['Assault Cannon'],
+          w: ['Heavy Plasma Cannon|r|36|D3|3|8|-3|3|BL HZ']
+        }
+      ],
+      md: [
+        {
+          g: 'Secondary Arm Weapon',
+          cap: 1,
+          o: [
+            { n: 'Heavy Flamer', slot: 'r', w: ['Heavy Flamer|r|12|D6|?|5|-1|1|Torrent, Ignores Cover'] }
+          ]
+        }
+      ]
+    },
+    'Brotherhood Terminator Squad': {
+      md: [
+        {
+          g: 'Special Weapons (1 per 5 models)',
+          cap: 1,
+          o: [
+            { n: 'Psycannon', slot: 'r', w: ['Psycannon|r|24|3|3|8|-1|2|Psychic'] },
+            { n: 'Incinerator', slot: 'r', w: ['Incinerator|r|12|D6|?|6|-1|1|Torrent, Ignores Cover'] },
+            { n: 'Psilencer', slot: 'r', w: ['Psilencer|r|24|6|3|5|0|1|SH1, Psychic'] }
+          ]
+        },
+        {
+          g: 'Command Upgrades (+0 pts)',
+          cap: 2,
+          o: [
+            { n: 'Apothecary Narthecium', slot: 'x', w: [] },
+            { n: "Ancient's Banner (+1 OC)", slot: 'x', w: [] }
+          ]
+        }
+      ]
+    },
+    'Paladin Squad': {
+      md: [
+        {
+          g: 'Heavy Weapons (up to 2 per 5 models)',
+          cap: 2,
+          o: [
+            { n: 'Psycannon', slot: 'r', w: ['Psycannon|r|24|3|2|8|-1|2|Psychic'] },
+            { n: 'Incinerator', slot: 'r', w: ['Incinerator|r|12|D6|?|6|-1|1|Torrent, Ignores Cover'] },
+            { n: 'Psilencer', slot: 'r', w: ['Psilencer|r|24|6|2|5|0|1|SH1, Psychic'] }
+          ]
+        },
+        {
+          g: 'Command Upgrades (+0 pts)',
+          cap: 2,
+          o: [
+            { n: 'Apothecary Narthecium', slot: 'x', w: [] },
+            { n: "Ancient's Banner (+1 OC)", slot: 'x', w: [] }
+          ]
+        }
+      ]
+    },
+    'Strike Squad': {
+      md: [
+        {
+          g: 'Special Weapons (1 per 5 models, replaces Nemesis weapon)',
+          cap: 1,
+          o: [
+            { n: 'Psycannon', slot: 'rm', w: ['Psycannon|r|24|3|3|8|-1|2|Psychic', 'Close Combat Weapon|m||3|3|4|0|1|'] },
+            { n: 'Incinerator', slot: 'rm', w: ['Incinerator|r|12|D6|?|6|-1|1|Torrent, Ignores Cover', 'Close Combat Weapon|m||3|3|4|0|1|'] },
+            { n: 'Psilencer', slot: 'rm', w: ['Psilencer|r|24|6|3|5|0|1|SH1, Psychic', 'Close Combat Weapon|m||3|3|4|0|1|'] }
+          ]
+        }
+      ]
+    },
+    'Purifier Squad': {
+      md: [
+        {
+          g: 'Special Weapons (up to 2 per 5 models, replaces Nemesis weapon)',
+          cap: 2,
+          o: [
+            { n: 'Psycannon', slot: 'rm', w: ['Psycannon|r|24|3|3|8|-1|2|Psychic', 'Close Combat Weapon|m||3|3|4|0|1|'] },
+            { n: 'Incinerator', slot: 'rm', w: ['Incinerator|r|12|D6|?|6|-1|1|Torrent, Ignores Cover', 'Close Combat Weapon|m||3|3|4|0|1|'] },
+            { n: 'Psilencer', slot: 'rm', w: ['Psilencer|r|24|6|3|5|0|1|SH1, Psychic', 'Close Combat Weapon|m||3|3|4|0|1|'] }
+          ]
+        }
+      ]
+    },
+    'Interceptor Squad': {
+      md: [
+        {
+          g: 'Special Weapons (1 per 5 models, replaces Nemesis weapon)',
+          cap: 1,
+          o: [
+            { n: 'Psycannon', slot: 'rm', w: ['Psycannon|r|24|3|3|8|-1|2|Psychic', 'Close Combat Weapon|m||3|3|4|0|1|'] },
+            { n: 'Incinerator', slot: 'rm', w: ['Incinerator|r|12|D6|?|6|-1|1|Torrent, Ignores Cover', 'Close Combat Weapon|m||3|3|4|0|1|'] }
+          ]
+        }
+      ]
+    },
+    'Purgation Squad': {
+      md: [
+        {
+          g: 'Heavy Weapons (up to 4 per 5 models, replaces Nemesis weapon)',
+          cap: 4,
+          o: [
+            { n: 'Psycannon', slot: 'rm', w: ['Psycannon|r|24|3|3|8|-1|2|Psychic', 'Close Combat Weapon|m||3|3|4|0|1|'] },
+            { n: 'Incinerator', slot: 'rm', w: ['Incinerator|r|12|D6|?|6|-1|1|Torrent, Ignores Cover', 'Close Combat Weapon|m||3|3|4|0|1|'] },
+            { n: 'Psilencer', slot: 'rm', w: ['Psilencer|r|24|6|3|5|0|1|SH1, Psychic', 'Close Combat Weapon|m||3|3|4|0|1|'] }
+          ]
+        }
+      ]
+    },
+    'Razorback': {
+      sq: [
+        {
+          n: 'Twin Lascannon',
+          rep: ['Twin Heavy Bolter'],
+          w: ['Twin Lascannon|r|48|1|3|12|-3|D6+1|']
+        },
+        {
+          n: 'Twin Assault Cannon',
+          rep: ['Twin Heavy Bolter'],
+          w: ['Twin Assault Cannon|r|24|6|3|6|0|1|DW']
+        }
+      ]
+    },
+    'Stormraven Gunship': {
+      sq: [
+        {
+          n: 'Twin Lascannon & Twin Multi-melta',
+          rep: ['Twin Assault Cannon', 'Typhoon Missile Launcher'],
+          w: [
+            'Twin Lascannon|r|48|1|3|12|-3|D6+1|',
+            'Twin Multi-melta|r|18|2|3|9|-4|D6|Melta 2'
+          ]
+        }
+      ],
+      md: [
+        {
+          g: 'Side Sponsons',
+          cap: 1,
+          o: [
+            { n: 'Hurricane Bolters (x2)', slot: 'r', w: ['Hurricane Bolters (x2)|r|24|12|3|4|0|1|RF'] }
+          ]
+        }
+      ]
+    }
+  };
+
+  var CAP = {
+    'Rhino': 12,
+    'Razorback': 6,
+    'Land Raider': 12,
+    'Land Raider Crusader': 16,
+    'Land Raider Redeemer': 14,
+    'Stormraven Gunship': 12,
+    'Grey Knights Thunderhawk Gunship': 30
+  };
+
+  var FDECK = {
+    'Rhino': 2
+  };
+
+  // Rectangular hull footprints (Walkers stay round-based for smooth terrain navigation)
+  var V_DIM = {
+    'Rhino': { l: 4.5, w: 3 },
+    'Razorback': { l: 4.5, w: 3 },
+    'Land Raider': { l: 6.5, w: 4.2 },
+    'Land Raider Crusader': { l: 6.5, w: 4.2 },
+    'Land Raider Redeemer': { l: 6.5, w: 4.2 },
+    'Stormraven Gunship': { l: 7.5, w: 6.5 },
+    'Stormhawk Interceptor': { l: 6.5, w: 5.5 },
+    'Stormtalon Gunship': { l: 6.0, w: 5.0 },
+    'Grey Knights Thunderhawk Gunship': { l: 10.5, w: 9.5 }
+  };
+
+  var ARMYRULE = {
+    t: 'Gate of Infinity',
+    d: 'At the end of your opponent\u2019s Fight phase, select up to 1 / 2 / 3 unengaged Grey Knights units with Gate of Infinity (at 500 / 1000 / 2000 pts) and place them into Strategic Reserves to Deep Strike on your next turn. In 11th Edition, [Psychic] weapons ignore negative modifiers to BS/WS and Hit rolls.',
+    l: [
+      ['Gate of Infinity', 'End of opponent\u2019s turn: redeploy up to 1 / 2 / 3 unengaged Grey Knights Psyker units into Strategic Reserves.'],
+      ['11e [Psychic] Weapons', 'Attacks made with [Psychic] weapons ignore negative modifiers to BS, WS and Hit rolls.']
+    ]
+  };
+
+  var DEEP_STRIKE = [
+    'Castellan Crowe',
+    'Grand Master Voldus',
+    'Grand Master',
+    'Brother-Captain',
+    'Brotherhood Librarian',
+    'Brotherhood Chaplain',
+    'Brotherhood Champion',
+    'Grand Master in Nemesis Dreadknight',
+    'Venerable Dreadnought',
+    'Brotherhood Terminator Squad',
+    'Strike Squad',
+    'Paladin Squad',
+    'Purifier Squad',
+    'Interceptor Squad',
+    'Purgation Squad',
+    'Nemesis Dreadknight'
+  ];
+
+  var SCOUTS = {
+    'Strike Squad': 6
+  };
+
+  var ROLES = {
+    screen: ['Strike Squad', 'Rhino'],
+    artillery: [],
+    gunline: [
+      'Purgation Squad',
+      'Purifier Squad',
+      'Venerable Dreadnought',
+      'Razorback',
+      'Land Raider',
+      'Stormraven Gunship'
+    ]
+  };
+
+  var AI_ROLE = {
+    'Castellan Crowe': 'hybrid',
+    'Grand Master Voldus': 'melee',
+    'Grand Master': 'melee',
+    'Brother-Captain': 'melee',
+    'Brotherhood Librarian': 'hybrid',
+    'Brotherhood Chaplain': 'melee',
+    'Brotherhood Techmarine': 'hybrid',
+    'Brotherhood Champion': 'melee',
+    'Grand Master in Nemesis Dreadknight': 'hybrid',
+    'Venerable Dreadnought': 'gunline',
+    'Brotherhood Terminator Squad': 'melee',
+    'Strike Squad': 'screen',
+    'Paladin Squad': 'melee',
+    'Purifier Squad': 'hybrid',
+    'Interceptor Squad': 'hybrid',
+    'Purgation Squad': 'gunline',
+    'Nemesis Dreadknight': 'hybrid',
+    'Rhino': 'transport',
+    'Razorback': 'transport',
+    'Land Raider': 'transport',
+    'Land Raider Crusader': 'transport',
+    'Land Raider Redeemer': 'transport',
+    'Stormraven Gunship': 'transport',
+    'Stormhawk Interceptor': 'aircraft',
+    'Stormtalon Gunship': 'aircraft',
+    'Grey Knights Thunderhawk Gunship': 'transport'
+  };
+
+  /* ---- Helpers ---- */
+
+  function gkRadius(kw, nm) {
+    if (/Thunderhawk|Titanic/.test(nm || '') || /Titanic/.test(kw || '')) return 3.2;
+    if (/Dreadknight/.test(nm || '')) return 1.85;
+    if (/Dreadnought/.test(nm || '')) return 1.2;
+    if (/Walker|Transport|Vehicle/.test(kw || '')) return 1.5;
+    if (/Terminator/.test(kw || '')) return 0.8;
+    return 0.65;
+  }
+
+  function isInHallowedGround(u, ctx) {
+    if (!u || !ctx || !(u.models && u.models.length)) return false;
+    if (u.name === 'Purifier Squad' || U.hasFriendlyWithin(u, 6, 'Purifier Squad', ctx, true)) return true;
+
+    var M = WH.mapsAPI || {};
+    var zr = M.zoneRect && M.zoneRect((ctx.cfg && ctx.cfg.map) || 'dow', u.p, ctx.board || { W: 44, H: 44 });
+    return !!(zr && u.models.every(function (m) {
+      return m.placed === false || (m.x >= zr[0] && m.x <= zr[2] && m.y >= zr[1] && m.y <= zr[3]);
+    }));
+  }
+
+  /* ---- Standardized Faction Hooks ---- */
+
+  var hooks = {
+    // Rhino 6" Aegis aura (6+ FNP vs Mortal Wounds)
+    onFnpMod: function (u, isMW, ctx) {
+      return u && isMW && U.hasFriendlyWithin(u, 6, 'Rhino', ctx, true) ? 6 : null;
+    },
+
+    // Ancient's Banner (+1 OC)
+    onTargetOcMod: function (u, oc) {
+      return u && oc > 0 && u.spec && u.spec["Ancient's Banner (+1 OC)"] > 0 ? oc + 1 : oc;
+    },
+
+    // Sanctic Spearhead ("Mailed Fist"): Vehicles auto-Advance +6"
+    onAdvanceMod: function (u, ctx) {
+      var A = ctx && ctx.arm && ctx.arm[u.p];
+      return u && U.isFaction(A, 'greyknights') && U.hasDet(A, 'Sanctic Spearhead') && /Vehicle/.test(u.kw || '') ? 6 : 0;
+    },
+
+    canShootAfterAdvance: function (u, ctx) {
+      if (!u) return false;
+      if (u.name === 'Nemesis Dreadknight') return true;
+      var A = ctx && ctx.arm && ctx.arm[u.p];
+      return U.isFaction(A, 'greyknights') && U.hasDet(A, 'Sanctic Spearhead') && /Vehicle/.test(u.kw || '');
+    },
+
+    canShootAfterFallBack: function (u, ctx) {
+      if (!u) return false;
+      if (u.name === 'Nemesis Dreadknight') return true;
+      var A = ctx && ctx.arm && ctx.arm[u.p];
+      return U.isFaction(A, 'greyknights') && U.hasDet(A, 'Hallowed Conclave') && /Terminator/.test(u.kw || '');
+    },
+
+    canChargeAfterAdvance: function (u) {
+      return !!(u && (u.name === 'Nemesis Dreadknight' || u.ldr === 'Brotherhood Champion'));
+    },
+
+    canChargeAfterFallBack: function (u, ctx) {
+      if (!u) return false;
+      if (u.name === 'Nemesis Dreadknight') return true;
+      var A = ctx && ctx.arm && ctx.arm[u.p];
+      return U.isFaction(A, 'greyknights') && U.hasDet(A, 'Hallowed Conclave') && /Terminator/.test(u.kw || '');
+    },
+
+    canChargeReroll: function (u) {
+      return U.hasUnitOrLeader(u, 'Brotherhood Chaplain');
+    },
+
+    canEmbark: function (u, transport) {
+      if (!u || !transport) return true;
+      if (!/Infantry/.test(u.kw || '')) return false;
+      return !(/^(Rhino|Razorback)$/.test(transport.name) && /Terminator/.test(u.kw || ''));
+    },
+
+    canAssaultDisembark: function (transport) {
+      return !!(transport && /^Land Raider/.test(transport.name));
+    },
+
+    onStickyObjective: function (u, ctx) {
+      var A = ctx && ctx.arm && ctx.arm[u.p];
+      return U.isFaction(A, 'greyknights') && u.name === 'Strike Squad' && !u.bs ? 'Strike Squad (Sanctifying Ritual)' : '';
+    },
+
+    // Grand Master & GMNDK Warrior Strategist (-1 CP once per battle round)
+    onStratCost: function (u, stratId, baseCost) {
+      if (u && !u.freeStratUsed && (U.hasUnitOrLeader(u, 'Grand Master') || u.name === 'Grand Master in Nemesis Dreadknight')) {
+        return Math.max(0, baseCost - 1);
+      }
+      return baseCost;
+    },
+
+    // Brotherhood Librarian Haloed in Soulfire (18" range cap) & Techmarine Lone Operative (12" near Vehicle)
+    onTargetFilter: function (u, t, w, d, ctx) {
+      if (!t) return true;
+      if (U.hasUnitOrLeader(t, 'Brotherhood Librarian') && d > 18 + 1e-9) return false;
+      if (t.name === 'Brotherhood Techmarine' && !t.ldr && d > 12 + 1e-9 &&
+          U.hasFriendlyWithin(t, 3, function (v) { return /Vehicle/.test(v.kw || ''); }, ctx, false)) {
+        return false;
+      }
+      return true;
+    },
+
+    onAttackMod: function (R, u, t, c, w, ctx) {
+      var uArm = ctx && ctx.arm && ctx.arm[u.p];
+      var tArm = ctx && ctx.arm && ctx.arm[t.p];
+      var gk = U.isFaction(uArm, 'greyknights');
+      var tGk = U.isFaction(tArm, 'greyknights');
+      var isPsychicWpn = /\bPsychic\b/i.test((w && w.kw) || '');
+      if (!gk && !tGk && !isPsychicWpn) return R;
+
+      var S = U.cloneAttackState(R, w);
+      var me = c.kind === 'melee';
+      var sh = c.kind === 'shoot';
+      var tNo = U.tNo(ctx);
+
+      if (gk) {
+        if (U.hasDet(uArm, 'Warpbane Task Force')) {
+          if (isInHallowedGround(u, ctx)) {
+            S.rha = true;
+            S.ch.push(['ok', 'Hallowed Ground (Warpbane Task Force): wholly in Hallowed Ground / Purifier Squad, re-roll ALL Hit rolls.']);
+          } else {
+            S.r1 = true;
+            S.ch.push(['ok', 'Hallowed Ground (Warpbane Task Force): re-roll Hit rolls of 1.']);
+          }
+        }
+        if (U.hasDet(uArm, 'Brotherhood Strike') && u.arrivedThisTurn) {
+          S.r1 = true;
+          S.wr1 = true;
+          S.ch.push(['ok', 'Fury of Titan (Brotherhood Strike): arrived via Deep Strike, re-roll Hit rolls of 1.']);
+          S.cw.push(['ok', 'Fury of Titan (Brotherhood Strike): arrived via Deep Strike, re-roll Wound rolls of 1.']);
+        }
+        if (me && U.hasDet(uArm, 'Banishers') && isPsychicWpn) {
+          if (/Monster|Vehicle/.test(t.kw || '')) {
+            S.lh = true;
+            S.ch.push(['ok', 'Channelled Force (Banishers): Psychic melee weapons gain Lethal Hits against Monster/Vehicle targets.']);
+          } else {
+            S.sh = Math.max(S.sh, 1);
+            S.ch.push(['ok', 'Channelled Force (Banishers): Psychic melee weapons gain Sustained Hits 1.']);
+          }
+        }
+        if (me && u.gkMightTurn === tNo && (u.name === 'Grand Master' || (u.ldr === 'Grand Master' && w.own === 'ld'))) {
+          S.S += 3;
+          S.models = U.addBonusAttacks(S.models, 3);
+          S.ch.push(['ok', 'Might of Titan (Grand Master): +3 Attacks this Fight phase.']);
+          S.cw.push(['ok', 'Might of Titan (Grand Master): +3 Strength this Fight phase.']);
+        }
+        if (me && U.hasDet(uArm, 'Argent Assault') && u.name === 'Paladin Squad' && S.S != null && R.T != null && S.S < R.T) {
+          S.wm += 1;
+          S.cw.push(['ok', 'Dauntless Champions (Argent Assault): Paladin Squad S < T, +1 to Wound.']);
+        }
+        if (sh && U.hasDet(uArm, 'Fires of Purgation') && u.name === 'Purgation Squad' && U.unitOnObj(u, ctx)) {
+          S.S += 1;
+          S.cw.push(['ok', 'Searing Soulflame (Fires of Purgation): +1 Strength while on an Objective.']);
+        }
+
+        // Leader & Datasheet Offensive Rules
+        if (sh && u.ldr === 'Castellan Crowe' && w.n === 'Purifying Flame') {
+          S.models = U.addBonusAttacks(S.models, 1);
+          S.ch.push(['ok', 'Champion of the Order of Purifiers (Castellan Crowe): +1 Attack on Purifying Flame.']);
+        }
+        if ((u.name === 'Castellan Crowe' || (u.ldr === 'Castellan Crowe' && w.own === 'ld')) && /Character/.test(t.kw || '')) {
+          S.rha = true;
+          S.ch.push(['ok', 'Foresight (Castellan Crowe): re-roll Hit rolls against Character units.']);
+        }
+        if (me && u.ldr === 'Brother-Captain') {
+          S.lh = true;
+          S.ch.push(['ok', 'Hammerhand (Brother-Captain): melee weapons gain Lethal Hits.']);
+        }
+        if (u.name === 'Brother-Captain' || (u.ldr === 'Brother-Captain' && w.own === 'ld')) {
+          S.wra = true;
+          S.cw.push(['ok', 'Eye of Judgement (Brother-Captain): re-roll Wound rolls.']);
+        }
+        if (me && u.name === 'Grand Master in Nemesis Dreadknight' && /Monster|Vehicle/.test(t.kw || '')) {
+          S.rha = true;
+          S.wra = true;
+          S.ch.push(['ok', 'Surge of Wrath: re-roll Hit rolls in melee against Monster/Vehicle targets.']);
+          S.cw.push(['ok', 'Surge of Wrath: re-roll Wound rolls in melee against Monster/Vehicle targets.']);
+        }
+        if (me && u.name === 'Brotherhood Terminator Squad' && !/Monster|Vehicle/.test(t.kw || '')) {
+          S.ap += 1;
+          S.cs.push(['ok', 'Driven Steel (Brotherhood Terminators): +1 AP in melee against non-Monster/Vehicle targets.']);
+        }
+        if (me && u.name === 'Paladin Squad' && u.chg) {
+          S.dmgMod += 1;
+          S.cw.push(['ok', 'Martial Paragon (Paladin Squad): +1 Damage in melee on the turn this unit charged.']);
+        }
+        if (u.name === 'Purifier Squad') {
+          S.wr1 = true;
+          S.cw.push(['ok', 'Sanctity of Purpose (Purifier Squad): re-roll Wound rolls of 1.']);
+          if (U.isBelowStarting(u, ctx)) {
+            S.hm += 1;
+            S.ch.push(['ok', 'Sanctity of Purpose: below Starting Strength, +1 to Hit.']);
+          }
+          if (U.isBelowHalf(u, ctx)) {
+            S.wm += 1;
+            S.cw.push(['ok', 'Sanctity of Purpose: below Half-strength, +1 to Wound.']);
+          }
+        }
+        if (t.gkGuided === tNo) {
+          S.hm += 1;
+          S.ch.push(['ok', 'Guidance of the Ancients (Venerable Dreadnought): +1 to Hit against marked target.']);
+        }
+        if (u.techBuff != null && tNo <= u.techBuff + 1) {
+          S.hm += 1;
+          S.ch.push(['ok', 'Blessing of the Omnissiah (Brotherhood Techmarine): +1 to Hit.']);
+        }
+      }
+
+      if (tGk) {
+        if (U.hasUnitOrLeader(t, 'Grand Master Voldus')) {
+          S.hm -= 1;
+          S.ch.push(['bad', 'Sanctuary (Grand Master Voldus): incoming attacks suffer -1 to Hit.']);
+        }
+        if (t.name === 'Stormraven Gunship' && w && w.D && (/D/.test(String(w.D)) || +w.D > 1)) {
+          S.dmgMod -= 1;
+          S.cs.push(['ok', 'Resilient (Stormraven Gunship): incoming Damage reduced by 1 (minimum 1).']);
+        }
+      }
+
+      // 11th Edition [Psychic] Weapon Rule: ignore negative modifiers to BS/WS and Hit rolls
+      if (isPsychicWpn && S.hm < 0) {
+        S.hm = 0;
+        S.ch.push(['ok', '11e [Psychic] Weapon: ignores negative modifiers to Hit rolls.']);
+      }
+
+      return U.finalizeAttackState(S, R, ctx);
+    }
+  };
+
+  /* ---- Register Faction & Fallback AI Profiles ---- */
+
+  WH.registerFaction('greyknights', {
+    name: 'Grey Knights',
+    dets: DETS,
+    units: UNITS,
+    weapons: WEAPONS,
+    INVL: INVL,
+    AB: AB,
+    DB: DB,
+    DET: DET,
+    DPC: DPC,
+    EPIC: EPIC,
+    MAXM: MAXM,
+    SZ: SZ,
+    ALT: ALT,
+    CAP: CAP,
+    FDECK: FDECK,
+    V_DIM: V_DIM,
+    ARMYRULE: ARMYRULE,
+    radiusFn: gkRadius,
+    deepStrike: DEEP_STRIKE,
+    scouts: SCOUTS,
+    roles: ROLES,
+    aiRole: AI_ROLE,
+    hooks: hooks
+  });
+
+  U.registerProfiles('greyknights', 'warpbane-purifiers', {
+    'warpbane-purifiers': {
+      label: 'Warpbane Task Force (Crowe, Purifiers & Hallowed Ground)',
+      preferredDetachments: ['Warpbane Task Force', 'Fires of Purgation', 'Immaterial Interdiction'],
+      roleWeights: { hybrid: 1.5, melee: 1.4, gunline: 1.3, screen: 1.25, transport: 1.1, artillery: 0.9, aircraft: 0.9 },
+      advanceBias: 1.05,
+      stageInCover: 1.25,
+      objectiveBias: 1.35,
+      deploy: {
+        forwardUnits: ['Purifier Squad', 'Castellan Crowe', 'Interceptor Squad', 'Grand Master in Nemesis Dreadknight', 'Nemesis Dreadknight'],
+        backlineUnits: ['Purgation Squad', 'Venerable Dreadnought'],
+        screenUnits: ['Strike Squad'],
+        reservesUnits: ['Brotherhood Terminator Squad', 'Paladin Squad'],
+        preferRuinsFor: ['Purifier Squad', 'Strike Squad', 'Purgation Squad'],
+        transportPairs: {
+          'Razorback': ['Purifier Squad', 'Strike Squad', 'Purgation Squad'],
+          'Rhino': ['Purifier Squad', 'Strike Squad'],
+          'Land Raider Redeemer': ['Paladin Squad', 'Brotherhood Terminator Squad']
+        }
+      },
+      movement: { disembarkEnemyDist: 14, stageInRuinsAboveDist: 10, kiteGunlineBelowDist: 10, aggressiveDeepStrikeRound: 2 },
+      shooting: { focusObjectivesMultiplier: 3.3, targetPriority: ['Infantry', 'Elite', 'Vehicle', 'Monster', 'Character'] },
+      charge: { maxChargeDist: 8, priorityOrder: ['Paladin Squad', 'Grand Master in Nemesis Dreadknight', 'Brotherhood Terminator Squad', 'Nemesis Dreadknight', 'Purifier Squad'] }
+    }
+  }, true);
+})(typeof globalThis !== 'undefined' ? globalThis : window);
