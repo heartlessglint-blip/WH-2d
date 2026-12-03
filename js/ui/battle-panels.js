@@ -1607,7 +1607,6 @@
 
     return html`<div>
       <h2>Command Phase ${tag(ap)}</h2>
-      ${cpQuickPanel(params)}
       ${badge(ap, 'Battleshock 2D6', ai)}
       <p className="mute">
         Both players generated 1 CP${lordOnBoard(ap, units) ? ' (Lord Solar Leontus, Trajann Valoris, or The Swarmlord gives this player +1 extra CP)' : ''}.
@@ -1965,21 +1964,11 @@
     var rerollAdvLabel = arm[ap] && arm[ap].f === 'orcs' ? 'Waaagh!: re-roll Advance' : 'Re-roll Advance';
 
     return html`<div>
-      <h2>Movement: ${tag(ap)}</h2>
-      ${cpQuickPanel(params)}
-      <p className="mute">Click a model to select it. Shift-click adds or removes models of the same unit, and dragging a box on empty ground selects the models inside it. Drag any selected model to move the whole selection. Dashed circles show each model\u2019s allowed range.</p>
-      ${units
-        .filter(function (x) { return x.p === ap && x.status === 'placed'; })
-        .map(function (x) {
-          return html`<button key=${x.id} className=${'u' + (state.mu === x.id ? ' act' : '') + ucol(x, state, ctx)}
-            onClick=${function () { if (actions.pickIds) actions.pickIds(x.models.map(function (m) { return m.id; }), x.id); }}
-            ...${hvProps(actions, { t: 'unit', id: x.id }, 1)}>
-            ${x.label}${x.bs ? ' (Battleshocked)' : ''}${R.brk(x) ? ' (Damaged: -2 M, -1 Hit)' : ''}
-            <small> ${x.mv ? (x.mv.locked ? (x.mv.moved ? x.mv.type + ', locked' : 'stationary, locked') : x.mv.type + ', moving') : 'not moved'}</small>
-          </button>`;
-        })}
+      ${!u ? html`<p className="mute" style=${{ marginTop: 0 }}>
+        Select a unit from the <b>Units</b> list (left) or click a model on the map to move it. Shift-click or drag a box to select multiple models; drag any selected model to move.
+      </p>` : null}
 
-      ${u ? html`<div>
+      ${u && u.p === ap && u.status === 'placed' ? html`<div className="step" style=${{ borderLeftColor: 'var(--ok)', marginTop: 0 }}>
         <h3>${u.label} (${ms.length} selected)</h3>
         <p className="mute">M ${M == null ? '?' : M}. ${u.kw}${R.brk(u) ? '. DAMAGED (1/3 Wounds or fewer): -2 Move and -1 to all Hit rolls.' : ''}</p>
         ${M == null
@@ -2543,24 +2532,21 @@
     };
 
     return html`<div>
-      <h2>${sh ? 'Shooting' : fs.ff ? 'Fight: Fights First Step' : 'Fight: Normal Combat Step'} ${tag(plIdx)}</h2>
-      ${cpQuickPanel(params)}
-      <p className="mute">
-        ${sh
-          ? 'Click one of your units on the board (or below) to select it, declare targets for all ranged weapons you want it to fire (click enemy units on the board or below), then press Roll Declared Attacks.'
-          : 'Click an eligible unit on the board (or below) to Pile In, then click an engaged enemy on the board (or below) to fight. Units with Fights First / Charge go first.'}
-      </p>
-      ${!sh && !fs.fe(0).length && !fs.fe(1).length ? html`<p>No unit can fight. Press Next Phase.</p>` : null}
-      ${list.map(function (x) {
-        var wStr = why(x);
-        return html`<button key=${x.id} className=${'u' + (state.mu === x.id ? ' act' : '') + ucol(x, state, ctx)}
-          onClick=${function () {
-            if (sh) { if (actions.setMu) actions.setMu(x.id); }
-            else { if (actions.selFight) actions.selFight(x, wStr); }
-          }} ...${hvProps(actions, { t: 'unit', id: x.id }, 1)}>
-          ${x.label} <small>${wStr || 'ready'}</small>
-        </button>`;
-      })}
+      ${!sh ? html`<div className="sans" style=${{ fontWeight: 700, fontSize: '12px', marginBottom: '4px' }}>
+        ${fs.ff ? 'Fights First Step' : 'Normal Combat Step'} · ${tag(plIdx)}
+      </div>` : null}
+      ${!sh && !fs.fe(0).length && !fs.fe(1).length
+        ? html`<p className="mute" style=${{ marginTop: 0 }}>No unit can fight. Press <b>Next Phase</b> above.</p>`
+        : !u && !state.sporeSeed
+          ? html`<p className="mute" style=${{ marginTop: 0 }}>
+              ${sh
+                ? 'Select a green (ready) unit in the Units list (left) or click it on the map to declare ranged targets.'
+                : 'Select an engaged unit in the Units list (left) or click it on the map to Pile In & Fight.'}
+            </p>`
+          : null}
+      ${u ? html`<div className="sans" style=${{ fontWeight: 700, marginBottom: '4px' }}>
+        ${u.label} <small className="mute" style=${{ fontWeight: 400 }}>(${why(u) || 'ready'})</small>
+      </div>` : null}
 
       ${sh && u ? cleanseBtn(u, params) : null}
       ${sh && u ? plunderBtn(u, params) : null}
@@ -2830,34 +2816,21 @@
           : { ok: !(R.cantCh && R.cantCh(u, ctx)), why: (R.cantCh && R.cantCh(u, ctx)) || '', minDist: 0, enemyIds: [] })
       : null;
 
-    return html`<div>
-      <h2>Charge Phase ${tag(ap)}</h2>
-      ${cpQuickPanel(params)}
-      <p className="mute">
-        11e Charge Sequence (11.02 &amp; 11.04): select an eligible unit with an enemy within 12", roll <b>2D6</b> first to set your Maximum Distance, then pick Charge Targets within that roll and move models one at a time.
-      </p>
-      ${list.map(function (x) {
-        var chk = R.canDeclareCharge11e
-          ? R.canDeclareCharge11e(x, ctx)
-          : { ok: !(R.cantCh && R.cantCh(x, ctx)), why: (R.cantCh && R.cantCh(x, ctx)) || '', minDist: 0 };
-        var subText = x.chg
-          ? '\u2714 charged'
-          : x.cd
-            ? 'charge attempted'
-            : chk.ok
-              ? ('can charge (nearest ' + chk.minDist.toFixed(1) + '")')
-              : chk.why;
-        return html`<button key=${x.id} className=${'u' + (state.mu === x.id ? ' act' : '') + ucol(x, state, ctx)}
-          onClick=${function () { if (actions.setMu) actions.setMu(x.id); }}
-          ...${hvProps(actions, { t: 'unit', id: x.id }, 1)}>
-          ${x.label} <small>${subText}</small>
-        </button>`;
-      })}
+    var anyChargeElig = list.some(function (x) {
+      return R.canDeclareCharge11e ? R.canDeclareCharge11e(x, ctx).ok : !(R.cantCh && R.cantCh(x, ctx));
+    });
 
-      ${u && uChk && uChk.ok ? html`<div className="step" style=${{ marginTop: '8px' }}>
-        <b>Step 1 of 3 \u2014 Declare Charge (${u.label})</b><br/>
+    return html`<div>
+      ${!u ? html`<p className="mute" style=${{ marginTop: 0 }}>
+        ${anyChargeElig
+          ? 'Select a green (eligible) unit in the Units list (left) or click it on the map to Declare Charge (roll 2D6 first, then pick targets & move models).'
+          : 'No friendly unit has an eligible Charge within 12". Press Next Phase above.'}
+      </p>` : null}
+
+      ${u && uChk && uChk.ok ? html`<div className="step" style=${{ borderLeftColor: 'var(--ok)', marginTop: 0 }}>
+        <b>Step 1 of 3 — Declare Charge (${u.label})</b><br/>
         <small className="mute">
-          ${(uChk.enemyIds || []).length} enemy unit${(uChk.enemyIds || []).length === 1 ? '' : 's'} within 12" (nearest at <b>${uChk.minDist.toFixed(1)}"</b> \u2014 needs a Charge Roll of <b>${Math.max(2, Math.ceil(uChk.minDist))}+</b>).
+          ${(uChk.enemyIds || []).length} enemy unit${(uChk.enemyIds || []).length === 1 ? '' : 's'} within 12" (nearest at <b>${uChk.minDist.toFixed(1)}"</b> — needs a Charge Roll of <b>${Math.max(2, Math.ceil(uChk.minDist))}+</b>).
         </small>
         <div className="btns" style=${{ marginTop: '6px' }}>
           <button className="go" onClick=${function () {
@@ -2868,9 +2841,16 @@
           ${/Fly/i.test(u.kw || '') ? html`<button onClick=${function () {
             if (actions.declareCharge11e) actions.declareCharge11e(u, { sky: true });
           }}>
-            Declare Charge Taking to the Skies (${/Hover/i.test(u.kw || '') ? 'Hover 0"' : '\u22122"'}, 21.03)
+            Declare Charge Taking to the Skies (${/Hover/i.test(u.kw || '') ? 'Hover 0"' : '−2"'}, 21.03)
           </button>` : null}
         </div>
+      </div>` : null}
+
+      ${u && (!uChk || !uChk.ok) ? html`<div className="step" style=${{ marginTop: 0 }}>
+        <b>${u.label}</b><br/>
+        <small className="mute">
+          ${u.chg ? '✔ Already charged this phase.' : u.cd ? 'Charge already attempted this phase.' : ('Cannot charge: ' + ((uChk && uChk.why) || 'ineligible') + '.')}
+        </small>
       </div>` : null}
       ${noteEl(state)}
     </div>`;
@@ -2989,7 +2969,6 @@
 
     return html`<div>
       <h2>End of Turn ${tag(ap)}: Secondary Missions</h2>
-      ${cpQuickPanel(params)}
       <p className="mute">
         ${isFixed
           ? 'Fixed Missions remain active all battle (max 20 VP per card, 15 VP/round, 45 VP total).'
@@ -3070,23 +3049,23 @@
 
   function aiPanel(params) {
     var p = unpack(params);
-    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var state = p.state, ctx = p.ctx;
     var dep = state.step !== 'battle';
     var ph = dep ? 'Deployment' : getPhase(state, ctx);
     var AIDESC = (WH.ai && WH.ai.AIDESC) || {};
     var profile = WH.ai && WH.ai.getActiveProfile ? WH.ai.getActiveProfile(ctx, 1) : null;
 
     return html`<div>
-      <h2>${pn(1, true)}</h2>
       <div className="badge b1">${ph.toUpperCase()}: AI TURN</div>
       ${profile && profile.label ? html`<p className="mute sans" style=${{ fontSize: 12, margin: '4px 0' }}>Playstyle: <b>${profile.label}</b></p>` : null}
-      <p className="mute">${AIDESC[ph] || ''}</p>
-      <p>The AI runs each step automatically. Read each summary on this panel, then press Confirm & Continue (or roll your own saves when attacked). Run Next AI Action is only a fallback.</p>
-      <div className="btns">
-        <button className="go" onClick=${function () { if (actions.aiStep) actions.aiStep(); }}>Run Next AI Action</button>
-      </div>
+      <p className="mute" style=${{ margin: '4px 0' }}>${AIDESC[ph] || ''}</p>
+      <p style=${{ margin: '6px 0', fontSize: '13px' }}>
+        ${state.aiRep
+          ? 'Review the AI Summary box above, then press Confirm & Continue at the top-right.'
+          : 'The AI runs each step automatically. Use the top-right button as a fallback if needed.'}
+      </p>
       ${!dep && (ph === 'Movement' || ph === 'Charge')
-        ? html`<p className="mute">You may still use Fire Overwatch (Stratagems list) against the unit that just moved or charged before you run the next action.</p>`
+        ? html`<p className="mute" style=${{ fontSize: '12px' }}>Reactive Stratagems (Fire Overwatch / Heroic Intervention) appear in <b>Command Point Options</b> on the bottom-left.</p>`
         : null}
       ${noteEl(state)}
     </div>`;
@@ -3275,7 +3254,467 @@
     </div>`;
   }
 
+
+  /* ============================================================================
+   * 6. COCKPIT PANELS (Layout Job 3: Top HUD, Left Roster & CP, Right Action Flow)
+   * ============================================================================ */
+
+  function topHudBar(params) {
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {}, M = WH.mapsAPI || {};
+    var bt = getBT(state, ctx);
+    var ap = getAP(state, ctx);
+    var phase = getPhase(state, ctx);
+    var step = state.step || 'battle';
+    var cp = ctx.cp || state.cp || [0, 0];
+    var pain = ctx.pain || state.pain || [0, 0];
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var vp = state.vp || [[0, 0], [0, 0]];
+    var dk = state.dk || [{ deck: [], hand: [], disc: [] }, { deck: [], hand: [], disc: [] }];
+    var cfg = ctx.cfg || state.cfg || { map: 'dow', points: 1000 };
+    var board = ctx.board || state.board || { W: 44, H: 44 };
+    var roll = state.roll || { win: 0, turn: 1 };
+    var first = roll.turn === 1 ? (roll.win || 0) : 1 - (roll.win || 0);
+    var over = !!state.over;
+    var ai = !!state.ai;
+    var curT = getTNo(state, ctx);
+    var openPop = state.openPop || null;
+    var mapTitle = M.mapLabel ? M.mapLabel(cfg.map, board) : cfg.map;
+    var totVp = function (idx) { return ((vp[idx] && vp[idx][0]) || 0) + ((vp[idx] && vp[idx][1]) || 0); };
+
+    var activeP = step === 'battle' ? ap : (state.turn != null ? state.turn : first);
+    var turnLabel = step === 'battle'
+      ? (over ? 'Game Over' : ('Player ' + (ap ? 'B' : 'A') + (ai ? (ap ? ' (AI)' : ' (YOU)') : '') + '’s Turn'))
+      : (state.turn === null ? 'Ready for Battle' : ('Player ' + (state.turn ? 'B' : 'A') + ' Deploying'));
+
+    var togglePop = function (id) {
+      if (actions.togglePop) actions.togglePop(id);
+      else if (actions.setOpenPop) actions.setOpenPop(openPop === id ? null : id);
+    };
+
+    var renderObjDrop = function (pIdx) {
+      var popId = 'obj' + pIdx;
+      var isOpen = openPop === popId;
+      var pDeck = dk[pIdx] || { mode: 'tactical', deck: [], hand: [], disc: [] };
+      var hand = pDeck.hand || [];
+      var rowsP = step === 'battle' && R.secRows
+        ? R.secRows(Object.assign({}, ctx, { secPlayer: pIdx, turnOwner: ap, vp: vp, onlyHand: true }))
+        : [];
+      var names = hand.map(function (k) {
+        var r0 = rowsP.find(function (z) { return z.k === k; });
+        return r0 ? (r0.n + (r0.vp > 0 ? ' (+' + r0.vp + ')' : '')) : k;
+      });
+      var anyReady = rowsP.some(function (r0) { return r0.vp > 0; });
+      var labelTxt = names.length ? names.join(', ') : (step === 'battle' ? 'No active cards' : 'Drawn in Round 1');
+      var roundScored = (pDeck.scoredByRound && pDeck.scoredByRound[bt.round]) || 0;
+      var totalSec = (vp[pIdx] && vp[pIdx][1]) || 0;
+      var canRedrawP = step === 'battle' && phase === 'Command' && ap === pIdx && !(ai && pIdx === 1) &&
+        pDeck.mode !== 'fixed' && !pDeck.newOrdersUsed && cp[pIdx] >= 1 && (pDeck.deck || []).length > 0;
+      var canActEndP = step === 'battle' && phase === 'End of Turn' && !(ai && pIdx === 1);
+      var canDiscardP = canActEndP && ap === pIdx && pDeck.mode !== 'fixed';
+
+      return html`<div key=${popId} className="hud-pop-wrap">
+        <button className=${'hud-drop-btn' + (isOpen ? ' open' : '')}
+          aria-expanded=${isOpen} onClick=${function (e) { e.stopPropagation(); togglePop(popId); }}>
+          <span className="hud-drop-label">
+            <b className=${isOpen ? '' : ('tag' + pIdx)}>P${pIdx ? 'B' : 'A'}:</b> ${labelTxt}
+          </span>
+          <span style=${{ flexShrink: 0 }}>${anyReady ? html`<span className="chip y" style=${{ padding: '0 4px', marginRight: '3px' }}>+VP</span>` : null}▾</span>
+        </button>
+        ${isOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+          <h4>${tag(pIdx)} Objectives (${pDeck.mode === 'fixed' ? 'Fixed' : 'Tactical · Deck ' + (pDeck.deck || []).length})</h4>
+          <div className="mute sans" style=${{ fontSize: '11px', marginBottom: '6px' }}>
+            Round ${Math.min(bt.round, 5)}: ${roundScored}/15 VP · Total Secondary: ${totalSec}/45 VP
+          </div>
+          ${hand.length
+            ? hand.map(function (k) {
+                var r0 = rowsP.find(function (z) { return z.k === k; });
+                return html`<div key=${k} className="step" style=${{ margin: '5px 0' }}>
+                  <b>${r0 ? r0.n : k}</b> <small className="mute">(${r0 ? r0.v : ''})</small><br/>
+                  <small className=${r0 && r0.vp > 0 ? 'ok' : 'mute'}>${r0 ? r0.d : ''}</small>
+                  ${(canRedrawP || (canActEndP && r0 && r0.vp > 0) || canDiscardP) ? html`<div className="btns" style=${{ margin: '4px 0 0' }}>
+                    ${canActEndP && r0 && r0.vp > 0 ? html`<button className="go" onClick=${function () { if (actions.scoreCard) actions.scoreCard(k, r0.vp, pIdx); }}>Score (+${r0.vp} VP)</button>` : null}
+                    ${canDiscardP ? html`<button onClick=${function () { if (actions.discardCard) actions.discardCard(k, pIdx); }}>Discard${pDeck.discardCpRound !== curT ? ' (+1 CP)' : ''}</button>` : null}
+                    ${canRedrawP ? html`<button onClick=${function () { if (actions.redrawCard) actions.redrawCard(k); }}>Redraw (1 CP)</button>` : null}
+                  </div>` : null}
+                </div>`;
+              })
+            : html`<p className="mute" style=${{ margin: '4px 0' }}>${step === 'battle' ? 'No active Secondary cards.' : 'Secondary cards are drawn at the start of Battle Round 1.'}</p>`}
+        </div>` : null}
+      </div>`;
+    };
+
+    var renderScoreLine = function (idx) {
+      var isDrukhari = arm[idx] && arm[idx].f === 'drukhari';
+      return html`<div className="hud-score-line">
+        <b className=${'tag' + idx}>P${idx ? 'B' : 'A'}${ai ? (idx ? ' AI' : ' YOU') : ''}</b>
+        <span>VP <b>${totVp(idx)}</b> <small className="mute">(${vp[idx][0]}/${vp[idx][1]})</small></span>
+        <span>
+          <span className="chip y" style=${{ padding: '0 5px' }}>CP ${cp[idx]}</span>
+          ${isDrukhari ? html`<span className="chip" style=${{ padding: '0 4px' }}>P${pain[idx]}</span>` : null}
+        </span>
+      </div>`;
+    };
+
+    return html`<div className="hud-bar">
+      <div className="hud-zone">
+        <div className="hud-round">${step === 'battle' ? ('Battle Round ' + Math.min(bt.round, 5) + ' of 5') : 'Deployment'}</div>
+        <span className=${'hud-turn-pill p' + activeP}>${turnLabel}</span>
+      </div>
+
+      <div className="hud-zone">
+        <div className="hud-phases">
+          ${step === 'battle'
+            ? PHASES.map(function (pName, i) {
+                return html`<span key=${pName} style=${{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                  <span className=${'hud-phase' + (i === bt.ph && !over ? ' active' : '')}>${pName}</span>
+                  ${i < PHASES.length - 1 ? html`<span className="hud-phase-sep">▸</span>` : null}
+                </span>`;
+              })
+            : html`<span className="hud-sub">Map: <b>${mapTitle}</b> · Player ${roll.win ? 'B' : 'A'} takes Turn ${roll.turn}</span>`}
+        </div>
+        ${step === 'battle' ? html`<div className="hud-sub">1st: Player ${first ? 'B' : 'A'} · 2nd: Player ${first ? 'A' : 'B'} · ${mapTitle}</div>` : null}
+      </div>
+
+      <div className="hud-zone">
+        <div className="hud-score-stack">
+          ${renderScoreLine(0)}
+          ${renderScoreLine(1)}
+        </div>
+      </div>
+
+      <div className="hud-zone">
+        <div className="hud-obj-stack">
+          ${renderObjDrop(0)}
+          ${renderObjDrop(1)}
+        </div>
+      </div>
+
+      <div className="hud-zone" style=${{ alignItems: 'flex-end' }}>
+        ${S().renderOptionsMenu ? S().renderOptionsMenu(state, actions) : null}
+      </div>
+    </div>`;
+  }
+
+  function unitPhaseNote(x, state, ctx, fs) {
+    var R = WH.rules || {};
+    var ph = getPhase(state, ctx);
+    var ap = getAP(state, ctx);
+    var units = ctx.units || state.units || [];
+
+    if (ph === 'Command') {
+      var needsBs = R.needsBattleshock11e
+        ? R.needsBattleshock11e(x, ctx)
+        : (x.p === ap && !x.tested && (R.half(x) || x.bs));
+      if (needsBs) return 'BS test!';
+      if (x.bs) return 'Battleshocked';
+      return x.tested ? 'tested' : 'ready';
+    }
+    if (ph === 'Movement') {
+      if (!x.mv) return 'not moved';
+      return x.mv.locked ? (x.mv.moved ? x.mv.type : 'stationary') : (x.mv.type + '...');
+    }
+    if (ph === 'Shooting') {
+      if (x.seededSpores) return 'seeded';
+      if (x.cl && x.kt !== 'con') return 'cleansed';
+      if (x.plundered && x.kt !== 'con') return 'plundered';
+      if (x.selectedToShoot) return '✔ shot';
+      var rCnt = (R.WPof ? R.WPof(x, ctx) : []).filter(function (w) { return w.t === 'r' && R.usable(w); }).length;
+      if (!rCnt) return 'no ranged';
+      var blk = R.cant ? R.cant(x, null, ctx) : '';
+      return blk || 'ready';
+    }
+    if (ph === 'Charge') {
+      if (x.chg) return '✔ charged';
+      if (x.cd) return 'attempted';
+      if (R.canDeclareCharge11e) {
+        var chk = R.canDeclareCharge11e(x, ctx);
+        return chk.ok ? ('charge ' + chk.minDist.toFixed(1) + '"') : (chk.why || 'ineligible');
+      }
+      var cBlk = R.cantCh ? R.cantCh(x, ctx) : '';
+      return cBlk || 'ready';
+    }
+    if (ph === 'Fight') {
+      if (x.fought) return '✔ fought';
+      if (units.some(function (z) { return z.cof && !z.fought && z.id !== x.id; })) return 'waiting';
+      if (!(R.engU && R.engU(x, ctx).length)) return 'not engaged';
+      if (fs.fbq.length && !fs.fbq.some(function (z) { return z.id === x.id; }) && !x.cof) return 'waiting';
+      if (fs.ff && !fst(x, state, ctx) && !x.cof) return 'after FF';
+      return x.pi || (state.pin && state.pin.uid === x.id) ? 'piled in' : 'ready';
+    }
+    return x.bs ? 'BS' : 'active';
+  }
+
+  function leftUnitsPanel(params) {
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    if (state.step !== 'battle') {
+      return html`<div>${unitList(0, params)}${unitList(1, params)}</div>`;
+    }
+
+    var R = WH.rules || {};
+    var units = ctx.units || state.units || [];
+    var bt = getBT(state, ctx);
+    var ap = getAP(state, ctx);
+    var phase = getPhase(state, ctx);
+    var fs = getFightState(state, ctx);
+    var ai = !!state.ai;
+    var myP = ai ? 0 : (phase === 'Fight' ? fs.fp : ap);
+    var isMyActionTurn = !state.aiTurn && (phase === 'Fight' ? fs.fp === myP : ap === myP);
+
+    var myPlaced = units.filter(function (x) { return x.p === myP && x.status === 'placed'; });
+    var myEmbarked = units.filter(function (x) { return x.p === myP && x.status === 'embarked'; });
+    var myReserves = units.filter(function (x) { return x.p === myP && x.status === 'reserves'; });
+    var enAlive = units.filter(function (x) { return x.p !== myP && x.status !== 'destroyed'; });
+
+    var onSelectUnit = function (x) {
+      if (state.aiTurn) return;
+      if (phase === 'Movement') {
+        if (actions.pickIds) actions.pickIds((x.models || []).map(function (m) { return m.id; }), x.id);
+      } else if (phase === 'Fight') {
+        var wF = '';
+        if (x.fought) wF = 'already fought';
+        else if (units.some(function (z) { return z.cof && !z.fought && z.id !== x.id; })) wF = 'Counter-Offensive: another unit fights next';
+        else if (!(R.engU && R.engU(x, ctx).length)) wF = 'not In Combat';
+        else if (fs.fbq.length && !fs.fbq.some(function (z) { return z.id === x.id; }) && !x.cof) {
+          wF = x.p === ap ? 'The opponent fights back first' : 'Only engaged defenders fight back now';
+        } else if (fs.ff && !fst(x, state, ctx) && !x.cof) {
+          wF = 'Fights First: only units with Fights First may fight now';
+        }
+        if (actions.selFight) actions.selFight(x, wF);
+      } else if (actions.setMu) {
+        actions.setMu(x.id);
+      }
+    };
+
+    var trLabelOf = function (tid) {
+      var tr = units.find(function (z) { return z.id === tid; });
+      return tr ? tr.label : 'Transport';
+    };
+
+    return html`<div>
+      <div className="sans mute" style=${{ fontSize: '11px', fontWeight: 700, marginBottom: '3px' }}>
+        ${tag(myP)} On Board (${myPlaced.length})
+      </div>
+      ${myPlaced.length
+        ? myPlaced.map(function (x) {
+            var liveM = (x.models || []).length;
+            var note = unitPhaseNote(x, state, ctx, fs);
+            var colCls = isMyActionTurn ? ucol(x, state, ctx) : '';
+            var isDamaged = R.brk && R.brk(x);
+            return html`<button key=${x.id}
+              className=${'u' + (state.mu === x.id ? ' act' : '') + colCls}
+              onClick=${function () { onSelectUnit(x); }}
+              ...${hvProps(actions, { t: 'unit', id: x.id }, 1)}>
+              <div style=${{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '4px' }}>
+                <span style=${{ fontWeight: state.mu === x.id ? 700 : 600 }}>${x.label}</span>
+                <small className="mute" style=${{ whiteSpace: 'nowrap' }}>${liveM}/${x.n}</small>
+              </div>
+              <small className="mute">
+                ${note}${x.bs ? ' · Battleshocked' : ''}${isDamaged ? ' · Damaged' : ''}
+              </small>
+            </button>`;
+          })
+        : html`<p className="mute" style=${{ margin: '2px 0', fontSize: '12px' }}>No units on board.</p>`}
+
+      ${myEmbarked.length ? html`<div style=${{ marginTop: '6px' }}>
+        <div className="sans mute" style=${{ fontSize: '11px', fontWeight: 700, marginBottom: '2px' }}>
+          Embarked (${myEmbarked.length})
+        </div>
+        ${myEmbarked.map(function (x) {
+          return html`<div key=${x.id} className="row" style=${{ fontSize: '12px' }} ...${hvProps(actions, { t: 'unit', id: x.id }, 1)}>
+            <span>${x.label}</span>
+            <small>in ${trLabelOf(x.inT)}</small>
+          </div>`;
+        })}
+      </div>` : null}
+
+      ${myReserves.length ? html`<div style=${{ marginTop: '6px' }}>
+        <div className="sans mute" style=${{ fontSize: '11px', fontWeight: 700, marginBottom: '2px' }}>
+          Reserves (${myReserves.length})
+        </div>
+        ${myReserves.map(function (x) {
+          var canArrive = phase === 'Movement' && isMyActionTurn && bt.round >= 2;
+          return canArrive
+            ? html`<button key=${x.id} className=${'u' + (state.rs === x.id ? ' act' : ' sg')}
+                onClick=${function () { if (actions.selRes) actions.selRes(x.id); }}
+                ...${hvProps(actions, { t: 'unit', id: x.id }, 1)}>
+                ${x.label} <small>Click to deploy (${R.hasDeepStrike11e && R.hasDeepStrike11e(x, ctx) ? 'Deep Strike' : 'Ingress'})</small>
+              </button>`
+            : html`<div key=${x.id} className="row" style=${{ fontSize: '12px' }} ...${hvProps(actions, { t: 'unit', id: x.id }, 1)}>
+                <span>${x.label}</span>
+                <small>Reserves${bt.round < 2 ? ' (R2+)' : ''}</small>
+              </div>`;
+        })}
+      </div>` : null}
+
+      <details style=${{ marginTop: '8px' }}>
+        <summary className="sans mute" style=${{ fontSize: '11px', fontWeight: 700, cursor: 'pointer' }}>
+          ${tag(1 - myP)} Enemy Units (${enAlive.length})
+        </summary>
+        <div style=${{ marginTop: '4px' }}>
+          ${enAlive.length
+            ? enAlive.map(function (x) {
+                var liveM = (x.models || []).length;
+                return html`<div key=${x.id} className="row" style=${{ fontSize: '12px' }} ...${hvProps(actions, { t: 'unit', id: x.id }, 1)}>
+                  <span>${x.label}</span>
+                  <small>${x.status === 'placed' ? (liveM + '/' + x.n + 'm') : x.status}${x.bs ? ' · BS' : ''}</small>
+                </div>`;
+              })
+            : html`<small className="mute">All enemy units destroyed.</small>`}
+        </div>
+      </details>
+    </div>`;
+  }
+
+  function leftCpPanel(params) {
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var units = ctx.units || state.units || [];
+    var bt = getBT(state, ctx);
+    var ap = getAP(state, ctx);
+    var phase = getPhase(state, ctx);
+    var ai = !!state.ai;
+    var st = computeStratOptions(state, ctx);
+    var activeHuman = ai ? 0 : ap;
+
+    var discountUnits = units.filter(function (z) {
+      return z.p === activeHuman && z.status === 'placed' && !z.freeStratUsed &&
+        (hasU(z, 'Grand Master') || z.name === 'Grand Master in Nemesis Dreadknight' ||
+         hasU(z, 'Commander Farsight') || hasU(z, 'Kroot War Shaper') ||
+         z.name === 'Hyperadapted Raveners' || z.name === "Von Ryan's Leapers" ||
+         (/^(Hive Tyrant|Winged Hive Tyrant)$/.test(z.name || '') && z.willRound !== bt.round) ||
+         (hasU(z, 'Ursula Creed') && z.creedRound !== bt.round));
+    });
+
+    var stratNames = {
+      ow: 'Overwatch', rr: 'Re-Roll', gg: 'Go to Ground', co: 'Counter-Offensive',
+      ec: 'Epic Challenge', exp: 'Explosives', ci: 'Crushing Impact', hi: 'Heroic Intervention'
+    };
+    var usedSummary = [0, 1].map(function (plIdx) {
+      var used = ['ow', 'rr', 'gg', 'co', 'ec', 'exp', 'ci', 'hi']
+        .filter(function (n) { return !st.canS(plIdx, n); })
+        .map(function (n) { return stratNames[n]; });
+      return 'P' + (plIdx ? 'B' : 'A') + ': ' + (used.join(', ') || 'none');
+    }).join(' · ');
+
+    var anyDirectReady = st.owOpts.length || st.expOpts.length || st.ciOpts.length ||
+      (st.hiOpts && st.hiOpts.length) || st.coOpts.length || st.ecOpts.length;
+
+    return html`<div>
+      ${discountUnits.length ? html`<div className="ok sans" style=${{ fontSize: '11px', marginBottom: '4px' }}>
+        −1 CP aura ready: ${discountUnits.map(function (z) { return z.label; }).join(', ')}
+      </div>` : null}
+
+      ${anyDirectReady ? html`<div style=${{ marginBottom: '6px' }}>
+        <div className="sans ok" style=${{ fontSize: '11px', fontWeight: 700, marginBottom: '2px' }}>READY TO USE NOW</div>
+        ${st.owOpts.map(function (o) {
+          return html`<button key=${'low_' + o.x.id + o.w.n + o.o2.id} className="u sg"
+            onClick=${function () {
+              if (actions.setCb) actions.setCb({ kind: 'shoot', uid: o.x.id, w: o.w, tid: o.o2.id, by: o.x.p, ow: true });
+            }}>Overwatch (${o.cost} CP): ${o.x.label} (${o.w.n}) → ${o.o2.label}</button>`;
+        })}
+        ${st.expOpts.map(function (o) {
+          return html`<button key=${'lex_' + o.x.id + o.t.id} className="u sg"
+            onClick=${function () { if (actions.runExplosives) actions.runExplosives(o.x, o.t); }}>
+            Explosives (${o.cost} CP): ${o.x.label} → ${o.t.label}
+          </button>`;
+        })}
+        ${st.ciOpts.map(function (o) {
+          return html`<button key=${'lci_' + o.x.id + o.t.id} className="u sg"
+            onClick=${function () { if (actions.runCrush) actions.runCrush(o.x, o.t); }}>
+            Crushing Impact (${o.cost} CP): ${o.x.label} → ${o.t.label}
+          </button>`;
+        })}
+        ${(st.hiOpts || []).map(function (o) {
+          return html`<button key=${'lhi_' + o.x.id + o.mode} className="u sg"
+            onClick=${function () { if (actions.declareCharge11e) actions.declareCharge11e(o.x, { heroicMode: o.mode }); }}>
+            Heroic Intervention (${o.cost} CP, ${o.mode === 'fray' ? '≤6"' : '≤12"'}): ${o.x.label}
+          </button>`;
+        })}
+        ${st.coOpts.map(function (x) {
+          var cost = st.costOf(st.coY, x.id, 2);
+          return html`<button key=${'lco_' + x.id} className="u sg"
+            onClick=${function () { if (actions.useCounterOffensive) actions.useCounterOffensive(st.coY, x, cost); }}>
+            Counter-Offensive (${cost} CP): ${x.label} fights next
+          </button>`;
+        })}
+        ${st.ecOpts.map(function (x) {
+          var cost = st.costOf(x.p, x.id, 1);
+          return html`<button key=${'lec_' + x.id} className="u sg"
+            onClick=${function () { if (actions.useEpicChallenge) actions.useEpicChallenge(x, cost); }}>
+            Epic Challenge (${cost} CP): ${x.label} [PRECISION]
+          </button>`;
+        })}
+      </div>` : null}
+
+      ${stratHeal(params)}
+      ${pounceO(params)}
+      ${gkGatePanel(params)}
+      ${tyrOpponentPanel(params)}
+      ${phase !== 'Command' ? drPanel(params) : null}
+
+      <div className="mute" style=${{ fontSize: '11px', lineHeight: 1.4, marginTop: '4px' }}>
+        <div><b>Command Re-Roll (1 CP):</b> click any die in a Combat / Charge / Battleshock roll.</div>
+        <div><b>Go to Ground (1 CP):</b> defender Infantry in the Combat Modal (+Cover &amp; 6++).</div>
+        <div><b>Fire Overwatch (1 CP):</b> end of opponent’s Movement within 24" (6s only).</div>
+        <div><b>Explosives (1 CP):</b> Shooting, Infantry within 8" (6D6, 4+ = 1 MW).</div>
+        <div><b>Crushing Impact (1 CP):</b> Charge, Monster/Vehicle (T D6, 5+ = 1 MW).</div>
+        <div><b>Heroic Intervention (1 CP):</b> opponent’s Charge Phase counter-charge.</div>
+        <div><b>Counter-Offensive (2 CP):</b> Fight Phase interrupt after enemy fights.</div>
+        <div><b>Epic Challenge (1 CP):</b> Fight Phase Character melee [PRECISION].</div>
+        <div style=${{ marginTop: '4px', borderTop: '1px dotted var(--line)', paddingTop: '3px' }}>
+          <b>Used (15.01):</b> ${usedSummary}
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function rightAdvanceBar(params) {
+    var p = unpack(params);
+    var state = p.state, actions = p.actions;
+    var meta = state.advanceMeta || { label: 'Next Phase ›', disabled: !!state.over, aiWait: false };
+    return html`<button
+      className=${'go btn-advance' + (meta.aiWait ? ' ai-wait' : '')}
+      disabled=${!!meta.disabled}
+      onClick=${function () {
+        if (actions.advancePrimary) actions.advancePrimary();
+        else if (actions.nextPhase) actions.nextPhase();
+      }}>
+      ${meta.label}
+    </button>`;
+  }
+
+  function rightAiSummary(params) {
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx;
+    var Modals = (WH.ui && WH.ui.modals) || {};
+    if (state.aiRep && Modals.repModal) {
+      return Modals.repModal(params, { inline: true });
+    }
+    if (state.lastAiRep && Modals.repModal) {
+      return Modals.repModal(params, { inline: true, rep: state.lastAiRep, isPast: true });
+    }
+    var prof = AI().getActiveProfile ? AI().getActiveProfile(ctx, 1) : null;
+    return html`<p className="mute" style=${{ margin: 0, fontSize: '12px' }}>
+      ${state.ai
+        ? ('Player B (AI) ready' + (prof && prof.label ? ' — ' + prof.label : '') + '. AI action summaries and dice reports appear here.')
+        : 'AI control is OFF (2-player hotseat mode).'}
+    </p>`;
+  }
+
+  function rightActionsPanel(params) {
+    return battlePanel(params);
+  }
+
   WH.ui.panels = {
+    topHudBar: topHudBar,
+    leftUnitsPanel: leftUnitsPanel,
+    leftCpPanel: leftCpPanel,
+    rightAdvanceBar: rightAdvanceBar,
+    rightAiSummary: rightAiSummary,
+    rightActionsPanel: rightActionsPanel,
     topScoreBar: topScoreBar,
     cpQuickPanel: cpQuickPanel,
     trackerPanel: trackerPanel,

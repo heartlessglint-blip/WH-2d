@@ -128,3 +128,227 @@ svg {
   100% { transform: rotate(0) scale(1); opacity: 1; }
 }
 @media (prefers-reduced-motion: reduce) { .die, .chip { animation: none; } }
+
+/* ============================================================================
+ * Cockpit Layout: 5-Zone Top HUD, Hidden Options Popover & Zoomable Board
+ * ============================================================================ */
+
+.cockpit {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100vh;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+/* 5-Zone Top HUD Bar */
+.hud-bar {
+  display: grid;
+  grid-template-columns: 185px minmax(220px, 1.15fr) 175px minmax(240px, 1.35fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 6px 12px;
+  background: var(--panel);
+  border-bottom: 2px solid var(--ink);
+  font-family: "Trebuchet MS", Verdana, sans-serif;
+  font-size: 12px;
+  position: relative;
+  z-index: 15;
+}
+
+.hud-zone {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 2px;
+  padding: 0 8px 0 0;
+  border-right: 1px dotted var(--line);
+  min-width: 0;
+}
+.hud-zone:last-child { border-right: none; padding-right: 0; }
+
+.hud-round { font-size: 13px; font-weight: 700; line-height: 1.2; }
+.hud-sub { font-size: 11px; color: var(--mute); }
+.hud-turn-pill {
+  display: inline-block; width: fit-content; font-size: 11px; font-weight: 700;
+  padding: 2px 7px; border-radius: 3px; color: #fff; margin-top: 2px;
+}
+.hud-turn-pill.p0 { background: #1f4fb0; }
+.hud-turn-pill.p1 { background: #b3321b; }
+
+.hud-phases { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; }
+.hud-phase {
+  font-size: 11px; padding: 2px 6px; border-radius: 3px;
+  color: var(--mute); border: 1px solid transparent;
+}
+.hud-phase.active {
+  background: var(--ink); color: var(--panel); font-weight: 700;
+}
+.hud-phase-sep { color: var(--mute); font-size: 10px; }
+
+.hud-score-stack { display: flex; flex-direction: column; gap: 3px; }
+.hud-score-line {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 6px; font-size: 12px; white-space: nowrap;
+}
+
+.hud-obj-stack { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.hud-pop-wrap { position: relative; display: inline-flex; width: 100%; }
+.hud-pop-wrap.auto { width: auto; }
+
+.hud-drop-btn {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  padding: 3px 8px; font-size: 12px; text-align: left;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink); border-radius: 4px;
+}
+.hud-drop-btn:hover { border-color: var(--ink); background: var(--panel); color: var(--ink); }
+.hud-drop-btn.open { border-color: var(--ink); background: var(--ink); color: var(--panel); }
+.hud-drop-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+
+.hud-popover {
+  position: absolute; top: calc(100% + 5px); right: 0; z-index: 40;
+  min-width: 240px; max-width: 340px; width: max-content;
+  background: var(--panel); color: var(--ink);
+  border: 2px solid var(--ink); border-radius: 6px; padding: 10px 12px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .28);
+  font-family: Georgia, "Times New Roman", serif; font-size: 13px;
+}
+.hud-popover.wide { width: 330px; max-width: calc(100vw - 24px); max-height: 70vh; overflow-y: auto; }
+.hud-popover h4 {
+  font: 700 12px "Trebuchet MS", Verdana, sans-serif;
+  margin: 0 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line);
+}
+.hud-pop-item {
+  width: 100%; text-align: left; margin: 3px 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+
+/* 3-Column Cockpit Workspace */
+.cockpit-body {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr) 310px;
+  gap: 10px;
+  padding: 8px 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.col-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+.cbox {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.cbox input, .cbox select { user-select: text; -webkit-user-select: text; }
+.cbox-hd {
+  display: flex; align-items: center; justify-content: space-between; gap: 6px;
+  font: 700 12px "Trebuchet MS", Verdana, sans-serif;
+  text-transform: uppercase; letter-spacing: .04em;
+  color: var(--ink); border-bottom: 1px solid var(--line);
+  padding-bottom: 4px; margin-bottom: 6px; flex: 0 0 auto;
+}
+.cbox-body { overflow-y: auto; flex: 1 1 auto; min-height: 0; padding-right: 2px; }
+
+.cbox-log    { flex: 0 0 22%; min-height: 110px; }
+.cbox-units  { flex: 1 1 44%; min-height: 140px; }
+.cbox-cp     { flex: 1 1 34%; min-height: 130px; }
+.cbox-adv    { flex: 0 0 auto; padding: 8px 10px; }
+.cbox-aisum  { flex: 0 1 28%; max-height: 220px; min-height: 76px; }
+.cbox-act    { flex: 1 1 auto; min-height: 180px; }
+
+.cbox-log .log { max-height: none; height: 100%; }
+
+.btn-advance {
+  width: 100%; padding: 9px 12px; font-size: 14px; font-weight: 700;
+  text-align: center; letter-spacing: .02em;
+}
+.btn-advance.ai-wait {
+  background: #b3321b; border-color: #8c2311; color: #fff;
+}
+.btn-advance.ai-wait:hover:not(:disabled) {
+  background: #8c2311; color: #fff;
+}
+
+/* Center Zoomable Map & Bottom Tool Strip */
+.board-shell {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  gap: 6px;
+}
+
+.board-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--board) 60%, var(--bg));
+  border: 2px solid var(--ink);
+  border-radius: 6px;
+}
+
+.board-viewport svg {
+  width: 100%;
+  height: 100%;
+  max-height: 100%;
+  border: none;
+  background: var(--board);
+}
+.board-viewport svg.panning { cursor: grabbing; }
+
+.board-tools {
+  flex: 0 0 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  font-family: "Trebuchet MS", Verdana, sans-serif;
+  font-size: 12px;
+}
+.board-tools-grp {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+}
+.board-tools button { padding: 3px 8px; font-size: 12px; }
+.board-tools label { display: inline-flex; align-items: center; gap: 5px; margin: 0; cursor: pointer; }
+.zoom-pill {
+  display: inline-flex; align-items: center; gap: 3px;
+  border: 1px solid var(--line); border-radius: 4px; padding: 1px 3px; background: var(--bg);
+}
+.zoom-pill button { border: none; padding: 2px 6px; background: transparent; color: var(--ink); }
+.zoom-pill button:hover:not(:disabled) { background: var(--ink); color: var(--panel); }
+
+.aisum-past { opacity: .78; font-size: 12px; }
+.aisum-live { border-left: 3px solid var(--p1); padding-left: 8px; }
+
+@media (max-width: 1120px) {
+  .cockpit { height: auto; overflow: visible; }
+  .hud-bar { grid-template-columns: 1fr 1fr; }
+  .hud-zone { border-right: none; border-bottom: 1px dotted var(--line); padding: 4px 0; }
+  .cockpit-body { grid-template-columns: 1fr; overflow: visible; }
+  .col-stack { height: auto; overflow: visible; }
+  .cbox-log, .cbox-units, .cbox-cp, .cbox-aisum, .cbox-act { flex: none; max-height: 360px; }
+  .board-viewport { height: 70vh; }
+}

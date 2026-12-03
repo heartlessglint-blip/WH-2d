@@ -62,27 +62,60 @@
     return actions && typeof actions.hv === 'function' ? (actions.hv(d, k) || {}) : {};
   }
 
-  function renderHeader(crumbsEl, state, actions) {
+  function renderOptionsMenu(state, actions) {
     var hoverOn = state.hoverOn !== false;
+    var isOpen = state.openPop === 'options';
+    var closePop = function () {
+      if (actions && actions.setOpenPop) actions.setOpenPop(null);
+    };
+    var toggleMenu = function (e) {
+      e.stopPropagation();
+      if (actions && actions.togglePop) actions.togglePop('options');
+      else if (actions && actions.setOpenPop) actions.setOpenPop(isOpen ? null : 'options');
+    };
     var toggleHover = function () {
       if (actions && actions.setHoverOn) actions.setHoverOn(function (v) { return !v; });
     };
     var openHelp = function () {
+      closePop();
       if (actions && actions.setShowHelp) actions.setShowHelp(true);
     };
     var runTests = function () {
+      closePop();
       var fn = (WH.tests && WH.tests.run11eSelfTests) || global.run11eSelfTests;
       if (actions && actions.setTestRep && typeof fn === 'function') actions.setTestRep(fn());
     };
 
+    return html`<div className="hud-pop-wrap auto">
+      <button aria-expanded=${isOpen} aria-haspopup="menu"
+        className=${isOpen ? 'go' : ''} onClick=${toggleMenu}>
+        Options \u25be
+      </button>
+      ${isOpen ? html`<div className="hud-popover" role="menu" onClick=${function (e) { e.stopPropagation(); }}>
+        <h4>Options</h4>
+        <button className=${'hud-pop-item' + (hoverOn ? ' go' : '')} aria-pressed=${hoverOn}
+          title="Show or hide the unit info card that appears when you hover a unit"
+          onClick=${toggleHover}>
+          <span>Unit hover info</span>
+          <b>${hoverOn ? 'ON' : 'OFF'}</b>
+        </button>
+        <button className="hud-pop-item" onClick=${openHelp}>
+          <span>Help / Glossary</span>
+          <small className="mute">11e</small>
+        </button>
+        <button className="hud-pop-item" onClick=${runTests}>
+          <span>Self-Test</span>
+          <small className="mute">Verify</small>
+        </button>
+      </div>` : null}
+    </div>`;
+  }
+
+  function renderHeader(crumbsEl, state, actions) {
     return html`<header>
       <h1>Warhammer 40k \u2013 11th Edition Simulator</h1>
       <span className="crumbs">${crumbsEl}</span>
-      <button style=${{ marginLeft: 'auto' }} aria-pressed=${hoverOn} className=${hoverOn ? 'go' : ''}
-        title="Show or hide the unit info card that appears when you hover a unit"
-        onClick=${toggleHover}>Unit hover info: ${hoverOn ? 'ON' : 'OFF'}</button>
-      <button style=${{ marginLeft: '6px' }} onClick=${openHelp}>Help / Glossary</button>
-      <button style=${{ marginLeft: '6px' }} onClick=${runTests}>Self-Test</button>
+      <div style=${{ marginLeft: 'auto' }}>${renderOptionsMenu(state, actions)}</div>
     </header>`;
   }
 
@@ -1026,32 +1059,37 @@
     </div></div>`;
   }
 
-  function repModal(params) {
+  function repModal(params, opts) {
     var u = unpack(params);
-    var state = u.state, actions = u.actions, aiRep = state.aiRep;
+    var state = u.state, actions = u.actions;
+    var o = opts || {};
+    var aiRep = o.rep || state.aiRep;
     if (!aiRep) return null;
 
     var ai = state.ai !== false;
     var aiTrails = Array.isArray(state.aiTrails) ? state.aiTrails : [];
+    var isPast = !!o.isPast;
 
-    return html`<div className="panelrep">
-      <div className="badge b1">${pn(1, ai)} ${(aiRep.dice || []).length ? 'ROLLING' : 'ACTION REPORT'}</div>
-      <h2>${aiRep.title}</h2>
+    return html`<div className=${isPast ? 'panelrep aisum-past' : 'panelrep aisum-live'}>
+      ${!o.hideBadge ? html`<div className="badge b1" style=${isPast ? { opacity: 0.72 } : undefined}>
+        ${isPast ? 'LAST AI ACTION' : (pn(1, ai) + ((aiRep.dice || []).length ? ' ROLLING' : ' REPORT'))}
+      </div>` : null}
+      <h2 style=${{ fontSize: '13px', margin: '3px 0 4px' }}>${aiRep.title}</h2>
       ${(aiRep.dice || []).map(function (d, i) {
-        return html`<div key=${i} className="step">
+        return html`<div key=${i} className="step" style=${{ margin: '4px 0' }}>
           <b>${d.l}</b>: ${(d.v || []).map(function (v, j) {
             return html`<span key=${j} className=${'chip' + (d.ok === undefined ? '' : d.ok ? ' y' : ' n')}>${v}</span>`;
           })}
         </div>`;
       })}
-      ${(aiRep.lines || []).map(function (l, i) { return html`<p key=${i}>${l}</p>`; })}
-      ${/^Movement/.test(aiRep.title || '') && aiTrails.length
+      ${(aiRep.lines || []).map(function (l, i) { return html`<p key=${i} style=${{ margin: '3px 0' }}>${l}</p>`; })}
+      ${!isPast && /^Movement/.test(aiRep.title || '') && aiTrails.length
         ? html`<h3>All AI moves this phase</h3>
           ${aiTrails.map(function (t, i) { return html`<div key=${i} className="mute">${t.label}: ${t.note}</div>`; })}`
         : null}
-      <div className="btns">
+      ${!o.inline && !isPast ? html`<div className="btns">
         <button className="go" onClick=${function () { if (actions.repOk) actions.repOk(); }}>Confirm &amp; Continue</button>
-      </div>
+      </div>` : null}
     </div>`;
   }
 
@@ -1100,6 +1138,7 @@
     badge: badge,
     ownerBar: ownerBar,
     hvProps: hvProps,
+    renderOptionsMenu: renderOptionsMenu,
     renderHeader: renderHeader,
     renderGlobalModals: renderGlobalModals,
     computeTooltipCoords: computeTooltipCoords,

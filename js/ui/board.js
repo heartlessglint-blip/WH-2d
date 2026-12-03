@@ -751,54 +751,96 @@
       if (actions.setRm) actions.setRm(null);
     };
 
+    var cam = state.cam || { zoom: 1, vx: 0, vy: 0 };
+    var zoom = Math.max(1, Math.min(4, cam.zoom || 1));
+    var vw = W / zoom;
+    var vh = H / zoom;
+    var vx = Math.max(0, Math.min(W - vw, cam.vx || 0));
+    var vy = Math.max(0, Math.min(H - vh, cam.vy || 0));
+    var zoomPct = Math.round(zoom * 100);
+    var ai = !!state.ai;
+    var isPanning = !!state.isPanning;
+
     var onLeaveBoard = function () {
       if (state.cursorRef && state.cursorRef.current) state.cursorRef.current.textContent = '';
       if (hov && actions.setHov) actions.setHov(null);
     };
 
-    return html`<div>
-      <svg ref=${svgRef} viewBox=${'0 0 ' + W + ' ' + H}
-        onClick=${actions.board} onPointerDown=${actions.down} onPointerMove=${actions.pmove}
-        onPointerUp=${actions.up} onPointerLeave=${onLeaveBoard}
-        role="img" aria-label="Battlefield grid">
+    var preventMid = function (e) {
+      if (e.button === 1) e.preventDefault();
+    };
 
-        ${StaticBoardLayer ? html`<${StaticBoardLayer} W=${W} H=${H} mapId=${cfg.map} step=${step} terrain=${terrain} rawTerrain=${rawTerrainRef} />` : null}
-        ${ObjectivesLayer ? html`<${ObjectivesLayer} H=${H} terrain=${terrain} rawTerrain=${rawTerrainRef} ob=${ob} stk=${stk} markerR=${markerR} />` : null}
-        ${ModelsLayer
-          ? html`<${ModelsLayer} H=${H} units=${units} all=${all} step=${step} phase=${phase}
-              mu=${state.mu} sel=${state.sel} ms=${state.ms} alUid=${state.al && state.al.uid}
-              badB=${state.badB} badIds=${state.badIds} active=${state.active}
-              terrain=${terrain} rawTerrain=${rawTerrainRef} tNoVal=${tNoVal}
-              hoverOn=${state.hoverOn} diceBusy=${diceBusy}
-              cgMove=${!!(state.cgFlow && state.cgFlow.stage === 'move')} actions=${actions} />`
-          : null}
+    var zoomStep = function (factor) {
+      if (actions.zoomBoardAt) actions.zoomBoardAt(factor);
+    };
 
-        ${overlay(params)}
-        ${rulerEl(params)}
+    var resetZoom = function () {
+      if (actions.resetCam) actions.resetCam();
+    };
 
-        ${ghost && au && au.models && au.models.length ? (
-          isRect(au.models[0])
-            ? html`<rect x=${ghost.x - au.models[0].bw / 2} y=${H - ghost.y - au.models[0].l / 2}
-                width=${au.models[0].bw} height=${au.models[0].l}
-                transform=${'rotate(' + (au.models[0].a || 0) + ' ' + ghost.x + ' ' + (H - ghost.y) + ')'}
-                fill=${ghostBad ? 'var(--bad)' : 'var(--ok)'} opacity=".5" pointerEvents="none"/>`
-            : html`<circle cx=${ghost.x} cy=${H - ghost.y} r=${rOfFn(au.models[0])}
-                fill=${ghostBad ? 'var(--bad)' : 'var(--ok)'} opacity=".5" pointerEvents="none"/>`
-        ) : null}
-      </svg>
+    return html`<div className="board-shell">
+      <div className="board-viewport">
+        <svg ref=${svgRef} className=${isPanning ? 'panning' : ''}
+          viewBox=${vx + ' ' + vy + ' ' + vw + ' ' + vh}
+          onClick=${actions.board} onPointerDown=${actions.down} onPointerMove=${actions.pmove}
+          onPointerUp=${actions.up} onPointerCancel=${actions.up} onPointerLeave=${onLeaveBoard}
+          onMouseDown=${preventMid} onAuxClick=${preventMid}
+          role="img" aria-label="Battlefield grid">
 
-      <div className="btns">
-        <button aria-pressed=${ruler} className=${ruler ? 'go' : ''} onClick=${toggleRuler}>
-          Ruler: ${ruler ? 'ON' : 'OFF'}
-        </button>
-        ${rm ? html`<span className="sans"><b>${Math.hypot(rm.x1 - rm.x0, rm.y1 - rm.y0).toFixed(1)}"</b> between the two points</span>` : null}
+          ${StaticBoardLayer ? html`<${StaticBoardLayer} W=${W} H=${H} mapId=${cfg.map} step=${step} terrain=${terrain} rawTerrain=${rawTerrainRef} />` : null}
+          ${ObjectivesLayer ? html`<${ObjectivesLayer} H=${H} terrain=${terrain} rawTerrain=${rawTerrainRef} ob=${ob} stk=${stk} markerR=${markerR} />` : null}
+          ${ModelsLayer
+            ? html`<${ModelsLayer} H=${H} units=${units} all=${all} step=${step} phase=${phase}
+                mu=${state.mu} sel=${state.sel} ms=${state.ms} alUid=${state.al && state.al.uid}
+                badB=${state.badB} badIds=${state.badIds} active=${state.active}
+                terrain=${terrain} rawTerrain=${rawTerrainRef} tNoVal=${tNoVal}
+                hoverOn=${state.hoverOn} diceBusy=${diceBusy}
+                cgMove=${!!(state.cgFlow && state.cgFlow.stage === 'move')} actions=${actions} />`
+            : null}
+
+          ${overlay(params)}
+          ${rulerEl(params)}
+
+          ${ghost && au && au.models && au.models.length ? (
+            isRect(au.models[0])
+              ? html`<rect x=${ghost.x - au.models[0].bw / 2} y=${H - ghost.y - au.models[0].l / 2}
+                  width=${au.models[0].bw} height=${au.models[0].l}
+                  transform=${'rotate(' + (au.models[0].a || 0) + ' ' + ghost.x + ' ' + (H - ghost.y) + ')'}
+                  fill=${ghostBad ? 'var(--bad)' : 'var(--ok)'} opacity=".5" pointerEvents="none"/>`
+              : html`<circle cx=${ghost.x} cy=${H - ghost.y} r=${rOfFn(au.models[0])}
+                  fill=${ghostBad ? 'var(--bad)' : 'var(--ok)'} opacity=".5" pointerEvents="none"/>`
+          ) : null}
+        </svg>
       </div>
-      ${ruler ? html`<p className="mute sans" style=${{ fontSize: 12 }}>
-        Drag between any two points on the board. 1 Unit = 1 inch. Normal move: up to M. Advance: M + 1D6. Charge: 2D6 against the distance minus the 2 Unit Engagement Range. Rapid Fire: inside half range.
-      </p>` : null}
-      <p className="mute sans" style=${{ fontSize: 12 }}>
-        <span ref=${state.cursorRef}>${hov ? 'Cursor: X ' + hov.x + ', Y ' + hov.y + '. ' : ''}</span>Y increases upward. Blue = Player A, red = Player B. Shaded areas are deployment zones.
-      </p>
+
+      <div className="board-tools">
+        <div className="board-tools-grp">
+          <button aria-pressed=${ruler} className=${ruler ? 'go' : ''} onClick=${toggleRuler}>
+            Ruler: ${ruler ? 'ON' : 'OFF'}
+          </button>
+          ${rm ? html`<span><b>${Math.hypot(rm.x1 - rm.x0, rm.y1 - rm.y0).toFixed(1)}"</b></span>` : null}
+          <label title="Toggle AI control of Player B">
+            <input type="checkbox" checked=${ai}
+              onChange=${function (e) { if (actions.setAi) actions.setAi(e.target.checked); }}/>
+            <b>AI Controls Player B</b>
+          </label>
+        </div>
+
+        <div className="board-tools-grp">
+          <span className="zoom-pill" title="Scroll wheel over map to zoom; middle-click & drag to pan">
+            <button disabled=${zoom <= 1.01} onClick=${function () { zoomStep(1 / 1.25); }} aria-label="Zoom out">−</button>
+            <button onClick=${resetZoom} title="Reset map zoom and pan" style=${{ minWidth: '46px' }}>${zoomPct}%</button>
+            <button disabled=${zoom >= 3.99} onClick=${function () { zoomStep(1.25); }} aria-label="Zoom in">+</button>
+          </span>
+          <span className="mute" style=${{ fontSize: '11px' }}>
+            <span ref=${state.cursorRef}>${hov ? 'Cursor: X ' + hov.x + ', Y ' + hov.y + ' · ' : ''}</span>${zoom > 1.01 ? 'Middle-drag to pan' : 'Scroll to zoom'}
+          </span>
+        </div>
+      </div>
+
+      ${ruler ? html`<div className="mute sans" style=${{ fontSize: '11px', padding: '0 4px' }}>
+        Drag between any two points on the board (1 Unit = 1"). Normal: M · Advance: M+1D6 · Charge: 2D6 · Rapid Fire: half range.
+      </div>` : null}
     </div>`;
   }
 

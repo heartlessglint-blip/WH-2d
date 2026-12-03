@@ -125,16 +125,83 @@
     var _activeWpn = useState(null), activeWpn = _activeWpn[0], setActiveWpn = _activeWpn[1];
     var _shadowUsed = useState([false, false]), shadowUsed = _shadowUsed[0], setShadowUsed = _shadowUsed[1];
     var _sporeSeed = useState(null), sporeSeed = _sporeSeed[0], setSporeSeed = _sporeSeed[1];
+    var _cam = useState({ zoom: 1, vx: 0, vy: 0 }), cam = _cam[0], setCam = _cam[1];
+    var _isPanning = useState(false), isPanning = _isPanning[0], setIsPanning = _isPanning[1];
+    var _openPop = useState(null), openPop = _openPop[0], setOpenPop = _openPop[1];
+    var _lastAiRep = useState(null), lastAiRep = _lastAiRep[0], setLastAiRep = _lastAiRep[1];
     var sporeSeq = useRef(0);
     var terrainRef = useRef(null);
+    var camRef = useRef({ zoom: 1, vx: 0, vy: 0 });
+    var boardRef = useRef({ W: 44, H: 44 });
 
     /* ---- Derived State (Zero Globals) ---- */
 
     unitsRef.current = units;
     cgRef.current = cg;
     terrainRef.current = terrain;
+    camRef.current = cam;
 
     var board = M.boardForPoints ? M.boardForPoints(cfg.points) : { W: 44, H: 44, dp: 2 };
+    boardRef.current = board;
+
+    var clampCam = function (zVal, vxVal, vyVal, bArg) {
+      var b0 = bArg || boardRef.current || { W: 44, H: 44 };
+      var z = Math.max(1, Math.min(4, zVal || 1));
+      if (z <= 1.01) return { zoom: 1, vx: 0, vy: 0 };
+      var vw0 = b0.W / z;
+      var vh0 = b0.H / z;
+      return {
+        zoom: z,
+        vx: Math.max(0, Math.min(b0.W - vw0, vxVal || 0)),
+        vy: Math.max(0, Math.min(b0.H - vh0, vyVal || 0))
+      };
+    };
+
+    var resetCam = function () {
+      var z0 = { zoom: 1, vx: 0, vy: 0 };
+      camRef.current = z0;
+      setCam(z0);
+    };
+
+    var zoomBoardAt = function (factor, clientX, clientY) {
+      var b0 = boardRef.current || { W: 44, H: 44 };
+      var cur = camRef.current || { zoom: 1, vx: 0, vy: 0 };
+      var curZ = Math.max(1, cur.zoom || 1);
+      var newZ = Math.max(1, Math.min(4, curZ * factor));
+      if (Math.abs(newZ - curZ) < 1e-4 && (newZ > 1.01 || curZ <= 1.01)) return;
+      if (newZ <= 1.01) {
+        resetCam();
+        return;
+      }
+      var curVW = b0.W / curZ;
+      var curVH = b0.H / curZ;
+      var newVW = b0.W / newZ;
+      var newVH = b0.H / newZ;
+      var ax = cur.vx + curVW / 2;
+      var ay = cur.vy + curVH / 2;
+      if (clientX != null && clientY != null && svg.current && typeof svg.current.createSVGPoint === 'function') {
+        try {
+          var ctm = svg.current.getScreenCTM();
+          if (ctm) {
+            var q = svg.current.createSVGPoint();
+            q.x = clientX;
+            q.y = clientY;
+            var ptSvg = q.matrixTransform(ctm.inverse());
+            ax = ptSvg.x;
+            ay = ptSvg.y;
+          }
+        } catch (_) {}
+      }
+      var fracX = curVW > 0 ? (ax - cur.vx) / curVW : 0.5;
+      var fracY = curVH > 0 ? (ay - cur.vy) / curVH : 0.5;
+      var nextCam = clampCam(newZ, ax - fracX * newVW, ay - fracY * newVH, b0);
+      camRef.current = nextCam;
+      setCam(nextCam);
+    };
+
+    var togglePop = function (id) {
+      setOpenPop(function (prev) { return prev === id ? null : id; });
+    };
     var cgModalOpen = !!(cg && (!cg.stage || cg.stage === 'roll'));
     var diceBusy = !!(cb || cgModalOpen || fx || ex || sc || stkPop || skipConfirm);
     var all = useMemo(function () {
@@ -311,6 +378,40 @@
     }, [arm[0] && arm[0].f, arm[1] && arm[1].f, arm[1] && arm[1].aiProfile]);
 
     useEffect(function () { if (diceBusy) setHc(null); }, [diceBusy]);
+
+    useEffect(function () {
+      resetCam();
+    }, [step, board.W, board.H]);
+
+    useEffect(function () {
+      if (step !== 'deploy' && step !== 'battle') return;
+      var el = svg.current;
+      if (!el || typeof el.addEventListener !== 'function') return;
+      var onWheel = function (e) {
+        e.preventDefault();
+        var factor = e.deltaY < 0 ? 1.18 : (1 / 1.18);
+        zoomBoardAt(factor, e.clientX, e.clientY);
+      };
+      el.addEventListener('wheel', onWheel, { passive: false });
+      return function () { el.removeEventListener('wheel', onWheel); };
+    }, [step, board.W, board.H]);
+
+    useEffect(function () {
+      if (!openPop) return;
+      var onDocClick = function (e) {
+        if (e.target && e.target.closest && e.target.closest('.hud-pop-wrap')) return;
+        setOpenPop(null);
+      };
+      var onKeyDown = function (e) {
+        if (e.key === 'Escape') setOpenPop(null);
+      };
+      global.document.addEventListener('click', onDocClick);
+      global.document.addEventListener('keydown', onKeyDown);
+      return function () {
+        global.document.removeEventListener('click', onDocClick);
+        global.document.removeEventListener('keydown', onKeyDown);
+      };
+    }, [openPop]);
     useEffect(function () {
       try { global.localStorage.setItem('tmsHover', hoverOn ? 'on' : 'off'); } catch (_) {}
       if (!hoverOn) setHc(null);
@@ -823,6 +924,7 @@
     };
 
     function boardClick(e) {
+      if (e && e.button != null && e.button !== 0) return;
       if (ruler) return;
       if (step === 'battle') {
         if (sporeSeed) { placeSporeSeed(e); return; }
@@ -856,6 +958,7 @@
 
     function tok(e, m) {
       e.stopPropagation();
+      if (e && e.button != null && e.button !== 0) return;
       if (step !== 'battle') {
         setSel(function (s) { return s === m.id ? null : m.id; });
         return;
@@ -1068,6 +1171,29 @@
     };
 
     function down(e) {
+      if (e && e.button === 1) {
+        e.preventDefault();
+        var cNow = camRef.current || { zoom: 1, vx: 0, vy: 0 };
+        if (cNow.zoom > 1.01 && svg.current) {
+          try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
+          var ctm = svg.current.getScreenCTM();
+          var sx = ctm && ctm.a ? (1 / ctm.a) : 0.05;
+          var sy = ctm && ctm.d ? (1 / ctm.d) : 0.05;
+          dr.current = {
+            mode: 'pan',
+            cx0: e.clientX,
+            cy0: e.clientY,
+            vx0: cNow.vx,
+            vy0: cNow.vy,
+            zoom: cNow.zoom,
+            sx: sx,
+            sy: sy
+          };
+          setIsPanning(true);
+        }
+        return;
+      }
+      if (e && e.button != null && e.button !== 0) return;
       if (dis) return;
       if (ruler) {
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -1148,6 +1274,25 @@
 
       if (!dr.current) return;
 
+      if (dr.current.mode === 'pan') {
+        dr.current.cx = e.clientX;
+        dr.current.cy = e.clientY;
+        if (!rafMoveRef.current) {
+          rafMoveRef.current = global.requestAnimationFrame(function () {
+            rafMoveRef.current = null;
+            var curDr = dr.current;
+            if (curDr && curDr.mode === 'pan') {
+              var nvx = curDr.vx0 - (curDr.cx - curDr.cx0) * curDr.sx;
+              var nvy = curDr.vy0 - (curDr.cy - curDr.cy0) * curDr.sy;
+              var nextC = clampCam(curDr.zoom, nvx, nvy);
+              camRef.current = nextC;
+              setCam(nextC);
+            }
+          });
+        }
+        return;
+      }
+
       if (dr.current.mode === 'ruler') {
         var f = toPtF(e);
         dr.current.fx = f.x;
@@ -1189,6 +1334,7 @@
       }
       var d = dr.current;
       if (!d) return;
+      if (d.mode === 'pan') { dr.current = null; setIsPanning(false); return; }
       if (d.mode === 'ruler') { dr.current = null; return; }
       var pile = phase === 'Fight' && pin;
       dr.current = null;
@@ -4381,6 +4527,9 @@
       setPain([0, 1].map(function (p) { return arm[p].f === 'drukhari' ? 1 : 0; }));
       setShadowUsed([false, false]);
       setSporeSeed(null);
+      setLastAiRep(null);
+      setOpenPop(null);
+      resetCam();
       setCp([0, 1].map(function (i) { return 1 + (i === first && lordOnBoard(i) ? 1 : 0); }));
 
       var initCtx = buildCtx({ units: stampedUs, bt: { round: 1, idx: 0, ph: 0 }, ap: first, turnOwner: first });
@@ -4673,9 +4822,34 @@
 
     function aiR(title, lines, dice, then) {
       var r = { title: title, lines: [].concat(lines), dice: dice || [], then: then };
+      setLastAiRep(r);
       if (r.dice.length) spin(function () { setAiRep(r); }, 1);
       else setAiRep(r);
       return true;
+    }
+
+    function getAdvanceMeta() {
+      if (aiRep) return { label: 'Confirm & Continue \u203a', disabled: false, aiWait: true, kind: 'confirm' };
+      if (step === 'deploy') {
+        if (turn === null) return { label: 'Begin Battle \u203a', disabled: false, aiWait: false, kind: 'begin' };
+        if (turn === 1 && ai) return { label: 'Run Next AI Deployment \u203a', disabled: false, aiWait: true, kind: 'ai' };
+        return { label: 'Deploy Units to Continue', disabled: true, aiWait: false, kind: 'wait' };
+      }
+      if (over) return { label: 'Battle Complete', disabled: true, aiWait: false, kind: 'over' };
+      if (aiTurn) return { label: 'Run Next AI Action \u203a', disabled: false, aiWait: true, kind: 'ai' };
+      return { label: 'End ' + phase + ' \u2192 Next Phase \u203a', disabled: false, aiWait: false, kind: 'next' };
+    }
+
+    function advancePrimary() {
+      if (aiRep) { repOk(); return; }
+      if (step === 'deploy') {
+        if (turn === null) { beginBattle(); return; }
+        if (turn === 1 && ai) { aiStep(); return; }
+        return;
+      }
+      if (over) return;
+      if (aiTurn) { aiStep(); return; }
+      nextPhase();
     }
 
     function repOk() {
@@ -4808,6 +4982,7 @@
       stk: stk, hc: hc, dis: dis, hoverOn: hoverOn, showHelp: showHelp, stkPop: stkPop,
       testRep: testRep, useLH: useLH, gkGate: gkGate, skipConfirm: skipConfirm,
       shadowUsed: shadowUsed, sporeSeed: sporeSeed,
+      cam: cam, isPanning: isPanning, openPop: openPop, lastAiRep: lastAiRep, advanceMeta: getAdvanceMeta(),
       shootPlan: shootPlan, activeWpn: activeWpn, ap: ap, phase: phase, wl: wl, over: over, aiTurn: aiTurn
     };
 
@@ -4820,6 +4995,8 @@
       setTestRep: setTestRep, hv: hv, spin: spin, unitOf: unitOf, isSel: isSel,
       board: boardClick, down: down, pmove: pmove, up: up, tok: tok,
       setHov: setHov, setRuler: setRuler, setRm: setRm,
+      setCam: setCam, zoomBoardAt: zoomBoardAt, resetCam: resetCam,
+      setOpenPop: setOpenPop, togglePop: togglePop, advancePrimary: advancePrimary,
       okPos11e: function (map, p, x, y, AL, ign, r, kw, S, u) { return R.okPos11e(map, p, x, y, buildCtx({ all: AL }), ign, r, kw, S, u); },
       resOk: function (x, y, u) { return R.resOk(x, y, u, ctx); },
       disembarkOk: function (x, y, c, tr, AL, mode) { return !R.disembarkWhy(x, y, c, tr, buildCtx({ all: AL }), mode); },
@@ -4944,34 +5121,243 @@
     var mapTitle = M.mapLabel ? M.mapLabel(cfg.map, board) : cfg.map;
     var tag = Modals.tag || function (p) { return html`<span className=${'tag' + p}>Player ${p ? 'B' : 'A'}</span>`; };
 
-    var headerCrumbs = html`1 Setup \u203a 2 Roll-off \u203a ${step === 'battle' ? html`3 Deployment \u203a <b>4 Battle</b>` : html`<b>3 Deployment</b>`} (${mapTitle}) \u2013 Player ${roll.win ? 'B' : 'A'} takes Turn ${roll.turn}`;
-    return html`<div>
-      ${UI.shared && UI.shared.renderHeader ? UI.shared.renderHeader(headerCrumbs, uiState, uiActions) : null}
-      ${UI.shared && UI.shared.renderGlobalModals ? UI.shared.renderGlobalModals(bundle, false) : null}
-      ${step === 'battle' && Panels.topScoreBar ? Panels.topScoreBar(bundle) : null}
+    var advMeta = uiState.advanceMeta;
+    var totVp = function (pIdx) { return ((vp[pIdx] && vp[pIdx][0]) || 0) + ((vp[pIdx] && vp[pIdx][1]) || 0); };
 
-      <div className="wrap">
-        <div className="panel">
-          <h2>${step === 'battle' ? 'Battle' : turn === null ? 'Deployment complete' : html`${tag(turn)} to deploy`}</h2>
-          ${Modals.cardEl ? Modals.cardEl(bundle) : null}
-          ${Modals.activeModal ? Modals.activeModal(bundle) : null}
-          ${Modals.fxEl ? Modals.fxEl(bundle) : null}
-          ${step === 'battle'
-            ? (Panels.trackerPanel ? Panels.trackerPanel(bundle) : null)
-            : html`<div>${Panels.unitList ? Panels.unitList(0, bundle) : null}${Panels.unitList ? Panels.unitList(1, bundle) : null}</div>`}
-          <h3>Log <small className="sans"><span className="tag0">Player A</span> \u00b7 <span className="tag1">Player B</span></small></h3>
-          <div className="log">
-            ${log.map(function (l, i) { return html`<div key=${i} className=${'lg' + lcls(l)}>${l}</div>`; })}
+    var renderObjDrop = function (pIdx) {
+      var popId = 'obj' + pIdx;
+      var isOpen = openPop === popId;
+      var pDeck = dk[pIdx] || { mode: 'tactical', deck: [], hand: [], disc: [] };
+      var hand = pDeck.hand || [];
+      var rowsP = step === 'battle' && R.secRows
+        ? R.secRows(Object.assign({}, ctx, { secPlayer: pIdx, turnOwner: ap, vp: vp, onlyHand: true }))
+        : [];
+      var names = hand.map(function (k) {
+        var r0 = rowsP.find(function (z) { return z.k === k; });
+        return r0 ? (r0.n + (r0.vp > 0 ? ' (+' + r0.vp + ')' : '')) : k;
+      });
+      var anyReady = rowsP.some(function (r0) { return r0.vp > 0; });
+      var labelTxt = names.length ? names.join(', ') : (step === 'battle' ? 'No active cards' : 'Drawn in Round 1');
+      var canRedrawP = step === 'battle' && phase === 'Command' && ap === pIdx && !(ai && pIdx === 1) &&
+        pDeck.mode !== 'fixed' && !pDeck.newOrdersUsed && cp[pIdx] >= 1 && (pDeck.deck || []).length > 0;
+      var canActEndP = step === 'battle' && phase === 'End of Turn' && !(ai && pIdx === 1);
+      var canDiscardP = canActEndP && ap === pIdx && pDeck.mode !== 'fixed';
+
+      return html`<div key=${popId} className="hud-pop-wrap">
+        <button className=${'hud-drop-btn' + (isOpen ? ' open' : '')}
+          aria-expanded=${isOpen} onClick=${function (e) { e.stopPropagation(); togglePop(popId); }}>
+          <span className="hud-drop-label">
+            <b className=${isOpen ? '' : ('tag' + pIdx)}>P${pIdx ? 'B' : 'A'}:</b> ${labelTxt}
+          </span>
+          <span>${anyReady ? html`<span className="chip y" style=${{ padding: '0 4px', marginRight: '3px' }}>+VP</span>` : null}\u25be</span>
+        </button>
+        ${isOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+          <h4>${tag(pIdx)} Objectives (${pDeck.mode === 'fixed' ? 'Fixed' : 'Tactical · Deck ' + (pDeck.deck || []).length})</h4>
+          ${hand.length
+            ? hand.map(function (k) {
+                var r0 = rowsP.find(function (z) { return z.k === k; });
+                return html`<div key=${k} className="step" style=${{ margin: '5px 0' }}>
+                  <b>${r0 ? r0.n : k}</b> <small className="mute">(${r0 ? r0.v : ''})</small><br/>
+                  <small className=${r0 && r0.vp > 0 ? 'ok' : 'mute'}>${r0 ? r0.d : ''}</small>
+                  ${(canRedrawP || (canActEndP && r0 && r0.vp > 0) || canDiscardP) ? html`<div className="btns" style=${{ margin: '4px 0 0' }}>
+                    ${canActEndP && r0 && r0.vp > 0 ? html`<button className="go" onClick=${function () { scoreCard(k, r0.vp, pIdx); }}>Score (+${r0.vp} VP)</button>` : null}
+                    ${canDiscardP ? html`<button onClick=${function () { discardCard(k, pIdx); }}>Discard${pDeck.discardCpRound !== tNoVal ? ' (+1 CP)' : ''}</button>` : null}
+                    ${canRedrawP ? html`<button onClick=${function () { redrawCard(k); }}>Redraw (1 CP)</button>` : null}
+                  </div>` : null}
+                </div>`;
+              })
+            : html`<p className="mute" style=${{ margin: '4px 0' }}>${step === 'battle' ? 'No active Secondary cards.' : 'Secondary cards are drawn at the start of Battle Round 1.'}</p>`}
+        </div>` : null}
+      </div>`;
+    };
+
+    var renderFallbackTopHud = function () {
+      var activeP = step === 'battle' ? ap : (turn != null ? turn : first);
+      var turnLabel = step === 'battle'
+        ? (over ? 'Game Over' : ('Player ' + (ap ? 'B' : 'A') + (ai ? (ap ? ' (AI)' : ' (YOU)') : '') + '\u2019s Turn'))
+        : (turn === null ? 'Ready for Battle' : ('Player ' + (turn ? 'B' : 'A') + ' Deploying'));
+      return html`<div className="hud-bar">
+        <div className="hud-zone">
+          <div className="hud-round">${step === 'battle' ? ('Battle Round ' + Math.min(bt.round, 5) + ' of 5') : 'Deployment'}</div>
+          <span className=${'hud-turn-pill p' + activeP}>${turnLabel}</span>
+        </div>
+
+        <div className="hud-zone">
+          <div className="hud-phases">
+            ${step === 'battle'
+              ? PH.map(function (pName, i) {
+                  return html`<span key=${pName} style=${{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+                    <span className=${'hud-phase' + (i === bt.ph && !over ? ' active' : '')}>${pName}</span>
+                    ${i < PH.length - 1 ? html`<span className="hud-phase-sep">\u25b8</span>` : null}
+                  </span>`;
+                })
+              : html`<span className="hud-sub">Map: <b>${mapTitle}</b> \u00b7 Player ${roll.win ? 'B' : 'A'} goes Turn ${roll.turn}</span>`}
+          </div>
+          ${step === 'battle' ? html`<div className="hud-sub">1st: Player ${first ? 'B' : 'A'} \u00b7 2nd: Player ${first ? 'A' : 'B'} \u00b7 ${mapTitle}</div>` : null}
+        </div>
+
+        <div className="hud-zone">
+          <div className="hud-score-stack">
+            <div className="hud-score-line">
+              <b className="tag0">A${ai ? ' (YOU)' : ''}</b>
+              <span>VP <b>${totVp(0)}</b> <small className="mute">(${vp[0][0]}/${vp[0][1]})</small></span>
+              <span className="chip y" style=${{ padding: '0 5px' }}>CP ${cp[0]}</span>
+            </div>
+            <div className="hud-score-line">
+              <b className="tag1">B${ai ? ' (AI)' : ''}</b>
+              <span>VP <b>${totVp(1)}</b> <small className="mute">(${vp[1][0]}/${vp[1][1]})</small></span>
+              <span className="chip y" style=${{ padding: '0 5px' }}>CP ${cp[1]}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="hud-zone">
+          <div className="hud-obj-stack">
+            ${renderObjDrop(0)}
+            ${renderObjDrop(1)}
+          </div>
+        </div>
+
+        <div className="hud-zone" style=${{ alignItems: 'flex-end' }}>
+          ${UI.shared && UI.shared.renderOptionsMenu ? UI.shared.renderOptionsMenu(uiState, uiActions) : null}
+        </div>
+      </div>`;
+    };
+
+    var renderFallbackUnits = function () {
+      if (step !== 'battle') {
+        return html`<div>
+          ${Panels.unitList ? Panels.unitList(0, bundle) : null}
+          ${Panels.unitList ? Panels.unitList(1, bundle) : null}
+        </div>`;
+      }
+      var myP = ai ? 0 : ap;
+      var myUnits = units.filter(function (u) { return u.p === myP && u.status !== 'destroyed'; });
+      var enUnits = units.filter(function (u) { return u.p !== myP && u.status !== 'destroyed'; });
+      var pickUnitRow = function (x) {
+        if (x.status !== 'placed') return;
+        if (phase === 'Movement') pickIds(x.models.map(function (m) { return m.id; }), x.id);
+        else if (phase === 'Fight') selFight(x, whyFightFor(x));
+        else setMu(x.id);
+      };
+      return html`<div>
+        <div className="sans mute" style=${{ fontSize: '11px', fontWeight: 700, marginBottom: '3px' }}>
+          ${tag(myP)} (${myUnits.length})
+        </div>
+        ${myUnits.map(function (x) {
+          var liveM = (x.models || []).length;
+          return html`<button key=${x.id} className=${'u' + (mu === x.id ? ' act' : '')}
+            disabled=${x.status !== 'placed'}
+            onClick=${function () { pickUnitRow(x); }}
+            ...${hv({ t: 'unit', id: x.id }, 1)}>
+            ${x.label} <small className="mute">${x.status === 'placed' ? (liveM + '/' + x.n + 'm') : x.status}${x.bs ? ' · BS' : ''}</small>
+          </button>`;
+        })}
+        <div className="sans mute" style=${{ fontSize: '11px', fontWeight: 700, margin: '8px 0 3px' }}>
+          ${tag(1 - myP)} (${enUnits.length})
+        </div>
+        ${enUnits.map(function (x) {
+          var liveM = (x.models || []).length;
+          return html`<div key=${x.id} className="row" style=${{ fontSize: '12px' }} ...${hv({ t: 'unit', id: x.id }, 1)}>
+            <span>${x.label}</span>
+            <small>${x.status === 'placed' ? (liveM + '/' + x.n + 'm') : x.status}${x.bs ? ' · BS' : ''}</small>
+          </div>`;
+        })}
+      </div>`;
+    };
+
+    var renderFallbackAiSummary = function () {
+      if (aiRep && Modals.repModal) {
+        return Modals.repModal(bundle, { inline: true });
+      }
+      if (lastAiRep && Modals.repModal) {
+        return Modals.repModal(bundle, { inline: true, rep: lastAiRep, isPast: true });
+      }
+      var prof = AI.getActiveProfile ? AI.getActiveProfile(ctx, 1) : null;
+      return html`<p className="mute" style=${{ margin: 0, fontSize: '12px' }}>
+        ${ai ? ('Player B (AI) standby' + (prof && prof.label ? ' — ' + prof.label : '') + '. AI turn summaries appear here.') : 'AI control is OFF (2-player hotseat).'}
+      </p>`;
+    };
+
+    return html`<div className="cockpit">
+      ${Panels.topHudBar ? Panels.topHudBar(bundle) : renderFallbackTopHud()}
+      ${UI.shared && UI.shared.renderGlobalModals ? UI.shared.renderGlobalModals(bundle, false) : null}
+      ${Modals.cardEl ? Modals.cardEl(bundle) : null}
+      ${Modals.activeModal ? Modals.activeModal(bundle) : null}
+      ${Modals.fxEl ? Modals.fxEl(bundle) : null}
+
+      <div className="cockpit-body">
+        <div className="col-stack">
+          <div className="cbox cbox-log">
+            <div className="cbox-hd">
+              <span>Log</span>
+              <small className="sans" style=${{ textTransform: 'none', fontWeight: 400 }}>
+                <span className="tag0">A</span> \u00b7 <span className="tag1">B</span>
+              </small>
+            </div>
+            <div className="cbox-body">
+              <div className="log">
+                ${log.map(function (l, i) { return html`<div key=${i} className=${'lg' + lcls(l)}>${l}</div>`; })}
+              </div>
+            </div>
+          </div>
+
+          <div className="cbox cbox-units">
+            <div className="cbox-hd">
+              <span>Units</span>
+              <small className="mute" style=${{ textTransform: 'none', fontWeight: 400 }}>${step === 'battle' ? phase : 'Deploy'}</small>
+            </div>
+            <div className="cbox-body">
+              ${Panels.leftUnitsPanel ? Panels.leftUnitsPanel(bundle) : renderFallbackUnits()}
+            </div>
+          </div>
+
+          <div className="cbox cbox-cp">
+            <div className="cbox-hd">
+              <span>Command Point Options</span>
+              <span className="chip y" style=${{ padding: '0 5px' }}>CP ${cp[ai ? 0 : ap]}</span>
+            </div>
+            <div className="cbox-body">
+              ${step === 'battle'
+                ? (Panels.leftCpPanel ? Panels.leftCpPanel(bundle) : (Panels.stratPanel ? Panels.stratPanel(bundle) : null))
+                : html`<p className="mute" style=${{ margin: 0, fontSize: '12px' }}>Stratagems and Command Point options unlock once Battle Round 1 begins.</p>`}
+            </div>
           </div>
         </div>
 
         ${UI.renderBoard ? UI.renderBoard(bundle) : null}
 
-        <div className="panel">
-          ${aiRep && Modals.repModal ? Modals.repModal(bundle) : null}
-          ${step === 'battle'
-            ? (Panels.battlePanel ? Panels.battlePanel(bundle) : null)
-            : (Panels.deploySidebar ? Panels.deploySidebar(bundle) : null)}
+        <div className="col-stack">
+          <div className="cbox cbox-adv">
+            ${Panels.rightAdvanceBar
+              ? Panels.rightAdvanceBar(bundle)
+              : html`<button className=${'go btn-advance' + (advMeta.aiWait ? ' ai-wait' : '')}
+                  disabled=${advMeta.disabled} onClick=${advancePrimary}>
+                  ${advMeta.label}
+                </button>`}
+          </div>
+
+          <div className="cbox cbox-aisum">
+            <div className="cbox-hd">
+              <span>AI Summary</span>
+              <small className="mute" style=${{ textTransform: 'none', fontWeight: 400 }}>${aiRep ? 'Needs Confirm' : (lastAiRep ? 'Last Action' : 'Standby')}</small>
+            </div>
+            <div className="cbox-body">
+              ${Panels.rightAiSummary ? Panels.rightAiSummary(bundle) : renderFallbackAiSummary()}
+            </div>
+          </div>
+
+          <div className="cbox cbox-act">
+            <div className="cbox-hd">
+              <span>Things You Can Do</span>
+              <small className="mute" style=${{ textTransform: 'none', fontWeight: 400 }}>${step === 'battle' ? phase : 'Deployment'}</small>
+            </div>
+            <div className="cbox-body">
+              ${step === 'battle'
+                ? (Panels.rightActionsPanel ? Panels.rightActionsPanel(bundle) : (Panels.battlePanel ? Panels.battlePanel(bundle) : null))
+                : (Panels.deploySidebar ? Panels.deploySidebar(bundle) : null)}
+            </div>
+          </div>
         </div>
       </div>
     </div>`;
