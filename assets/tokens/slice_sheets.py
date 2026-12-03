@@ -5,10 +5,15 @@ into transparent small/ tokens and automatically rebuilds assets/tokens/manifest
 
 Usage:
     1. Save generated 3x3 sprite sheets into assets/tokens/sheets/:
+         assets/tokens/sheets/custodes.jpg
          assets/tokens/sheets/deathguard.jpg
-         assets/tokens/sheets/orcs.jpg
+         assets/tokens/sheets/drukhari.jpg
+         assets/tokens/sheets/greyknights.jpg
          assets/tokens/sheets/ig.jpg
-         ...
+         assets/tokens/sheets/orcs.jpg
+         assets/tokens/sheets/tau.jpg
+         assets/tokens/sheets/tyranids.jpg
+         assets/tokens/sheets/worldeaters.jpg
     2. Run:
          python3 assets/tokens/slice_sheets.py
        (Requires Pillow: pip install pillow)
@@ -32,48 +37,63 @@ DEFAULT_SLOTS = [
     "_tank", "_transport", "_artillery",
 ]
 
-# Faction-specific 3x3 slot maps (matches our generated sheets)
+# Faction-specific 3x3 slot maps (alphabetical; matches every generated 3x3 sheet cell-for-cell)
 FACTION_SLOTS = {
+    "custodes": [
+        "_infantry", "custodian-guard", "vexilus-praetor",
+        "_mounted", "_character", "_elite",
+        "sagittarum-guard", "_walker", "_tank",
+    ],
     "deathguard": [
         "_infantry", "_elite", "_character",
         "_beast", "_monster", "_walker",
         "_tank", "_transport", "poxwalkers",
     ],
-    "orcs": [
-        "_infantry", "_elite", "_character",
-        "_mounted", "_walker", "_tank",
-        "_transport", "_artillery", "_flyer",
+    "drukhari": [
+        "_infantry", "wyches", "haemonculus",
+        "_elite", "_flyer", "_character",
+        "_transport", "_monster", "_mounted",
+    ],
+    "greyknights": [
+        "_infantry", "interceptor-squad", "_elite",
+        "paladin-squad", "_character", "castellan-crowe",
+        "purgation-squad", "_walker", "_tank",
     ],
     "ig": [
         "_infantry", "_elite", "_character",
-        "_mounted", "_walker", "_tank",
-        "_transport", "_artillery", "_flyer",
+        "_mounted", "_monster", "_walker",
+        "_tank", "_transport", "commissar",
     ],
-    "custodes": [
+    "orcs": [
         "_infantry", "_elite", "_character",
-        "_mounted", "_walker", "_tank",
-        "_transport", "_flyer", "prosecutors",
+        "_mounted", "meganobz", "_walker",
+        "_transport", "_tank", "weirdboy",
     ],
     "tau": [
-        "_infantry", "_elite", "_character",
-        "_mounted", "_walker", "_tank",
-        "_transport", "_flyer", "_beast",
-    ],
-    "drukhari": [
-        "_infantry", "_elite", "_character",
-        "_mounted", "_walker", "_tank",
-        "_transport", "_flyer", "_beast",
-    ],
-    "greyknights": [
-        "_infantry", "_elite", "_character",
-        "_walker", "_tank", "_transport",
-        "_flyer", "interceptor-squad", "paladin-squad",
+        "_infantry", "pathfinder-team", "_character",
+        "stealth-battlesuits", "_elite", "_beast",
+        "_walker", "_tank", "_flyer",
     ],
     "tyranids": [
-        "_infantry", "_elite", "_character",
-        "_beast", "_monster", "_artillery",
-        "_transport", "_flyer", "_spore",
+        "_infantry", "genestealers", "_elite",
+        "_beast", "zoanthropes", "lictor",
+        "_monster", "_character", "trygon",
     ],
+    "worldeaters": [
+        "_infantry", "jakhals", "_character",
+        "eightbound", "_elite", "_monster",
+        "_walker", "_transport", "_mounted",
+    ],
+}
+
+FACTION_ALIASES = {
+    "orks": "orcs",
+    "death-guard": "deathguard",
+    "death_guard": "deathguard",
+    "grey-knights": "greyknights",
+    "grey_knights": "greyknights",
+    "world-eaters": "worldeaters",
+    "world_eaters": "worldeaters",
 }
 
 EXT_PRIORITY = [".webp", ".png", ".svg", ".jpg", ".jpeg"]
@@ -135,7 +155,6 @@ def keep_main_subject(rgba):
     """Drops tiny stray corner marks (e.g. watermarks) by keeping foreground blobs near the cell center."""
     w, h = rgba.size
     px = rgba.load()
-    # Mask out a tiny strip in the extreme bottom-right corner if it's detached
     visited = bytearray(w * h)
     comps = []
     for y in range(h):
@@ -284,8 +303,7 @@ def main():
         if ext.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
             continue
         faction = stem.lower()
-        if faction == "orks":
-            faction = "orcs"
+        faction = FACTION_ALIASES.get(faction, faction)
         slice_sheet(
             os.path.join(sheets_dir, fn),
             faction,
@@ -296,7 +314,7 @@ def main():
         found += 1
 
     if found == 0:
-        print(f"No sprite sheets found in {sheets_dir}. Save e.g. deathguard.jpg there and re-run.")
+        print(f"No sprite sheets found in {sheets_dir}. Save e.g. custodes.jpg there and re-run.")
     rebuild_manifest(base_dir)
 
 

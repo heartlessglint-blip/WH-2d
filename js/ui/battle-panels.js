@@ -614,7 +614,8 @@
          hasU(z, 'Commander Farsight') || hasU(z, 'Kroot War Shaper') ||
          z.name === 'Hyperadapted Raveners' || z.name === "Von Ryan's Leapers" ||
          (/^(Hive Tyrant|Winged Hive Tyrant)$/.test(z.name || '') && z.willRound !== getBT(state, ctx).round) ||
-         (hasU(z, 'Ursula Creed') && z.creedRound !== getBT(state, ctx).round));
+         (hasU(z, 'Ursula Creed') && z.creedRound !== getBT(state, ctx).round) ||
+         (z.name === 'Daemon Prince of Khorne' && !((ctx.arm || state.arm || [])[activeHuman] && (ctx.arm || state.arm || [])[activeHuman].dpSlaughterRound === getBT(state, ctx).round)));
     });
 
     var hints = [];
@@ -1240,6 +1241,168 @@
                 : html`<div><small className="mute">No enemy unit within 12".</small></div>`}
           </div>`;
         })}
+      </div>`;
+    }
+
+    if (facId === 'worldeaters') {
+      var sideWe = arm[ap] || {};
+      var btWe = getBT(state, ctx);
+      var weHooks = R.getFactionHooks ? R.getFactionHooks('worldeaters') : null;
+      var blTable = (weHooks && weHooks.BLESSINGS_TABLE) || {};
+      var rolledThisRound = sideWe.weRound === btWe.round && Array.isArray(sideWe.weDice);
+      var curBl = rolledThisRound ? (sideWe.weBlessings || {}) : {};
+      var activeKeys = Object.keys(curBl).filter(function (k) { return curBl[k]; });
+      var diceCnt = weHooks && weHooks.getBlessingDiceCount ? weHooks.getBlessingDiceCount(ap, ctx) : 8;
+      var angronU = units.find(function (x) {
+        return x.p === ap && x.status === 'placed' && (x.models || []).length && x.name === 'Angron';
+      });
+      var rerenderWe = function (note) {
+        if (actions.setMsg) actions.setMsg(note || ('World Eaters updated (R' + btWe.round + ').'));
+      };
+      var activeNames = function (map) {
+        var ns = Object.keys(map || {}).filter(function (k) { return map[k]; }).map(function (k) {
+          return (blTable[k] && blTable[k].name) || k;
+        });
+        return ns.length ? ns.join(' & ') : 'none';
+      };
+
+      var btp = sideWe.btp || 0;
+      var btpSpent = sideWe.btpSpent || {};
+      var btpTable = [
+        ['enraged_abjuration', 2, 'Enraged Abjuration', '5+ Feel No Pain vs Psychic Attacks & Mortal Wounds'],
+        ['daemonic_rage', 3, 'Daemonic Rage', 'Blood Legions melee weapons gain [LANCE]'],
+        ['boon_of_blood', 4, 'Boon of Blood', 'Blood Legions gain 4+ Invulnerable Save'],
+        ['might_of_khorne', 5, 'Might of Khorne', 'Blood Legions benefit from Blessings of Khorne']
+      ];
+
+      return html`<div>
+        <h3>Blessings of Khorne (Round ${btWe.round})</h3>
+        <p className="mute">
+          Roll ${diceCnt}D6 at the start of each battle round and spend matching doubles or triples to activate up to 2 Blessings until the end of the battle round.
+        </p>
+
+        ${angronU ? html`<div className="step">
+          <b>Wrathful Presence (Angron)</b>
+          <label style=${{ marginTop: '4px' }}>
+            Battle Round Aura:
+            <select value=${angronU.wrathful || sideWe.angronWrath || 'rage'} onChange=${function (e) {
+              var v = e.target.value;
+              sideWe.angronWrath = v;
+              angronU.wrathful = v;
+              rerenderWe('Angron Wrathful Presence set to: ' + (v === 'rage' ? 'Driven by Ultimate Rage' : v === 'favour' ? 'The Blood God\u2019s Favour' : 'Overwhelming Wrath') + '.');
+            }}>
+              <option value="rage">Driven by Ultimate Rage (6" Aura: re-roll melee Hit &amp; Wound 1s)</option>
+              <option value="favour">The Blood God\u2019s Favour (re-roll up to 6 Blessings dice)</option>
+              <option value="wrath">Overwhelming Wrath (enemies within 6" test Ld to Fall Back)</option>
+            </select>
+          </label>
+        </div>` : null}
+
+        <div className="step">
+          ${!rolledThisRound
+            ? html`<button className="go" onClick=${function () {
+                if (!weHooks) return;
+                var dice = weHooks.rollBlessingsDice(diceCnt);
+                var autoPicked = weHooks.pickBestBlessingsFromDice(dice, btWe.round);
+                sideWe.weRound = btWe.round;
+                sideWe.weDice = dice;
+                sideWe.weBlessings = autoPicked;
+                sideWe.blessings = autoPicked;
+                sideWe.angronFavourUsed = false;
+                rerenderWe('Blessings of Khorne rolled [' + dice.join(', ') + '] \u2192 ' + activeNames(autoPicked) + '.');
+              }}>Roll ${diceCnt}D6 Blessings of Khorne</button>`
+            : html`<div>
+                <div style=${{ marginBottom: '6px' }}>
+                  <b>Rolled:</b> ${sideWe.weDice.map(function (d, idx) {
+                    return html`<span key=${idx} className="chip" style=${{ marginRight: '3px', fontWeight: 700 }}>${d}</span>`;
+                  })}
+                  <small className="mute"> (${activeKeys.length}/2 active)</small>
+                </div>
+                ${angronU && (angronU.wrathful || sideWe.angronWrath) === 'favour' && !sideWe.angronFavourUsed ? html`<div className="btns" style=${{ marginBottom: '6px' }}>
+                  <button className="go" onClick=${function () {
+                    if (!weHooks) return;
+                    var freq = {};
+                    sideWe.weDice.forEach(function (d) { freq[d] = (freq[d] || 0) + 1; });
+                    var rr = 0;
+                    var nextDice = sideWe.weDice.map(function (d) {
+                      if (rr < 6 && freq[d] === 1) {
+                        rr++;
+                        return 1 + Math.floor(Math.random() * 6);
+                      }
+                      return d;
+                    });
+                    if (!rr) {
+                      nextDice = sideWe.weDice.map(function (d, idx) { return idx < 6 && d <= 3 ? (1 + Math.floor(Math.random() * 6)) : d; });
+                    }
+                    var autoPicked = weHooks.pickBestBlessingsFromDice(nextDice, btWe.round);
+                    sideWe.weDice = nextDice;
+                    sideWe.weBlessings = autoPicked;
+                    sideWe.blessings = autoPicked;
+                    sideWe.angronFavourUsed = true;
+                    rerenderWe('The Blood God\u2019s Favour re-rolled dice \u2192 [' + nextDice.join(', ') + '] (' + activeNames(autoPicked) + ').');
+                  }}>The Blood God\u2019s Favour: Re-roll unmatched dice</button>
+                </div>` : null}
+                ${Object.keys(blTable).map(function (k) {
+                  var b = blTable[k];
+                  var isOn = !!curBl[k];
+                  var nextKeys = isOn ? activeKeys.filter(function (x) { return x !== k; }) : activeKeys.concat([k]);
+                  var legal = isOn || (nextKeys.length <= 2 && weHooks.canAllocateBlessings(sideWe.weDice, nextKeys));
+                  return html`<button key=${k} className=${'u' + (isOn ? ' act' : '')} disabled=${!legal}
+                    onClick=${function () {
+                      var next = Object.assign({}, curBl);
+                      if (isOn) delete next[k];
+                      else next[k] = true;
+                      sideWe.weBlessings = next;
+                      sideWe.blessings = next;
+                      rerenderWe('Active Blessings of Khorne: ' + activeNames(next) + '.');
+                    }}>
+                    ${isOn ? '\u2714 ' : ''}${b.name} <small className="mute">(${b.costLabel}) \u2014 ${b.desc}</small>
+                  </button>`;
+                })}
+              </div>`}
+        </div>
+
+        ${hasDet(sideWe, 'Cult of Blood') ? html`<div className="step">
+          <b>Idols of Khorne (Cult of Blood)</b>
+          <label style=${{ marginTop: '4px' }}>
+            Active Idol Aura (6" Monster / 9" Titanic):
+            <select value=${sideWe.idol || 'infinite_rage'} onChange=${function (e) {
+              sideWe.idol = e.target.value;
+              rerenderWe('Idols of Khorne set to: ' + e.target.value.replace(/_/g, ' ') + '.');
+            }}>
+              <option value="infinite_rage">Idol of Infinite Rage (+1 Hit &amp; +1 Wound)</option>
+              <option value="burning_wrath">Idol of Burning Wrath (+1" Move &amp; +1 Charge)</option>
+              <option value="blessed_blood">Idol of Blessed Blood (4+ Invulnerable Save)</option>
+            </select>
+          </label>
+        </div>` : null}
+
+        ${hasDet(sideWe, 'Khorne Daemonkin') ? html`<div className="step">
+          <div className="row" style=${{ alignItems: 'center' }}>
+            <b>Blood Tithe (Khorne Daemonkin)</b>
+            <span className="chip y" style=${{ padding: '1px 8px', fontWeight: 700 }}>${btp} BTP</span>
+          </div>
+          <div className="btns" style=${{ margin: '5px 0' }}>
+            <button onClick=${function () {
+              sideWe.btp = (sideWe.btp || 0) + 1;
+              rerenderWe('Blood Tithe gained: ' + sideWe.btp + ' BTP.');
+            }}>+1 BTP (unit destroyed)</button>
+          </div>
+          ${btpTable.map(function (row) {
+            var bk = row[0], cost = row[1], bName = row[2], bDesc = row[3];
+            var unlocked = !!btpSpent[bk];
+            return html`<button key=${bk} className=${'u' + (unlocked ? ' act' : '')}
+              disabled=${unlocked || btp < cost}
+              onClick=${function () {
+                sideWe.btp = Math.max(0, (sideWe.btp || 0) - cost);
+                sideWe.btpSpent = Object.assign({}, sideWe.btpSpent || {});
+                sideWe.btpSpent[bk] = true;
+                rerenderWe('Unlocked Blood Tithe boon: ' + bName + ' (' + sideWe.btp + ' BTP left).');
+              }}>
+              ${unlocked ? '\u2714 Active: ' : 'Spend ' + cost + ' BTP: '}${bName} <small className="mute">\u2014 ${bDesc}</small>
+            </button>`;
+          })}
+        </div>` : null}
       </div>`;
     }
 
@@ -2285,9 +2448,10 @@
     }
     if (!u.pi) {
       if (state.pin && state.pin.uid === u.id) {
+        var pLim = (R.wePileLimit && R.wePileLimit(u, ctx)) || 3;
         return html`<div className="step">
           <b>Step 1: Pile In</b><br/>
-          Each model may move up to 3 Units toward its closest enemy model; a model already in Engagement Range may instead slide up to 1 Unit sideways and stay in Engagement Range. Drag models on the board (dashed circles show the 3 Unit limit) or use Auto.
+          Each model may move up to ${pLim} Units${pLim === 6 ? ' (Rage-fuelled Invigoration)' : ''} toward its closest enemy model; a model already in Engagement Range may instead slide up to 1 Unit sideways and stay in Engagement Range. Drag models on the board (dashed circles show the ${pLim} Unit limit) or use Auto.
           <div className="btns">
             <button onClick=${function () { if (actions.autoPile) actions.autoPile(); }}>Auto Pile In</button>
             <button onClick=${function () {
@@ -2628,6 +2792,16 @@
           Might of Titan (once per battle: +3 Attacks &amp; +3 Strength this phase)
         </button>
       </div>` : null}
+      ${!sh && u && (u.name === 'Slaughterbound' || u.ldr === 'Slaughterbound') && !u.possessedLordUsed ? html`<div className="btns">
+        <button className="go" onClick=${function () {
+          var ctNow = getTNo(state, ctx);
+          u.possessedLordUsed = true;
+          u.possessedLordTurn = ctNow;
+          if (actions.setMsg) actions.setMsg(u.label + ' unleashes Possessed Lord (+3 Attacks & [Devastating Wounds] this phase)!');
+        }}>
+          Possessed Lord (once per battle: +3 Attacks &amp; [Devastating Wounds] this phase)
+        </button>
+      </div>` : null}
       ${!sh && u && (u.name === 'Grand Master Voldus' || u.ldr === 'Grand Master Voldus') && u.gkHammerTurn !== getTNo(state, ctx) && (R.engU ? R.engU(u, ctx).length > 0 : false) ? html`<div className="step">
         <b>Hammer Aflame (Grand Master Voldus)</b> <small className="mute">(once per Fight phase: 1D6 \u2192 2\u20133: 1 MW, 4\u20135: D3 MW, 6: D3+3 MW)</small>
         ${(R.engU ? R.engU(u, ctx) : []).map(function (et) {
@@ -2868,11 +3042,13 @@
       </div>`;
     }
     var on = !!(state.pin && state.pin.uid === u.id && state.pin.con);
-    var cLim = S().conLimitOf ? S().conLimitOf(u, ctx) : 3;
+    var cLim = (WH.rules && WH.rules.wePileLimit && WH.rules.wePileLimit(u, ctx) === 6)
+      ? 6
+      : (S().conLimitOf ? S().conLimitOf(u, ctx) : 3);
 
     return html`<div>
       <h2>Fight: Step 4: Consolidate ${tag(u.p)}</h2>
-      <p className="mute">${u.label}: each model may move up to ${cLim} Units${cLim === 5 ? ' (Unending Swarm +2")' : ''} and must end closer to its closest enemy model (or, if no enemy is within ${cLim} Units, closer to the closest Objective Marker). Coherency is checked. Dashed circles show the ${cLim} Unit limit.</p>
+      <p className="mute">${u.label}: each model may move up to ${cLim} Units${cLim === 6 ? ' (Rage-fuelled Invigoration)' : cLim === 5 ? ' (Unending Swarm +2")' : ''} and must end closer to its closest enemy model (or, if no enemy is within ${cLim} Units, closer to the closest Objective Marker). Coherency is checked. Dashed circles show the ${cLim} Unit limit.</p>
       <div className="btns">
         ${on
           ? html`<span>
@@ -3225,18 +3401,18 @@
                   : html`<p className="bad">${cr.msg.map(function (m, i) { return html`<span key=${i}>${m}<br/></span>`; })}Select a red model and click the map to move it.</p>`)
               : null}
             <div className="btns">
+              <button className="go" disabled=${!(full && cr && cr.ok)}
+                onClick=${function () { if (actions.finish) actions.finish(au, 'placed', 'deployed'); }}>
+                Confirm unit
+              </button>
               ${isRect(au.models[0]) ? html`<button onClick=${function () { if (actions.rotDep) actions.rotDep(); }}>
                 Rotate 90\u00b0 (facing ${au.models[0].a || 0}\u00b0)
               </button>` : null}
-              <button className="go" onClick=${function () { if (actions.auto) actions.auto(); }}>Deploy Full Unit</button>
-              <button disabled=${!(full && cr && cr.ok)}
-                onClick=${function () { if (actions.finish) actions.finish(au, 'placed', 'deployed manually'); }}>
-                Confirm unit
-              </button>
               <button disabled=${!placed.length} onClick=${function () {
                 if (actions.resetDeployUnit) actions.resetDeployUnit(au);
               }}>Reset unit</button>
               <button onClick=${function () { if (actions.reserves) actions.reserves(); }}>Hold in Reserves</button>
+              <button onClick=${function () { if (actions.auto) actions.auto({ previewOnly: true }); }}>Deploy Full Unit</button>
             </div>
             ${embarkOpts(au, params)}
           </div>`
@@ -3610,7 +3786,8 @@
          hasU(z, 'Commander Farsight') || hasU(z, 'Kroot War Shaper') ||
          z.name === 'Hyperadapted Raveners' || z.name === "Von Ryan's Leapers" ||
          (/^(Hive Tyrant|Winged Hive Tyrant)$/.test(z.name || '') && z.willRound !== bt.round) ||
-         (hasU(z, 'Ursula Creed') && z.creedRound !== bt.round));
+         (hasU(z, 'Ursula Creed') && z.creedRound !== bt.round) ||
+         (z.name === 'Daemon Prince of Khorne' && !((ctx.arm || state.arm || [])[activeHuman] && (ctx.arm || state.arm || [])[activeHuman].dpSlaughterRound === bt.round)));
     });
 
     var stratNames = {
