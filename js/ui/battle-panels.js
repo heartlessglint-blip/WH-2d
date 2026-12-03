@@ -3123,21 +3123,29 @@
     var u = unpack(params);
     var state = u.state, ctx = u.ctx, actions = u.actions;
     var units = ctx.units || state.units || [];
+    var arm = ctx.arm || state.arm || [{ f: '' }, { f: '' }];
+    var fid = (arm[p] && arm[p].f) || '';
+    var SP = WH.sprites || null;
     var cfg = ctx.cfg || state.cfg || { points: 1000 };
     var turn = state.turn;
     var active = state.active;
     var ai = !!state.ai;
 
     return html`<div key=${p}>
-      <h3>${tag(p)} units ${turn === p ? html`<span className="ok">\u2013 placing</span>` : ''}</h3>
+      <h3>${tag(p)} units ${turn === p ? html`<span className="ok">– placing</span>` : ''}</h3>
       ${units.filter(function (x) { return x.p === p; }).map(function (x) {
         var pc = (x.models || []).filter(function (m) { return m.placed; }).length;
         return html`<div key=${x.id} ...${hvProps(actions, { t: 'unit', id: x.id }, 1)}>
           <button className=${'u' + (active === x.id ? ' act' : '')}
             disabled=${turn !== p || x.status !== 'pending' || (ai && p === 1)}
             onClick=${function () { if (actions.pick) actions.pick(x); }}>
-            ${x.status === 'placed' ? '\u2714 ' : x.status === 'reserves' ? '\u25cc ' : ''}${x.label}
-            <small> ${x.status === 'pending' ? pc + '/' + x.n + ' models' : x.status}</small>
+            <div style=${{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+              ${SP && SP.renderRosterThumb ? SP.renderRosterThumb(x, fid) : null}
+              <div style=${{ minWidth: 0, flex: 1 }}>
+                <div>${x.status === 'placed' ? '✔ ' : x.status === 'reserves' ? '◌ ' : ''}${x.label}</div>
+                <small className="mute">${x.status === 'pending' ? pc + '/' + x.n + ' models' : x.status}</small>
+              </div>
+            </div>
           </button>
         </div>`;
       })}
@@ -3454,13 +3462,18 @@
     }
 
     var R = WH.rules || {};
+    var SP = WH.sprites || null;
     var units = ctx.units || state.units || [];
+    var arm = ctx.arm || state.arm || [{ f: '' }, { f: '' }];
     var bt = getBT(state, ctx);
     var ap = getAP(state, ctx);
     var phase = getPhase(state, ctx);
     var fs = getFightState(state, ctx);
     var ai = !!state.ai;
     var myP = ai ? 0 : (phase === 'Fight' ? fs.fp : ap);
+    var myFid = (arm[myP] && arm[myP].f) || '';
+    var enFid = (arm[1 - myP] && arm[1 - myP].f) || '';
+    var badgeMap = SP && SP.computeUnitBadges ? SP.computeUnitBadges(units, arm) : {};
     var isMyActionTurn = !state.aiTurn && (phase === 'Fight' ? fs.fp === myP : ap === myP);
 
     var myPlaced = units.filter(function (x) { return x.p === myP && x.status === 'placed'; });
@@ -3503,17 +3516,25 @@
             var note = unitPhaseNote(x, state, ctx, fs);
             var colCls = isMyActionTurn ? ucol(x, state, ctx) : '';
             var isDamaged = R.brk && R.brk(x);
+            var bdg = badgeMap[x.id] || '';
             return html`<button key=${x.id}
               className=${'u' + (state.mu === x.id ? ' act' : '') + colCls}
               onClick=${function () { onSelectUnit(x); }}
               ...${hvProps(actions, { t: 'unit', id: x.id }, 1)}>
-              <div style=${{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '4px' }}>
-                <span style=${{ fontWeight: state.mu === x.id ? 700 : 600 }}>${x.label}</span>
-                <small className="mute" style=${{ whiteSpace: 'nowrap' }}>${liveM}/${x.n}</small>
+              <div style=${{ display: 'flex', alignItems: 'center', gap: '7px' }}>
+                ${SP && SP.renderRosterThumb ? SP.renderRosterThumb(x, myFid) : null}
+                <div style=${{ minWidth: 0, flex: 1 }}>
+                  <div style=${{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '4px' }}>
+                    <span style=${{ fontWeight: state.mu === x.id ? 700 : 600, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                      ${bdg ? html`<span className="chip" style=${{ padding: '0 4px', marginRight: '4px', fontWeight: 700, fontSize: '10px' }}>${bdg}</span>` : null}${x.label}
+                    </span>
+                    <small className="mute" style=${{ whiteSpace: 'nowrap' }}>${liveM}/${x.n}</small>
+                  </div>
+                  <small className="mute">
+                    ${note}${x.bs ? ' · Battleshocked' : ''}${isDamaged ? ' · Damaged' : ''}
+                  </small>
+                </div>
               </div>
-              <small className="mute">
-                ${note}${x.bs ? ' · Battleshocked' : ''}${isDamaged ? ' · Damaged' : ''}
-              </small>
             </button>`;
           })
         : html`<p className="mute" style=${{ margin: '2px 0', fontSize: '12px' }}>No units on board.</p>`}
@@ -3557,8 +3578,12 @@
           ${enAlive.length
             ? enAlive.map(function (x) {
                 var liveM = (x.models || []).length;
+                var eBdg = badgeMap[x.id] || '';
                 return html`<div key=${x.id} className="row" style=${{ fontSize: '12px' }} ...${hvProps(actions, { t: 'unit', id: x.id }, 1)}>
-                  <span>${x.label}</span>
+                  <span style=${{ display: 'inline-flex', alignItems: 'center', gap: '6px', minWidth: 0 }}>
+                    ${SP && SP.renderRosterThumb ? SP.renderRosterThumb(x, enFid) : null}
+                    <span>${eBdg ? html`<span className="chip" style=${{ padding: '0 4px', marginRight: '3px', fontWeight: 700, fontSize: '10px' }}>${eBdg}</span>` : null}${x.label}</span>
+                  </span>
                   <small>${x.status === 'placed' ? (liveM + '/' + x.n + 'm') : x.status}${x.bs ? ' · BS' : ''}</small>
                 </div>`;
               })

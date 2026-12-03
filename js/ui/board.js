@@ -204,11 +204,7 @@
 
     var els = [];
 
-    // Battle-layer solid walls
-    terrain.wall.forEach(function (w, i) {
-      els.push(html`<rect key=${'w' + i} x=${w.x0} y=${H - w.y1} width=${w.x1 - w.x0} height=${w.y1 - w.y0}
-        fill="var(--ink)" opacity=".6" pointerEvents="none"/>`);
-    });
+    // Solid walls are rendered at full beveled detail inside StaticBoardLayer
 
     // Subterranean Assault 40mm Tunnel Markers & 9" Emergence Rings
     (terrain.tunnel || []).forEach(function (tm, i) {
@@ -553,44 +549,51 @@
   /* ---- Memoized Static Grid/Terrain, Objectives & Models Layers ---- */
 
   var StaticBoardLayer = React && React.memo ? React.memo(function StaticBoardLayerImpl(props) {
-    var W = props.W, H = props.H, mapId = props.mapId, step = props.step, terrain = props.terrain;
+    var W = props.W, H = props.H, mapId = props.mapId, terrain = props.terrain;
+    var SP = WH.sprites || null;
     var board = { W: W, H: H }, xTicks = [], yTicks = [];
     for (var xi = 10; xi < W; xi += 10) xTicks.push(xi);
     for (var yi = 10; yi < H; yi += 10) yTicks.push(yi);
 
     var zr = function (r, p) {
-      return html`<rect key=${'z' + p} x=${r[0]} y=${H - r[3]} width=${r[2] - r[0]} height=${r[3] - r[1]}
-        fill=${p ? '#c8432b' : '#2b62c9'} opacity=".16" pointerEvents="none"/>`;
+      var col = p ? '#c8432b' : '#2b62c9';
+      return html`<g key=${'z' + p}>
+        <rect x=${r[0]} y=${H - r[3]} width=${r[2] - r[0]} height=${r[3] - r[1]}
+          fill=${col} opacity=".11" pointerEvents="none"/>
+        <rect x=${r[0]} y=${H - r[3]} width=${r[2] - r[0]} height=${r[3] - r[1]}
+          fill="none" stroke=${col} strokeOpacity=".3" strokeWidth=".14" strokeDasharray=".7 .4" pointerEvents="none"/>
+      </g>`;
     };
 
     return html`<g pointerEvents="none">
+      ${SP && SP.renderBoardDefs ? SP.renderBoardDefs() : null}
+      <rect x="0" y="0" width=${W} height=${H} fill=${SP ? 'url(#wh-mat-grain)' : 'var(--board)'}/>
       ${zr(resolveZoneRect(mapId, 0, board), 0)}
       ${zr(resolveZoneRect(mapId, 1, board), 1)}
       ${Array.from({ length: W + 1 }, function (_, i) {
-        return html`<line key=${'v' + i} x1=${i} y1="0" x2=${i} y2=${H} stroke="var(--grid)" strokeWidth=${i % 10 ? 0.04 : 0.12}/>`;
+        return html`<line key=${'v' + i} x1=${i} y1="0" x2=${i} y2=${H} stroke="var(--grid)" strokeOpacity=${i % 10 ? 0.5 : 0.72} strokeWidth=${i % 10 ? 0.035 : 0.1}/>`;
       })}
       ${Array.from({ length: H + 1 }, function (_, i) {
-        return html`<line key=${'h' + i} x1="0" y1=${H - i} x2=${W} y2=${H - i} stroke="var(--grid)" strokeWidth=${i % 10 ? 0.04 : 0.12}/>`;
+        return html`<line key=${'h' + i} x1="0" y1=${H - i} x2=${W} y2=${H - i} stroke="var(--grid)" strokeOpacity=${i % 10 ? 0.5 : 0.72} strokeWidth=${i % 10 ? 0.035 : 0.1}/>`;
       })}
-      ${xTicks.map(function (i) { return html`<text key=${'x' + i} x=${i + 0.2} y=${H - 0.4} fontSize="1.2" fill="var(--mute)">${i}</text>`; })}
-      ${yTicks.map(function (i) { return html`<text key=${'y' + i} x=".3" y=${H - i - 0.3} fontSize="1.2" fill="var(--mute)">${i}</text>`; })}
-      ${terrain.crater.map(function (r, i) {
-        return html`<g key=${'cr' + i}>
-          <rect x=${r.x0} y=${H - r.y1} width=${r.x1 - r.x0} height=${r.y1 - r.y0}
-            fill="var(--p1)" opacity=".22" stroke="var(--ink)" strokeWidth=".15" strokeDasharray=".4 .3"/>
-          <text x=${(r.x0 + r.x1) / 2} y=${H - (r.y0 + r.y1) / 2 + 0.4} fontSize="1" textAnchor="middle" fill="var(--ink)">Crater</text>
-        </g>`;
-      })}
-      ${step !== 'battle' ? terrain.wall.map(function (w, i) {
-        return html`<rect key=${'wl' + i} x=${w.x0} y=${H - w.y1} width=${w.x1 - w.x0} height=${w.y1 - w.y0} fill="var(--ink)" opacity=".85"/>`;
-      }) : null}
+      ${xTicks.map(function (i) { return html`<text key=${'x' + i} x=${i + 0.25} y=${H - 0.35} fontSize="1.05" fill="var(--mute)" opacity=".8">${i}</text>`; })}
+      ${yTicks.map(function (i) { return html`<text key=${'y' + i} x=".3" y=${H - i - 0.25} fontSize="1.05" fill="var(--mute)" opacity=".8">${i}</text>`; })}
+
       ${terrain.ruin.map(function (r, i) {
-        var showLabel = !(r.g && terrain.ruin.findIndex(function (q) { return q.g === r.g; }) !== i);
-        return html`<g key=${'ru' + i}>
-          <rect x=${r.x0} y=${H - r.y1} width=${r.x1 - r.x0} height=${r.y1 - r.y0}
-            fill="var(--mute)" opacity=".35" stroke="var(--ink)" strokeWidth=".15"/>
-          <text x=${(r.x0 + r.x1) / 2} y=${H - (r.y0 + r.y1) / 2 + 0.4} fontSize="1" textAnchor="middle" fill="var(--ink)">${showLabel ? 'Ruins' : ''}</text>
-        </g>`;
+        if (SP && SP.renderRuinPiece) return SP.renderRuinPiece(r, i, H);
+        return html`<rect key=${'ru' + i} x=${r.x0} y=${H - r.y1} width=${r.x1 - r.x0} height=${r.y1 - r.y0}
+          fill="var(--mute)" opacity=".35" stroke="var(--ink)" strokeWidth=".15"/>`;
+      })}
+
+      ${terrain.crater.map(function (r, i) {
+        if (SP && SP.renderCraterPiece) return SP.renderCraterPiece(r, i, H);
+        return html`<rect key=${'cr' + i} x=${r.x0} y=${H - r.y1} width=${r.x1 - r.x0} height=${r.y1 - r.y0}
+          fill="var(--p1)" opacity=".22" stroke="var(--ink)" strokeWidth=".15" strokeDasharray=".4 .3"/>`;
+      })}
+
+      ${terrain.wall.map(function (w, i) {
+        if (SP && SP.renderSolidWallPiece) return SP.renderSolidWallPiece(w, i, H);
+        return html`<rect key=${'wl' + i} x=${w.x0} y=${H - w.y1} width=${w.x1 - w.x0} height=${w.y1 - w.y0} fill="var(--ink)" opacity=".85"/>`;
       })}
     </g>`;
   }, function (a, b) {
@@ -635,11 +638,12 @@
   var _latestActions = {};
 
   var ModelsLayer = React && React.memo ? React.memo(function ModelsLayerImpl(props) {
-    var H = props.H, units = props.units, all = props.all, step = props.step, phase = props.phase;
+    var H = props.H, units = props.units, all = props.all, arm = props.arm, step = props.step, phase = props.phase;
     var mu = props.mu, sel = props.sel, ms = props.ms, alUid = props.alUid;
     var terrain = props.terrain, tNoVal = props.tNoVal, actions = props.actions;
 
     var G = WH.geometry || {};
+    var SP = WH.sprites || null;
     var isRect = G.isR || function () { return false; };
     var rOfFn = G.rOf || function (o) { return (o && o.r) || 0.7; };
     var inRuinFn = G.inRuin || function () { return false; };
@@ -656,6 +660,7 @@
     var au = units.find(function (x) { return x.id === props.active; }) || null;
     var badIds = buildBadIdSet({ badIds: props.badIds, badB: props.badB }, au);
     var msSet = new Set(Array.isArray(ms) ? ms : []);
+    var badgeMap = SP && SP.computeUnitBadges ? SP.computeUnitBadges(units, arm) : {};
 
     return html`<g>
       ${all.filter(function (m) { return m.placed; }).map(function (m) {
@@ -668,6 +673,8 @@
         var strokeCol = isBad ? 'var(--bad)' : selected ? '#fff' : '#000';
         var strokeW = isBad || selected ? 0.28 : 0.1;
         var r = rOfFn(m);
+        var fid = (arm && arm[m.p] && arm[m.p].f) || '';
+        var badge = mu0 ? (badgeMap[mu0.id] || '') : '';
         var lastShot = mu0 && mu0.lastShotTurn != null ? mu0.lastShotTurn : -99;
         var isHidden15 = step === 'battle' && mu0 &&
           /Infantry|Beast|Swarm/i.test(mu0.kw || '') && inRuinFn(m, terrain) && (tNoVal - lastShot) > 1;
@@ -676,32 +683,41 @@
         return html`<g key=${m.id} data-m=${m.id}
           onClick=${function (e) { if (_latestActions && _latestActions.tok) _latestActions.tok(e, m); }}
           style=${{ cursor: 'pointer' }} ...${hv}>
-          <title>${m.n}${m.w != null ? ' (' + m.w + ' W left)' : ''}</title>
+          <title>${m.n}${badge ? ' [' + badge + ']' : ''}${m.w != null ? ' (' + m.w + ' W left)' : ''}</title>
           ${isRect(m)
             ? html`<rect x=${m.x - m.bw / 2 - 0.25} y=${H - m.y - m.l / 2 - 0.25} width=${m.bw + 0.5} height=${m.l + 0.5}
                 transform=${'rotate(' + (m.a || 0) + ' ' + m.x + ' ' + (H - m.y) + ')'} fill="transparent"/>`
             : html`<circle cx=${m.x} cy=${H - m.y} r=${r + 0.45} fill="transparent"/>`}
-          ${isRect(m)
-            ? html`<g>
-                <rect x=${m.x - m.bw / 2} y=${H - m.y - m.l / 2} width=${m.bw} height=${m.l} rx=".35"
-                  transform=${'rotate(' + (m.a || 0) + ' ' + m.x + ' ' + (H - m.y) + ')'}
-                  fill=${m.p ? 'var(--p1)' : 'var(--p0)'} stroke=${strokeCol} strokeWidth=${strokeW}/>
-                <line x1=${m.x} y1=${H - m.y} x2=${m.x} y2=${H - m.y - m.l / 2}
-                  transform=${'rotate(' + (m.a || 0) + ' ' + m.x + ' ' + (H - m.y) + ')'}
-                  stroke="#fff" strokeWidth=".3" pointerEvents="none"/>
-              </g>`
-            : html`<circle cx=${m.x} cy=${H - m.y} r=${r}
-                fill=${m.p ? 'var(--p1)' : 'var(--p0)'} stroke=${strokeCol} strokeWidth=${strokeW}/>`}
-          <text x=${m.x} y=${H - m.y + r * 0.4} fontSize=${r * 1.3} textAnchor="middle" fill="#fff" pointerEvents="none">
-            ${(m.n || '').slice(0, 2)}
-          </text>
+          ${SP && isRect(m) && SP.renderRectToken
+            ? SP.renderRectToken({ m: m, u: mu0, fid: fid, H: H, selected: selected, isBad: isBad, badge: badge })
+            : SP && !isRect(m) && SP.renderRoundToken
+              ? SP.renderRoundToken({ m: m, u: mu0, fid: fid, H: H, r: r, selected: selected, isBad: isBad, badge: badge })
+              : (isRect(m)
+                  ? html`<g>
+                      <rect x=${m.x - m.bw / 2} y=${H - m.y - m.l / 2} width=${m.bw} height=${m.l} rx=".35"
+                        transform=${'rotate(' + (m.a || 0) + ' ' + m.x + ' ' + (H - m.y) + ')'}
+                        fill=${m.p ? 'var(--p1)' : 'var(--p0)'} stroke=${strokeCol} strokeWidth=${strokeW}/>
+                      <line x1=${m.x} y1=${H - m.y} x2=${m.x} y2=${H - m.y - m.l / 2}
+                        transform=${'rotate(' + (m.a || 0) + ' ' + m.x + ' ' + (H - m.y) + ')'}
+                        stroke="#fff" strokeWidth=".3" pointerEvents="none"/>
+                      <text x=${m.x} y=${H - m.y + r * 0.4} fontSize=${r * 1.3} textAnchor="middle" fill="#fff" pointerEvents="none">
+                        ${(m.n || '').slice(0, 2)}
+                      </text>
+                    </g>`
+                  : html`<g>
+                      <circle cx=${m.x} cy=${H - m.y} r=${r}
+                        fill=${m.p ? 'var(--p1)' : 'var(--p0)'} stroke=${strokeCol} strokeWidth=${strokeW}/>
+                      <text x=${m.x} y=${H - m.y + r * 0.4} fontSize=${r * 1.3} textAnchor="middle" fill="#fff" pointerEvents="none">
+                        ${(m.n || '').slice(0, 2)}
+                      </text>
+                    </g>`)}
           ${isHidden15 ? html`<circle cx=${m.x} cy=${H - m.y} r=${r + 0.25}
             fill="none" stroke="#f2c94c" strokeWidth=".14" strokeDasharray=".25 .2" pointerEvents="none"/>` : null}
         </g>`;
       })}
     </g>`;
   }, function (a, b) {
-    return a.H === b.H && a.units === b.units && a.step === b.step && a.phase === b.phase &&
+    return a.H === b.H && a.units === b.units && a.arm === b.arm && a.step === b.step && a.phase === b.phase &&
       a.mu === b.mu && a.sel === b.sel && a.ms === b.ms && a.alUid === b.alUid &&
       a.badB === b.badB && a.badIds === b.badIds && a.active === b.active &&
       a.rawTerrain === b.rawTerrain && a.tNoVal === b.tNoVal &&
@@ -790,7 +806,7 @@
           ${StaticBoardLayer ? html`<${StaticBoardLayer} W=${W} H=${H} mapId=${cfg.map} step=${step} terrain=${terrain} rawTerrain=${rawTerrainRef} />` : null}
           ${ObjectivesLayer ? html`<${ObjectivesLayer} H=${H} terrain=${terrain} rawTerrain=${rawTerrainRef} ob=${ob} stk=${stk} markerR=${markerR} />` : null}
           ${ModelsLayer
-            ? html`<${ModelsLayer} H=${H} units=${units} all=${all} step=${step} phase=${phase}
+            ? html`<${ModelsLayer} H=${H} units=${units} all=${all} arm=${ctx.arm || state.arm} step=${step} phase=${phase}
                 mu=${state.mu} sel=${state.sel} ms=${state.ms} alUid=${state.al && state.al.uid}
                 badB=${state.badB} badIds=${state.badIds} active=${state.active}
                 terrain=${terrain} rawTerrain=${rawTerrainRef} tNoVal=${tNoVal}
