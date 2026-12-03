@@ -25,7 +25,18 @@
   function noteEl(state) { return state.msg ? html`<p className="sans" style=${{ fontSize: 13 }}>${state.msg}</p>` : null; }
   function getOrdTable() { return S().getOrdTable ? S().getOrdTable() : ((WH.data && WH.data.ORD) || {}); }
   function getKtTable() { return S().getKtTable ? S().getKtTable() : ((WH.data && WH.data.KT) || {}); }
-  function hasDet(armSide, detName) { return S().hasDet ? S().hasDet(armSide, detName) : !!(armSide && Array.isArray(armSide.dets) && armSide.dets.indexOf(detName) >= 0); }
+  function hasDet(armSide, detName) {
+    if (!armSide || !detName) return false;
+    if (S().hasDet && S().hasDet(armSide, detName)) return true;
+    var want = String(detName).trim().toLowerCase();
+    if (Array.isArray(armSide.dets)) {
+      return armSide.dets.some(function (d) { return String(d || '').trim().toLowerCase() === want; });
+    }
+    if (typeof armSide.det === 'string') {
+      return armSide.det.trim().toLowerCase() === want;
+    }
+    return false;
+  }
   function normTerrain(ctx) { return S().normTerrain ? S().normTerrain(ctx) : ((ctx && ctx.terrain) || { obj: [], ruin: [], crater: [], wall: [], tunnel: [] }); }
   function getAllModels(ctx, units) { return S().getAllModels ? S().getAllModels(ctx, units) : ((ctx && ctx.all) || []); }
   function canUnitEmbark(u, tr, ctx) { return S().canUnitEmbark ? S().canUnitEmbark(u, tr, ctx) : !!(u && tr && /Infantry/.test(u.kw || '') && !/Mounted/.test(u.kw || '')); }
@@ -91,6 +102,274 @@
       _unitsWeakCache.set(units, b);
     }
     return b;
+  }
+
+  var _refreshFlip = false;
+  function forcePanelRefresh(state, ctx, actions, note) {
+    var units = (ctx && ctx.units) || (state && state.units) || null;
+    if (_unitsWeakCache && units && _unitsWeakCache.has(units)) {
+      _unitsWeakCache.delete(units);
+    }
+    if (actions && typeof actions.say === 'function' && note) {
+      actions.say(note);
+    }
+    if (actions && typeof actions.setMsg === 'function') {
+      _refreshFlip = !_refreshFlip;
+      var base = note != null ? String(note) : ((state && state.msg) || 'Updated.');
+      base = base.replace(/\u200b+$/, '');
+      var out = (state && state.msg === base) ? (base + '\u200b') : (_refreshFlip ? base : (base + '\u200b'));
+      actions.setMsg(out);
+    }
+  }
+
+  function syncArmPatch(state, ctx, pIdx, patchObj) {
+    var sArm = state && state.arm && state.arm[pIdx];
+    var cArm = ctx && ctx.arm && ctx.arm[pIdx];
+    if (sArm) Object.assign(sArm, patchObj);
+    if (cArm && cArm !== sArm) Object.assign(cArm, patchObj);
+    return cArm || sArm || {};
+  }
+
+  function markWeDpDiscountIfUsed(u, state, ctx) {
+    if (!u) return;
+    var R = WH.rules || {};
+    var arm = (ctx && ctx.arm) || (state && state.arm) || [];
+    var side = arm[u.p];
+    var bt = getBT(state, ctx);
+    if (!side || side.f !== 'worldeaters' || /\bBlood Legions\b/i.test(u.kw || '') || side.dpSlaughterRound === bt.round) return;
+    var units = (ctx && ctx.units) || (state && state.units) || [];
+    var nearDp = units.some(function (z) {
+      return z && z.p === u.p && z.status === 'placed' && z.name === 'Daemon Prince of Khorne' &&
+        (z.id === u.id || (R.edU && R.edU(u, z, ctx) <= 12 + 1e-9));
+    });
+    if (nearDp) syncArmPatch(state, ctx, u.p, { dpSlaughterRound: bt.round });
+  }
+
+  function spendStratFallback(plIdx, code, uid, cost, state, ctx, actions) {
+    var R = WH.rules || {};
+    var cNum = Math.max(0, cost | 0);
+    if (cNum > 0) {
+      if (actions && typeof actions.spendCp === 'function') {
+        actions.spendCp(plIdx, cNum);
+      } else {
+        if (state && Array.isArray(state.cp)) state.cp[plIdx] = Math.max(0, (state.cp[plIdx] || 0) - cNum);
+        if (ctx && Array.isArray(ctx.cp) && ctx.cp !== (state && state.cp)) {
+          ctx.cp[plIdx] = Math.max(0, (ctx.cp[plIdx] || 0) - cNum);
+        }
+      }
+    }
+    if (actions && typeof actions.useS === 'function') {
+      actions.useS(plIdx, code, uid);
+    } else {
+      var sk = R.stratKey ? R.stratKey(plIdx, code, ctx) : (plIdx + '|' + code);
+      var uk = uid && R.stratUnitKey ? R.stratUnitKey(plIdx, uid, ctx) : null;
+      if (state && state.su) { state.su[sk] = true; if (uk) state.su[uk] = true; }
+      if (ctx && ctx.su && ctx.su !== (state && state.su)) { ctx.su[sk] = true; if (uk) ctx.su[uk] = true; }
+    }
+  }
+
+  function execGoToGround(t, cost, state, ctx, actions) {
+    if (!t) return;
+    markWeDpDiscountIfUsed(t, state, ctx);
+    if (actions && typeof actions.goToGround === 'function') {
+      actions.goToGround(t);
+      return;
+    }
+    t.gg = true;
+    spendStratFallback(t.p, 'gg', t.id, cost, state, ctx, actions);
+    if (state && state.cb && actions && typeof actions.setCb === 'function') {
+      actions.setCb(Object.assign({}, state.cb));
+    }
+    forcePanelRefresh(state, ctx, actions, pl(t.p) + ' spends ' + cost + ' CP: Go to Ground on ' + t.label + ' (+Benefit of Cover & 6+ Invulnerable Save)!');
+  }
+
+  function execRerollCharge11e(chgU, cgFlow, isFree, cost, state, ctx, actions) {
+    if (!chgU || !cgFlow) return;
+    if (!isFree) markWeDpDiscountIfUsed(chgU, state, ctx);
+    if (!isFree && actions && typeof actions.rerollCharge11e === 'function') {
+      actions.rerollCharge11e();
+      return;
+    }
+    var R = WH.rules || {};
+    var newA = R.r6 ? R.r6() : (1 + Math.floor(Math.random() * 6));
+    var newB = R.r6 ? R.r6() : (1 + Math.floor(Math.random() * 6));
+    var calc = R.computeChargeMaxDist11e
+      ? R.computeChargeMaxDist11e(chgU, newA, newB, { sky: !!cgFlow.sky, heroicMode: cgFlow.heroicMode }, ctx)
+      : { maxDist: newA + newB, bonus: 0 };
+    var elig = (newA === 1 && newB === 1 && (calc.bonus || 0) <= 0)
+      ? []
+      : (R.eligibleChargeTargets11e ? R.eligibleChargeTargets11e(chgU, calc.maxDist, ctx, { heroicMode: cgFlow.heroicMode }) : []);
+    var eligIds = elig.map(function (e) { return e.t.id; });
+    var prevRes = cgFlow.res || {};
+    cgFlow.res = Object.assign({}, prevRes, {
+      a: newA,
+      b: newB,
+      rr: isFree ? !!prevRes.rr : true,
+      freeRr: isFree ? true : !!prevRes.freeRr
+    });
+    cgFlow.maxDist = calc.maxDist;
+    cgFlow.eligibleTids = eligIds;
+    cgFlow.tids = eligIds.length === 1
+      ? [eligIds[0]]
+      : (cgFlow.tids || []).filter(function (id) { return eligIds.indexOf(id) >= 0; });
+    if (!isFree) spendStratFallback(chgU.p, 'rr', chgU.id, cost, state, ctx, actions);
+    forcePanelRefresh(
+      state,
+      ctx,
+      actions,
+      pl(chgU.p) + (isFree ? ' uses Free Charge Re-Roll' : (' spends ' + cost + ' CP on Command Re-Roll')) +
+      ' for ' + chgU.label + ': rolled ' + newA + ' + ' + newB + ' \u2192 Max Distance ' + calc.maxDist + '".'
+    );
+  }
+
+  /* ---- Self-Contained 11e World Eaters Blessings & Blood Tithe Helpers ---- */
+
+  var WE_BLESSINGS_DEF = {
+    unbridled_bloodlust: {
+      id: 'unbridled_bloodlust',
+      name: 'Unbridled Bloodlust',
+      costLabel: 'Double 1+',
+      minDouble: 1,
+      minTriple: 1,
+      desc: '+1 to Charge rolls.'
+    },
+    rage_fuelled_invigoration: {
+      id: 'rage_fuelled_invigoration',
+      name: 'Rage-fuelled Invigoration',
+      costLabel: 'Double 2+',
+      minDouble: 2,
+      minTriple: 1,
+      desc: '6" Pile-in & Consolidation moves.'
+    },
+    total_carnage: {
+      id: 'total_carnage',
+      name: 'Total Carnage',
+      costLabel: 'Double 3+',
+      minDouble: 3,
+      minTriple: 1,
+      desc: '4+ fight on death in melee.'
+    },
+    martial_excellence: {
+      id: 'martial_excellence',
+      name: 'Martial Excellence',
+      costLabel: 'Double 4+ / Triple 1+',
+      minDouble: 4,
+      minTriple: 1,
+      desc: 'Melee [SUSTAINED HITS 1].'
+    },
+    warp_blades: {
+      id: 'warp_blades',
+      name: 'Warp Blades',
+      costLabel: 'Double 5+ / Triple 2+',
+      minDouble: 5,
+      minTriple: 2,
+      desc: 'Melee [LETHAL HITS].'
+    },
+    decapitating_strikes: {
+      id: 'decapitating_strikes',
+      name: 'Decapitating Strikes',
+      costLabel: 'Double 6+ / Triple 3+',
+      minDouble: 6,
+      minTriple: 3,
+      desc: 'Melee [DEVASTATING WOUNDS] vs Infantry.'
+    }
+  };
+
+  var WE_BTP_TABLE = [
+    ['enraged_abjuration', 2, 'Enraged Abjuration', '5+ Feel No Pain vs Psychic Attacks & Mortal Wounds'],
+    ['daemonic_rage', 3, 'Daemonic Rage', 'Blood Legions melee weapons gain [LANCE]'],
+    ['boon_of_blood', 4, 'Boon of Blood', 'Blood Legions gain 4+ Invulnerable Save'],
+    ['might_of_khorne', 5, 'Might of Khorne', 'Blood Legions benefit from Blessings of Khorne']
+  ];
+
+  function weGetTable(weHooks) {
+    return (weHooks && weHooks.BLESSINGS_TABLE && Object.keys(weHooks.BLESSINGS_TABLE).length)
+      ? weHooks.BLESSINGS_TABLE
+      : WE_BLESSINGS_DEF;
+  }
+
+  function weGetDiceCount(pIdx, units, weHooks, ctx) {
+    if (weHooks && typeof weHooks.getBlessingDiceCount === 'function') {
+      return weHooks.getBlessingDiceCount(pIdx, ctx);
+    }
+    var extra = (units || []).filter(function (u) {
+      return u && u.p === pIdx && u.status === 'placed' && (u.models || []).length && u.name === 'Khorne Lord of Skulls';
+    }).length;
+    return 8 + extra;
+  }
+
+  function weRollDice(cnt, weHooks) {
+    if (weHooks && typeof weHooks.rollBlessingsDice === 'function') {
+      return weHooks.rollBlessingsDice(cnt);
+    }
+    var out = [];
+    for (var i = 0; i < (cnt || 8); i++) out.push(1 + Math.floor(Math.random() * 6));
+    return out;
+  }
+
+  function weCanAllocate(dice, keys, weHooks) {
+    if (weHooks && typeof weHooks.canAllocateBlessings === 'function') {
+      return weHooks.canAllocateBlessings(dice, keys);
+    }
+    var list = (keys || []).filter(Boolean);
+    if (!list.length) return true;
+    if (list.length > 2 || new Set(list).size !== list.length) return false;
+    var counts = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+    (dice || []).forEach(function (d) { if (counts[d] != null) counts[d]++; });
+    var tbl = WE_BLESSINGS_DEF;
+
+    function waysFor(k) {
+      var spec = tbl[k];
+      if (!spec) return [];
+      var w = [];
+      for (var f = 6; f >= 1; f--) {
+        if (spec.minDouble != null && f >= spec.minDouble && counts[f] >= 2) w.push({ face: f, n: 2 });
+        if (spec.minTriple != null && f >= spec.minTriple && counts[f] >= 3) w.push({ face: f, n: 3 });
+      }
+      return w;
+    }
+
+    function bt(idx) {
+      if (idx >= list.length) return true;
+      var ways = waysFor(list[idx]);
+      for (var i = 0; i < ways.length; i++) {
+        counts[ways[i].face] -= ways[i].n;
+        if (bt(idx + 1)) { counts[ways[i].face] += ways[i].n; return true; }
+        counts[ways[i].face] += ways[i].n;
+      }
+      return false;
+    }
+    return bt(0);
+  }
+
+  function wePickBest(dice, round, weHooks) {
+    if (weHooks && typeof weHooks.pickBestBlessingsFromDice === 'function') {
+      return weHooks.pickBestBlessingsFromDice(dice, round);
+    }
+    var prio = (round || 1) <= 2
+      ? ['unbridled_bloodlust', 'warp_blades', 'martial_excellence', 'rage_fuelled_invigoration', 'decapitating_strikes', 'total_carnage']
+      : ['warp_blades', 'martial_excellence', 'decapitating_strikes', 'rage_fuelled_invigoration', 'total_carnage', 'unbridled_bloodlust'];
+    for (var i = 0; i < prio.length; i++) {
+      for (var j = i + 1; j < prio.length; j++) {
+        if (weCanAllocate(dice, [prio[i], prio[j]], null)) {
+          var o2 = {}; o2[prio[i]] = true; o2[prio[j]] = true; return o2;
+        }
+      }
+    }
+    for (var m = 0; m < prio.length; m++) {
+      if (weCanAllocate(dice, [prio[m]], null)) {
+        var o1 = {}; o1[prio[m]] = true; return o1;
+      }
+    }
+    return {};
+  }
+
+  function wePendingKillsFor(pIdx, sideWe, units) {
+    if (!sideWe || sideWe.f !== 'worldeaters' || !hasDet(sideWe, 'Khorne Daemonkin')) return [];
+    var rolled = sideWe.btpRolledKills || {};
+    return (units || []).filter(function (eu) {
+      return eu && eu.p !== pIdx && (eu.status === 'destroyed' || !(eu.models && eu.models.length)) && !rolled[eu.id];
+    });
   }
 
   function cachedChTargets(x, state, ctx) {
@@ -354,6 +633,265 @@
     </div>`;
   }
 
+  function wePanel(params, opts) {
+    var o = opts || {};
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {};
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var units = ctx.units || state.units || [];
+    var btWe = getBT(state, ctx);
+    var ap = getAP(state, ctx);
+    var phase = getPhase(state, ctx);
+    var ai = !!state.ai;
+
+    var pIdx = o.playerIdx != null
+      ? o.playerIdx
+      : ((arm[ap] && arm[ap].f === 'worldeaters' && !(ai && ap === 1))
+          ? ap
+          : ([0, 1].find(function (idx) { return arm[idx] && arm[idx].f === 'worldeaters' && !(ai && idx === 1); })));
+    if (pIdx == null || !arm[pIdx] || arm[pIdx].f !== 'worldeaters') return null;
+
+    var sideWe = arm[pIdx];
+    var weHooks = R.getFactionHooks ? R.getFactionHooks('worldeaters') : null;
+    var blTable = weGetTable(weHooks);
+    var rolledThisRound = sideWe.weRound === btWe.round && Array.isArray(sideWe.weDice);
+    var curBl = rolledThisRound ? (sideWe.weBlessings || {}) : {};
+    var activeKeys = Object.keys(curBl).filter(function (k) { return curBl[k]; });
+    var diceCnt = weGetDiceCount(pIdx, units, weHooks, ctx);
+    var compact = !!o.compact;
+
+    var angronLive = units.find(function (x) {
+      return x.p === pIdx && x.status === 'placed' && (x.models || []).length && x.name === 'Angron';
+    });
+    var angronDead = units.find(function (x) {
+      return x.p === pIdx && x.name === 'Angron' && (x.status === 'destroyed' || !(x.models && x.models.length));
+    });
+    var sixesCount = rolledThisRound
+      ? sideWe.weDice.filter(function (d) { return d === 6; }).length
+      : 0;
+
+    var activeNames = function (map) {
+      var ns = Object.keys(map || {}).filter(function (k) { return map[k]; }).map(function (k) {
+        return (blTable[k] && blTable[k].name) || k;
+      });
+      return ns.length ? ns.join(' & ') : 'none';
+    };
+
+    var isDaemonkin = hasDet(sideWe, 'Khorne Daemonkin');
+    var isCult = hasDet(sideWe, 'Cult of Blood');
+    var isButchers = hasDet(sideWe, 'Butchers of Khorne');
+    var btp = sideWe.btp || 0;
+    var btpSpent = sideWe.btpSpent || {};
+    var pendingKills = wePendingKillsFor(pIdx, sideWe, units);
+
+    var engagedTermies = isButchers && phase === 'Fight' && sideWe.avalancheRound !== btWe.round
+      ? units.some(function (u) {
+          return u.p === pIdx && u.status === 'placed' && /Terminator/i.test(u.kw || '') && R.engU && R.engU(u, ctx).length > 0;
+        })
+      : false;
+
+    return html`<div>
+      <div className="row" style=${{ alignItems: 'center', marginTop: compact ? '6px' : '0' }}>
+        <h3 style=${{ margin: 0 }}>Blessings of Khorne (R${btWe.round})</h3>
+        ${isDaemonkin ? html`<span className="chip y" style=${{ padding: '1px 7px', fontWeight: 700 }}>BTP: ${btp}</span>` : null}
+      </div>
+      ${!compact ? html`<p className="mute" style=${{ margin: '4px 0' }}>
+        Roll ${diceCnt}D6 at the start of each battle round and spend matching doubles or triples to activate up to 2 Blessings for the battle round.
+      </p>` : null}
+
+      ${angronLive ? html`<div className="step" style=${{ margin: '5px 0' }}>
+        <b>Wrathful Presence (Angron)</b>
+        <select style=${{ marginTop: '3px' }} value=${angronLive.wrathful || sideWe.angronWrath || 'rage'} onChange=${function (e) {
+          var v = e.target.value;
+          angronLive.wrathful = v;
+          syncArmPatch(state, ctx, pIdx, { angronWrath: v });
+          forcePanelRefresh(state, ctx, actions, pl(pIdx) + ': Angron Wrathful Presence \u2192 ' + (v === 'rage' ? 'Driven by Ultimate Rage' : v === 'favour' ? 'The Blood God\u2019s Favour' : 'Overwhelming Wrath') + '.');
+        }}>
+          <option value="rage">Driven by Ultimate Rage (6" Aura: re-roll melee Hit &amp; Wound 1s)</option>
+          <option value="favour">The Blood God\u2019s Favour (re-roll up to 6 Blessings dice)</option>
+          <option value="wrath">Overwhelming Wrath (enemies within 6" test Ld to Fall Back)</option>
+        </select>
+      </div>` : null}
+
+      <div className="step" style=${{ borderLeftColor: !rolledThisRound ? 'var(--ok)' : 'var(--ink)', margin: '5px 0' }}>
+        ${!rolledThisRound
+          ? html`<button className="u sg" style=${{ fontWeight: 700 }} onClick=${function () {
+              var dice = weRollDice(diceCnt, weHooks);
+              var autoPicked = wePickBest(dice, btWe.round, weHooks);
+              syncArmPatch(state, ctx, pIdx, {
+                weRound: btWe.round,
+                weDice: dice,
+                weBlessings: autoPicked,
+                blessings: autoPicked,
+                angronFavourUsed: false
+              });
+              forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' rolls Blessings of Khorne (' + diceCnt + 'D6): [' + dice.join(', ') + '] \u2192 ' + activeNames(autoPicked) + '.');
+            }}>\u26a1 Roll ${diceCnt}D6 Blessings of Khorne (Round ${btWe.round})</button>`
+          : html`<div>
+              <div style=${{ marginBottom: '5px' }}>
+                <b>Dice:</b> ${sideWe.weDice.map(function (d, idx) {
+                  return html`<span key=${idx} className="chip" style=${{ marginRight: '2px', fontWeight: 700 }}>${d}</span>`;
+                })}
+                <small className="mute"> (${activeKeys.length}/2 active \u2014 click to toggle/swap)</small>
+              </div>
+
+              ${angronLive && (angronLive.wrathful || sideWe.angronWrath) === 'favour' && !sideWe.angronFavourUsed ? html`<button className="u sg"
+                onClick=${function () {
+                  var freq = {};
+                  sideWe.weDice.forEach(function (d) { freq[d] = (freq[d] || 0) + 1; });
+                  var rr = 0;
+                  var nextDice = sideWe.weDice.map(function (d) {
+                    if (rr < 6 && freq[d] === 1) { rr++; return 1 + Math.floor(Math.random() * 6); }
+                    return d;
+                  });
+                  if (!rr) {
+                    nextDice = sideWe.weDice.map(function (d, idx) { return idx < 6 && d <= 3 ? (1 + Math.floor(Math.random() * 6)) : d; });
+                  }
+                  var autoPicked = wePickBest(nextDice, btWe.round, weHooks);
+                  syncArmPatch(state, ctx, pIdx, {
+                    weDice: nextDice,
+                    weBlessings: autoPicked,
+                    blessings: autoPicked,
+                    angronFavourUsed: true
+                  });
+                  forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' uses The Blood God\u2019s Favour \u2192 [' + nextDice.join(', ') + '] (' + activeNames(autoPicked) + ').');
+                }}>The Blood God\u2019s Favour: Re-roll unmatched dice</button>` : null}
+
+              ${angronDead && sixesCount >= 3 ? html`<button className="u sg" style=${{ fontWeight: 700 }}
+                onClick=${function () {
+                  var baseM = angronDead.origModels && angronDead.origModels[0]
+                    ? Object.assign({}, angronDead.origModels[0], { placed: false, w: 8, mx: 16 })
+                    : { id: angronDead.id + '-m0', n: 'Angron', j: 0, placed: false, x: 0, y: 0, r: 1.97, w: 8, mx: 16 };
+                  angronDead.status = 'reserves';
+                  angronDead.models = [baseM];
+                  syncArmPatch(state, ctx, pIdx, {
+                    weBlessings: {},
+                    blessings: {},
+                    rebornUsedRound: btWe.round
+                  });
+                  forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' spends Triple 6 on Reborn in Blood: Angron returns to Strategic Reserves with 8 Wounds!');
+                }}>Reborn in Blood (Spend Triple 6): Return Angron to Reserves (8 W)!</button>` : null}
+
+              ${Object.keys(blTable).map(function (k) {
+                var b = blTable[k];
+                var isOn = !!curBl[k];
+                var canSingle = weCanAllocate(sideWe.weDice, [k], weHooks);
+                return html`<button key=${k}
+                  className=${'u' + (isOn ? ' act sg' : '')}
+                  disabled=${!isOn && !canSingle}
+                  onClick=${function () {
+                    var next = {};
+                    if (isOn) {
+                      activeKeys.forEach(function (ak) { if (ak !== k) next[ak] = true; });
+                    } else if (activeKeys.length < 2 && weCanAllocate(sideWe.weDice, activeKeys.concat([k]), weHooks)) {
+                      activeKeys.forEach(function (ak) { next[ak] = true; });
+                      next[k] = true;
+                    } else if (activeKeys[0] && weCanAllocate(sideWe.weDice, [activeKeys[0], k], weHooks)) {
+                      next[activeKeys[0]] = true;
+                      next[k] = true;
+                    } else if (activeKeys[1] && weCanAllocate(sideWe.weDice, [activeKeys[1], k], weHooks)) {
+                      next[activeKeys[1]] = true;
+                      next[k] = true;
+                    } else {
+                      next[k] = true;
+                    }
+                    syncArmPatch(state, ctx, pIdx, { weBlessings: next, blessings: next });
+                    forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' active Blessings of Khorne: ' + activeNames(next) + '.');
+                  }}>
+                  ${isOn ? '\u2714 ' : ''}${b.name} <small className="mute">(${b.costLabel}) \u2014 ${b.desc}</small>
+                </button>`;
+              })}
+            </div>`}
+      </div>
+
+      ${engagedTermies ? html`<div className="step" style=${{ borderLeftColor: 'var(--ok)', margin: '5px 0' }}>
+        <button className="u sg" style=${{ fontWeight: 700 }} onClick=${function () {
+          var tDice = weRollDice(8, weHooks);
+          var pick = wePickBest(tDice, 3, weHooks);
+          var extraKey = Object.keys(pick).find(function (k) { return !curBl[k]; }) || Object.keys(pick)[0] || 'martial_excellence';
+          syncArmPatch(state, ctx, pIdx, { avalancheRound: btWe.round, avalancheBlessing: extraKey });
+          forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' triggers Adamantine Avalanche [' + tDice.join(', ') + '] \u2192 Terminators gain ' + ((blTable[extraKey] && blTable[extraKey].name) || extraKey) + '!');
+        }}>\u26a1 Adamantine Avalanche: Roll Extra Terminator Blessing!</button>
+      </div>` : null}
+
+      ${isCult ? html`<div className="step" style=${{ margin: '5px 0' }}>
+        <b>Idols of Khorne (Cult of Blood)</b>
+        <select style=${{ marginTop: '3px' }} value=${sideWe.idol || 'infinite_rage'} onChange=${function (e) {
+          var v = e.target.value;
+          syncArmPatch(state, ctx, pIdx, { idol: v });
+          forcePanelRefresh(state, ctx, actions, pl(pIdx) + ': Idols of Khorne \u2192 ' + v.replace(/_/g, ' ') + '.');
+        }}>
+          <option value="infinite_rage">Idol of Infinite Rage (+1 Hit &amp; +1 Wound)</option>
+          <option value="burning_wrath">Idol of Burning Wrath (+1" Move &amp; +1 Charge)</option>
+          <option value="blessed_blood">Idol of Blessed Blood (4+ Invulnerable Save)</option>
+        </select>
+      </div>` : null}
+
+      ${isDaemonkin ? html`<div className="step" style=${{ borderLeftColor: (pendingKills.length || btp >= 2) ? 'var(--ok)' : 'var(--ink)', margin: '5px 0' }}>
+        <div className="row" style=${{ alignItems: 'center' }}>
+          <b>Blood Tithe (Khorne Daemonkin)</b>
+          <span className="chip y" style=${{ padding: '1px 8px', fontWeight: 700 }}>${btp} BTP</span>
+        </div>
+        <small className="mute" style=${{ display: 'block', margin: '2px 0 4px' }}>
+          Each destroyed enemy unit rolls 1D6 (3+ = +1 BTP). Spend BTP at start of Command Phase for permanent buffs:
+        </small>
+
+        ${pendingKills.map(function (eu) {
+          return html`<button key=${'btpk_' + eu.id} className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () {
+              var roll = R.r6 ? R.r6() : (1 + Math.floor(Math.random() * 6));
+              var gained = roll >= 3 ? 1 : 0;
+              var nextKills = Object.assign({}, sideWe.btpRolledKills || {});
+              nextKills[eu.id] = roll;
+              var nextBtp = (sideWe.btp || 0) + gained;
+              syncArmPatch(state, ctx, pIdx, { btp: nextBtp, btpRolledKills: nextKills });
+              forcePanelRefresh(
+                state,
+                ctx,
+                actions,
+                pl(pIdx) + ' rolls Blood Tithe for destroying ' + eu.label + ': 1D6 = ' + roll +
+                (gained ? (' (3+ \u2192 +1 BTP! Total: ' + nextBtp + ' BTP)') : ' (needed 3+, no BTP).')
+              );
+            }}>
+            \u26a1 Roll Blood Tithe 1D6 (3+ = +1 BTP): ${eu.label} slain!
+          </button>`;
+        })}
+
+        <div className="btns" style=${{ margin: '4px 0' }}>
+          <button onClick=${function () {
+            var nextBtp = (sideWe.btp || 0) + 1;
+            syncArmPatch(state, ctx, pIdx, { btp: nextBtp });
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' gains +1 Blood Tithe Point (' + nextBtp + ' BTP).');
+          }}>+1 BTP (Enhancement / Stratagem)</button>
+        </div>
+
+        ${WE_BTP_TABLE.map(function (row) {
+          var bk = row[0], cost = row[1], bName = row[2], bDesc = row[3];
+          var unlocked = !!btpSpent[bk];
+          var canBuy = !unlocked && btp >= cost;
+          return html`<button key=${bk}
+            className=${'u' + (unlocked ? ' act' : canBuy ? ' sg' : '')}
+            disabled=${unlocked || !canBuy}
+            onClick=${function () {
+              var nextSpent = Object.assign({}, sideWe.btpSpent || {});
+              nextSpent[bk] = true;
+              var nextBtp = Math.max(0, (sideWe.btp || 0) - cost);
+              syncArmPatch(state, ctx, pIdx, { btp: nextBtp, btpSpent: nextSpent });
+              forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' spends ' + cost + ' BTP to activate ' + bName + ' (' + nextBtp + ' BTP remaining)!');
+            }}>
+            ${unlocked ? '\u2714 Active: ' : (canBuy ? '\u26a1 Spend ' + cost + ' BTP: ' : 'Cost ' + cost + ' BTP: ')}${bName}
+            <small className="mute"> \u2014 ${bDesc}</small>
+          </button>`;
+        })}
+      </div>` : html`<div className="step" style=${{ margin: '5px 0', opacity: 0.85 }}>
+        <small className="mute">
+          <b>Blood Tithe Points (BTP):</b> Detachment rule for <b>Khorne Daemonkin</b> only${(Array.isArray(sideWe.dets) && sideWe.dets.length) ? (' (current: ' + sideWe.dets.join(', ') + ')') : ''}. Select <b>Khorne Daemonkin</b> in Army Setup to track &amp; spend BTP.
+        </small>
+      </div>`}
+    </div>`;
+  }
+
   function pounceO(params) {
     var p = unpack(params);
     var state = p.state, ctx = p.ctx, actions = p.actions;
@@ -388,20 +926,31 @@
     var ai = !!state.ai;
     var ct = getTNo(state, ctx);
     var terrain = normTerrain(ctx);
-    var busy = !!(state.cb || state.al || state.qa || state.cn || state.pin || state.cgFlow);
+    var combatBusy = !!(state.cb || state.al || state.qa || state.cn);
+    var busy = !!(combatBusy || state.cgFlow);
 
-    var canS = function (plIdx, code, uid) {
-      return R.canS ? R.canS(plIdx, code, uid, ctx) : true;
+    var canS = function (plIdx, code, uid, allowBs) {
+      return R.canS ? R.canS(plIdx, code, uid, ctx, !!allowBs) : true;
     };
-    var costOf = function (plIdx, uid, base) {
-      return R.stratCost11e ? R.stratCost11e(plIdx, uid, base, ctx) : base;
+    var costOf = function (plIdx, uid, base, code) {
+      return R.stratCost11e ? R.stratCost11e(plIdx, uid, base, ctx, code) : base;
     };
 
     var suObj = (ctx && ctx.su) || (state && state.su) || {};
+    var dk = state.dk || [{ deck: [], hand: [], disc: [] }, { deck: [], hand: [], disc: [] }];
     var stBucket = getUnitsBucket(units);
     var coY = state.lf != null ? 1 - state.lf : null;
-    var cgSig = state.cgFlow ? (state.cgFlow.uid + ':' + (state.cgFlow.stage || 'r')) : 'n';
-    var stKey = [phase, ct, ap, ai ? 1 : 0, busy ? 1 : 0, cp[0], cp[1], Object.keys(suObj).sort().join(','), state.lf != null ? state.lf : 'n', cgSig].join('|');
+    var cgSig = state.cgFlow
+      ? (state.cgFlow.uid + ':' + (state.cgFlow.stage || 'r') + ':' + ((state.cgFlow.res && state.cgFlow.res.rr) ? 1 : 0) + ':' + state.cgFlow.maxDist)
+      : 'n';
+    var cbSig = state.cb
+      ? (state.cb.uid + '>' + state.cb.tid + ':' + (state.cb.res ? state.cb.res.st : 0))
+      : 'n';
+    var dkSig = [0, 1].map(function (i) {
+      var d = dk[i] || {};
+      return ((d.hand || []).join(',')) + ':' + (d.newOrdersUsed ? 1 : 0) + ':' + ((d.deck || []).length);
+    }).join('/');
+    var stKey = [phase, ct, ap, ai ? 1 : 0, busy ? 1 : 0, combatBusy ? 1 : 0, cp[0], cp[1], Object.keys(suObj).sort().join(','), state.lf != null ? state.lf : 'n', cgSig, cbSig, dkSig].join('|');
     var stCached = stBucket && stBucket.st[stKey];
     if (stCached) {
       return Object.assign({}, stCached, { canS: canS, costOf: costOf, coY: coY, ap: ap, dp: dp, phase: phase });
@@ -410,12 +959,12 @@
     var ovL = phase === 'Movement'
       ? units.filter(function (x) { return x.p === ap && x.status === 'placed' && (x.models || []).length; })
       : [];
-    var owOpts = phase === 'Movement' && !(ai && dp === 1)
+    var owOpts = phase === 'Movement' && !state.cb && !state.al && !(ai && dp === 1)
       ? units
           .filter(function (x) {
             return x.p === dp && x.status === 'placed' && (x.models || []).length &&
               !/Titanic/i.test(x.kw || '') && !(R.eng && R.eng(x, ctx)) && !x.bs &&
-              canS(dp, 'ow', x.id) && cp[dp] >= costOf(dp, x.id, 1);
+              canS(dp, 'ow', x.id) && cp[dp] >= costOf(dp, x.id, 1, 'ow');
           })
           .reduce(function (acc, x) {
             ovL
@@ -427,7 +976,7 @@
                       cachedShootTargets(x, w, state, ctx).some(function (z) { return z.t.id === o2.id && z.d <= 24 + 1e-9; });
                   })
                   .forEach(function (w) {
-                    acc.push({ x: x, w: w, o2: o2, cost: costOf(dp, x.id, 1) });
+                    acc.push({ x: x, w: w, o2: o2, cost: costOf(dp, x.id, 1, 'ow') });
                   });
               });
             return acc;
@@ -441,7 +990,7 @@
               /Infantry/i.test(x.kw || '') && !(R.eng && R.eng(x, ctx)) && !x.bs &&
               !x.selectedToShoot && !(x.shot || []).length && !x.cl &&
               !(x.mv && (x.mv.type === 'Advance' || x.mv.type === 'Fall Back')) &&
-              canS(ap, 'exp', x.id) && cp[ap] >= costOf(ap, x.id, 1);
+              canS(ap, 'exp', x.id) && cp[ap] >= costOf(ap, x.id, 1, 'exp');
           })
           .reduce(function (acc, x) {
             units
@@ -449,7 +998,7 @@
                 return t.p !== ap && t.status === 'placed' && (t.models || []).length &&
                   !(R.eng && R.eng(t, ctx)) && R.edU(x, t, ctx) <= 8 + 1e-9 && G.los(x, t, ct, terrain);
               })
-              .forEach(function (t) { acc.push({ x: x, t: t, cost: costOf(ap, x.id, 1) }); });
+              .forEach(function (t) { acc.push({ x: x, t: t, cost: costOf(ap, x.id, 1, 'exp') }); });
             return acc;
           }, [])
       : [];
@@ -459,32 +1008,33 @@
           .filter(function (x) {
             return x.p === ap && x.status === 'placed' && (x.models || []).length &&
               /Monster|Vehicle/i.test(x.kw || '') && x.chg && !x.bs &&
-              canS(ap, 'ci', x.id) && cp[ap] >= costOf(ap, x.id, 1);
+              canS(ap, 'ci', x.id) && cp[ap] >= costOf(ap, x.id, 1, 'ci');
           })
           .reduce(function (acc, x) {
             (R.engU ? R.engU(x, ctx) : []).forEach(function (t) {
-              acc.push({ x: x, t: t, cost: costOf(ap, x.id, 1) });
+              acc.push({ x: x, t: t, cost: costOf(ap, x.id, 1, 'ci') });
             });
             return acc;
           }, [])
       : [];
 
+    // Note: Pile In (state.pin) does NOT block Counter-Offensive or Epic Challenge (15.03 / 15.12)!
     var fs = getFightState(state, ctx);
-    var coOpts = phase === 'Fight' && state.lf != null && !busy && !(ai && coY === 1) &&
+    var coOpts = phase === 'Fight' && state.lf != null && !combatBusy && !(ai && coY === 1) &&
       !units.some(function (z) { return z.cof && !z.fought; })
       ? units.filter(function (x) {
           return x.p === coY && x.status === 'placed' && !x.fought &&
             R.hasM(x, ctx) && R.engU(x, ctx).length && (!fs.ff || !fst(x, state, ctx)) &&
-            canS(coY, 'co', x.id) && cp[coY] >= costOf(coY, x.id, 2);
+            canS(coY, 'co', x.id) && cp[coY] >= costOf(coY, x.id, 2, 'co');
         })
       : [];
 
-    var ecOpts = phase === 'Fight' && !busy
+    var ecOpts = phase === 'Fight' && !combatBusy
       ? units.filter(function (x) {
           return x.status === 'placed' && !(ai && x.p === 1) && !x.fought && !x.ec &&
             R.hasM(x, ctx) && R.engU(x, ctx).length &&
             (x.ldr ? /Character/.test(x.ldk || '') : /Character/.test(x.kw || '')) &&
-            canS(x.p, 'ec', x.id) && cp[x.p] >= costOf(x.p, x.id, 1);
+            canS(x.p, 'ec', x.id) && cp[x.p] >= costOf(x.p, x.id, 1, 'ec');
         })
       : [];
 
@@ -492,10 +1042,10 @@
       ? units
           .filter(function (x) {
             return x.p === dp && x.status === 'placed' && (x.models || []).length && !x.bs &&
-              canS(dp, 'hi', x.id) && cp[dp] >= costOf(dp, x.id, 1);
+              canS(dp, 'hi', x.id) && cp[dp] >= costOf(dp, x.id, 1, 'hi');
           })
           .reduce(function (acc, x) {
-            var cCost = costOf(dp, x.id, 1);
+            var cCost = costOf(dp, x.id, 1, 'hi');
             var leapChk = R.canDeclareCharge11e(x, ctx, { heroicMode: 'leap' });
             if (leapChk.ok) {
               acc.push({ x: x, mode: 'leap', cost: cCost, minDist: leapChk.minDist });
@@ -508,9 +1058,257 @@
           }, [])
       : [];
 
-    var entry = { owOpts: owOpts, expOpts: expOpts, ciOpts: ciOpts, hiOpts: hiOpts, coOpts: coOpts, ecOpts: ecOpts };
+    // Go to Ground (1 CP): Defender Infantry targeted by Shooting in Combat Modal before rolling hits
+    var ggOpts = [];
+    if (phase === 'Shooting' && state.cb && state.cb.kind === 'shoot' && !state.cb.ow && (!state.cb.res || state.cb.res.st === 0)) {
+      var ggTgt = units.find(function (z) { return z.id === state.cb.tid; });
+      if (ggTgt && !(ai && ggTgt.p === 1) && /Infantry/i.test(ggTgt.kw || '') && !ggTgt.gg && !ggTgt.bs) {
+        var ggCost = costOf(ggTgt.p, ggTgt.id, 1, 'gg');
+        if (canS(ggTgt.p, 'gg', ggTgt.id) && cp[ggTgt.p] >= ggCost) {
+          ggOpts.push({ t: ggTgt, cost: ggCost, p: ggTgt.p });
+        }
+      }
+    }
+
+    // Command Re-Roll (1 CP): Failed Battleshock tests, 11e Charge Roll (cgFlow stage 'targets'), or active Combat Modal dice
+    var rrOpts = [];
+    if (phase === 'Command') {
+      units.forEach(function (u) {
+        if (u.p === ap && !(ai && u.p === 1) && u.tested && u.tr && !u.tr.pass && !u.tr.rr) {
+          var bsCost = costOf(u.p, u.id, 1, 'rr');
+          if (canS(u.p, 'rr', u.id, true) && cp[u.p] >= bsCost) {
+            var dArr = u.tr.dice || (u.tr.c != null ? [u.tr.a, u.tr.b, u.tr.c] : [u.tr.a, u.tr.b]);
+            var minIdx = 0;
+            dArr.forEach(function (v, idx) { if (v < dArr[minIdx]) minIdx = idx; });
+            rrOpts.push({ kind: 'bs', u: u, dieIdx: minIdx + 1, dieVal: dArr[minIdx], cost: bsCost, p: u.p });
+          }
+        }
+      });
+    }
+    if (state.cgFlow && state.cgFlow.stage === 'targets') {
+      var chgU = units.find(function (z) { return z.id === state.cgFlow.uid; });
+      var cRes = state.cgFlow.res || {};
+      if (chgU && !(ai && chgU.p === 1) && !cRes.rr) {
+        var cgCost = costOf(chgU.p, chgU.id, 1, 'rr');
+        if (canS(chgU.p, 'rr', chgU.id) && cp[chgU.p] >= cgCost) {
+          rrOpts.push({ kind: 'cg11e', u: chgU, cgFlow: state.cgFlow, cost: cgCost, p: chgU.p });
+        }
+      }
+    }
+    if (state.cb && state.cb.res && state.cb.res.st >= 1 && state.cb.res.st <= 3) {
+      var rollP = state.cb.res.st === 3 ? (1 - state.cb.by) : state.cb.by;
+      var cbUnitId = state.cb.res.st === 3 ? state.cb.tid : state.cb.uid;
+      var cbCost = costOf(rollP, cbUnitId, 1, 'rr');
+      if (!(ai && rollP === 1) && canS(rollP, 'rr', cbUnitId) && cp[rollP] >= cbCost) {
+        rrOpts.push({ kind: 'cb', p: rollP, cost: cbCost });
+      }
+    }
+
+    // New Orders (1 CP, once/battle): Redraw 1 Tactical Secondary card in Command Phase
+    var noOpts = [];
+    if (phase === 'Command' && !(ai && ap === 1)) {
+      var pDeckNo = dk[ap] || { mode: 'tactical', deck: [], hand: [] };
+      if (pDeckNo.mode !== 'fixed' && !pDeckNo.newOrdersUsed && cp[ap] >= 1 &&
+          (pDeckNo.hand || []).length > 0 && (pDeckNo.deck || []).length > 0) {
+        var rowsNo = R.secRows ? R.secRows(Object.assign({}, ctx, { secPlayer: ap, turnOwner: ap, onlyHand: true })) : [];
+        (pDeckNo.hand || []).forEach(function (k) {
+          var r0 = rowsNo.find(function (z) { return z.k === k; });
+          noOpts.push({ k: k, name: r0 ? r0.n : k, cost: 1, p: ap });
+        });
+      }
+    }
+
+    var entry = {
+      owOpts: owOpts,
+      expOpts: expOpts,
+      ciOpts: ciOpts,
+      hiOpts: hiOpts,
+      coOpts: coOpts,
+      ecOpts: ecOpts,
+      ggOpts: ggOpts,
+      rrOpts: rrOpts,
+      noOpts: noOpts
+    };
     if (stBucket) stBucket.st[stKey] = entry;
     return Object.assign({}, entry, { canS: canS, costOf: costOf, coY: coY, ap: ap, dp: dp, phase: phase });
+  }
+
+  function renderInteractiveStratList(params, filterPlayer) {
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var cp = ctx.cp || state.cp || [0, 0];
+    var ai = !!state.ai;
+    var st = computeStratOptions(state, ctx);
+    var ap = st.ap, dp = st.dp, phase = st.phase;
+    var matchP = function (plIdx) { return filterPlayer == null || plIdx === filterPlayer; };
+
+    var rrList = (st.rrOpts || []).filter(function (o) { return matchP(o.p); });
+    var noList = (st.noOpts || []).filter(function (o) { return matchP(o.p); });
+    var ggList = (st.ggOpts || []).filter(function (o) { return matchP(o.p); });
+    var owList = (st.owOpts || []).filter(function (o) { return matchP(o.x.p); });
+    var expList = (st.expOpts || []).filter(function (o) { return matchP(o.x.p); });
+    var ciList = (st.ciOpts || []).filter(function (o) { return matchP(o.x.p); });
+    var hiList = (st.hiOpts || []).filter(function (o) { return matchP(o.x.p); });
+    var coList = (st.coOpts || []).filter(function () { return st.coY != null && matchP(st.coY); });
+    var ecList = (st.ecOpts || []).filter(function (x) { return matchP(x.p); });
+
+    var checkP = filterPlayer != null ? filterPlayer : (ai ? 0 : ap);
+    var whyUnavailable = function (code, baseCost, reqPhase, ownerP, customHint) {
+      var targetP = ownerP != null ? ownerP : checkP;
+      if (!st.canS(targetP, code)) return '\u2714 Used this phase';
+      if (reqPhase && phase !== reqPhase) return reqPhase + ' phase';
+      if ((cp[targetP] || 0) < baseCost) return 'Need ' + baseCost + ' CP';
+      return customHint;
+    };
+
+    var rows = [
+      {
+        key: 'rr',
+        title: 'Command Re-Roll (1 CP)',
+        ready: rrList.length > 0,
+        why: whyUnavailable('rr', 1, null, checkP, 'Active during Battleshock, Charge or Combat dice rolls'),
+        buttons: rrList.map(function (o, i) {
+          if (o.kind === 'bs') {
+            return html`<button key=${'irr_bs_' + o.u.id + '_' + i} className="u sg" style=${{ fontWeight: 700 }}
+              onClick=${function () {
+                markWeDpDiscountIfUsed(o.u, state, ctx);
+                if (actions.reBs) actions.reBs(o.u, o.dieIdx);
+              }}>\u26a1 Command Re-Roll (${o.cost} CP): ${o.u.label} Battleshock die ${o.dieIdx} (rolled ${o.dieVal})</button>`;
+          }
+          if (o.kind === 'cg11e') {
+            return html`<button key=${'irr_cg_' + o.u.id} className="u sg" style=${{ fontWeight: 700 }}
+              onClick=${function () { execRerollCharge11e(o.u, o.cgFlow, false, o.cost, state, ctx, actions); }}>
+              \u26a1 Command Re-Roll (${o.cost} CP): Re-roll ${o.u.label} 2D6 Charge (${o.cgFlow.maxDist}")
+            </button>`;
+          }
+          return html`<button key=${'irr_cb_' + i} className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () {
+              forcePanelRefresh(state, ctx, actions, 'Click any failed die chip directly inside the open Combat Modal to re-roll it for ' + o.cost + ' CP!');
+            }}>\u26a1 Command Re-Roll (${o.cost} CP): Ready \u2014 click any die chip in Combat Modal</button>`;
+        })
+      },
+      {
+        key: 'no',
+        title: 'New Orders (1 CP)',
+        ready: noList.length > 0,
+        why: phase !== 'Command' ? 'Command phase (once/battle)' : ((cp[checkP] || 0) < 1 ? 'Need 1 CP' : 'Used or no Tactical card to redraw'),
+        buttons: noList.map(function (o) {
+          return html`<button key=${'ino_' + o.k} className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () { if (actions.redrawCard) actions.redrawCard(o.k); }}>
+            \u26a1 New Orders (1 CP): Redraw "${o.name}"
+          </button>`;
+        })
+      },
+      {
+        key: 'gg',
+        title: 'Go to Ground (1 CP)',
+        ready: ggList.length > 0,
+        why: whyUnavailable('gg', 1, 'Shooting', ai ? 0 : dp, 'When your Infantry is targeted in Shooting'),
+        buttons: ggList.map(function (o) {
+          return html`<button key=${'igg_' + o.t.id} className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () { execGoToGround(o.t, o.cost, state, ctx, actions); }}>
+            \u26a1 Go to Ground (${o.cost} CP): ${o.t.label} (+Cover &amp; 6++ Invuln)
+          </button>`;
+        })
+      },
+      {
+        key: 'ow',
+        title: 'Fire Overwatch (1 CP)',
+        ready: owList.length > 0,
+        why: whyUnavailable('ow', 1, 'Movement', ai ? 0 : dp, ap === checkP ? 'Opponent\u2019s Movement phase' : 'No unengaged unit with LoS & range \u226424"'),
+        buttons: owList.map(function (o) {
+          return html`<button key=${'iow_' + o.x.id + o.w.n + o.o2.id} className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () {
+              markWeDpDiscountIfUsed(o.x, state, ctx);
+              if (actions.setCb) actions.setCb({ kind: 'shoot', uid: o.x.id, w: o.w, tid: o.o2.id, by: o.x.p, ow: true });
+            }}>\u26a1 Fire Overwatch (${o.cost} CP): ${o.x.label} (${o.w.n}) \u2192 ${o.o2.label}</button>`;
+        })
+      },
+      {
+        key: 'exp',
+        title: 'Explosives (1 CP)',
+        ready: expList.length > 0,
+        why: whyUnavailable('exp', 1, 'Shooting', checkP, 'Need unengaged Infantry \u22648" of visible unengaged enemy'),
+        buttons: expList.map(function (o) {
+          return html`<button key=${'iex_' + o.x.id + o.t.id} className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () {
+              markWeDpDiscountIfUsed(o.x, state, ctx);
+              if (actions.runExplosives) actions.runExplosives(o.x, o.t);
+            }}>\u26a1 Explosives (${o.cost} CP): ${o.x.label} \u2192 ${o.t.label} (6D6, 4+ = 1 MW)</button>`;
+        })
+      },
+      {
+        key: 'ci',
+        title: 'Crushing Impact (1 CP)',
+        ready: ciList.length > 0,
+        why: whyUnavailable('ci', 1, 'Charge', checkP, 'After a Monster/Vehicle finishes a Charge move'),
+        buttons: ciList.map(function (o) {
+          return html`<button key=${'ici_' + o.x.id + o.t.id} className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () {
+              markWeDpDiscountIfUsed(o.x, state, ctx);
+              if (actions.runCrush) actions.runCrush(o.x, o.t);
+            }}>\u26a1 Crushing Impact (${o.cost} CP): ${o.x.label} rams ${o.t.label}</button>`;
+        })
+      },
+      {
+        key: 'hi',
+        title: 'Heroic Intervention (1 CP)',
+        ready: hiList.length > 0,
+        why: whyUnavailable('hi', 1, 'Charge', ai ? 0 : dp, ap === checkP ? 'Opponent\u2019s Charge phase' : 'No unengaged unit within counter-charge range'),
+        buttons: hiList.map(function (o) {
+          return html`<button key=${'ihi_' + o.x.id + o.mode} className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () {
+              markWeDpDiscountIfUsed(o.x, state, ctx);
+              if (actions.declareCharge11e) actions.declareCharge11e(o.x, { heroicMode: o.mode });
+            }}>\u26a1 Heroic Intervention (${o.cost} CP, ${o.mode === 'fray' ? '\u22646"' : '\u226412"'}): ${o.x.label} (${o.minDist.toFixed(1)}")</button>`;
+        })
+      },
+      {
+        key: 'co',
+        title: 'Counter-Offensive (2 CP)',
+        ready: coList.length > 0,
+        why: whyUnavailable('co', 2, 'Fight', st.coY != null ? st.coY : checkP, 'Available right after an enemy unit fights'),
+        buttons: coList.map(function (x) {
+          var cost = st.costOf(st.coY, x.id, 2, 'co');
+          return html`<button key=${'ico_' + x.id} className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () {
+              markWeDpDiscountIfUsed(x, state, ctx);
+              if (actions.useCounterOffensive) actions.useCounterOffensive(st.coY, x, cost);
+            }}>\u26a1 Counter-Offensive (${cost} CP): ${x.label} interrupts to fight next</button>`;
+        })
+      },
+      {
+        key: 'ec',
+        title: 'Epic Challenge (1 CP)',
+        ready: ecList.length > 0,
+        why: whyUnavailable('ec', 1, 'Fight', checkP, 'Need engaged Character unit that has not fought'),
+        buttons: ecList.map(function (x) {
+          var cost = st.costOf(x.p, x.id, 1, 'ec');
+          return html`<button key=${'iec_' + x.id} className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () {
+              markWeDpDiscountIfUsed(x, state, ctx);
+              if (actions.useEpicChallenge) actions.useEpicChallenge(x, cost);
+            }}>\u26a1 Epic Challenge (${cost} CP): ${x.label} gains [PRECISION]</button>`;
+        })
+      }
+    ];
+
+    // Sort ready items to top so playable Stratagems jump right to the eye while keeping every Stratagem visible in-place
+    var readyRows = rows.filter(function (r) { return r.ready; });
+    var idleRows = rows.filter(function (r) { return !r.ready; });
+
+    return html`<div>
+      ${readyRows.map(function (r) { return html`<div key=${'sr_' + r.key} style=${{ marginBottom: '3px' }}>${r.buttons}</div>`; })}
+      ${idleRows.map(function (r) {
+        return html`<button key=${'si_' + r.key} className="u" disabled=${true}
+          style=${{ opacity: 0.58, fontSize: '11.5px', padding: '4px 7px', margin: '2px 0' }}>
+          <div style=${{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '6px' }}>
+            <b>${r.title}</b>
+            <small className="mute" style=${{ textAlign: 'right' }}>${r.why}</small>
+          </div>
+        </button>`;
+      })}
+    </div>`;
   }
 
   /* ---- Top Scoreboard, CP & Open Secondary Objectives Bar ---- */
@@ -551,6 +1349,7 @@
           CP: ${cp[idx]}
         </span>
         ${isDrukhari ? html`<span className="chip" style=${{ padding: '2px 7px' }}>Pain: ${pain[idx]}</span>` : null}
+        ${arm[idx] && arm[idx].f === 'worldeaters' && hasDet(arm[idx], 'Khorne Daemonkin') ? html`<span className="chip y" style=${{ padding: '2px 7px', fontWeight: 700 }}>BTP: ${arm[idx].btp || 0}</span>` : null}
         <span style=${{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
           <small className="mute">Secondaries:</small>
           ${hand.length
@@ -604,7 +1403,9 @@
     var ap = getAP(state, ctx);
     var phase = getPhase(state, ctx);
     var ai = !!state.ai;
-    if (ai && state.aiTurn) return null;
+    var stPre = computeStratOptions(state, ctx);
+    var hasDefReactive = !!(stPre.owOpts.length || (stPre.hiOpts && stPre.hiOpts.length) || stPre.coOpts.length || (stPre.ggOpts && stPre.ggOpts.length));
+    if (ai && state.aiTurn && !hasDefReactive) return null;
 
     var st = computeStratOptions(state, ctx);
     var activeHuman = ai ? 0 : ap;
@@ -920,11 +1721,15 @@
   function stratPanel(params) {
     var p = unpack(params);
     var phase = getPhase(p.state, p.ctx);
+    var apNow = getAP(p.state, p.ctx);
+    var armNow = (p.ctx && p.ctx.arm) || (p.state && p.state.arm) || [];
+    var showWeLeft = !(phase === 'Command' && armNow[apNow] && armNow[apNow].f === 'worldeaters' && !(p.state && p.state.ai && apNow === 1));
     return html`<div>
       ${stratPanel0(params)}
       ${gkGatePanel(params)}
       ${tyrOpponentPanel(params)}
       ${phase !== 'Command' ? drPanel(params) : null}
+      ${showWeLeft ? wePanel(params, { compact: true }) : null}
       ${pounceO(params)}
     </div>`;
   }
@@ -1244,167 +2049,7 @@
       </div>`;
     }
 
-    if (facId === 'worldeaters') {
-      var sideWe = arm[ap] || {};
-      var btWe = getBT(state, ctx);
-      var weHooks = R.getFactionHooks ? R.getFactionHooks('worldeaters') : null;
-      var blTable = (weHooks && weHooks.BLESSINGS_TABLE) || {};
-      var rolledThisRound = sideWe.weRound === btWe.round && Array.isArray(sideWe.weDice);
-      var curBl = rolledThisRound ? (sideWe.weBlessings || {}) : {};
-      var activeKeys = Object.keys(curBl).filter(function (k) { return curBl[k]; });
-      var diceCnt = weHooks && weHooks.getBlessingDiceCount ? weHooks.getBlessingDiceCount(ap, ctx) : 8;
-      var angronU = units.find(function (x) {
-        return x.p === ap && x.status === 'placed' && (x.models || []).length && x.name === 'Angron';
-      });
-      var rerenderWe = function (note) {
-        if (actions.setMsg) actions.setMsg(note || ('World Eaters updated (R' + btWe.round + ').'));
-      };
-      var activeNames = function (map) {
-        var ns = Object.keys(map || {}).filter(function (k) { return map[k]; }).map(function (k) {
-          return (blTable[k] && blTable[k].name) || k;
-        });
-        return ns.length ? ns.join(' & ') : 'none';
-      };
-
-      var btp = sideWe.btp || 0;
-      var btpSpent = sideWe.btpSpent || {};
-      var btpTable = [
-        ['enraged_abjuration', 2, 'Enraged Abjuration', '5+ Feel No Pain vs Psychic Attacks & Mortal Wounds'],
-        ['daemonic_rage', 3, 'Daemonic Rage', 'Blood Legions melee weapons gain [LANCE]'],
-        ['boon_of_blood', 4, 'Boon of Blood', 'Blood Legions gain 4+ Invulnerable Save'],
-        ['might_of_khorne', 5, 'Might of Khorne', 'Blood Legions benefit from Blessings of Khorne']
-      ];
-
-      return html`<div>
-        <h3>Blessings of Khorne (Round ${btWe.round})</h3>
-        <p className="mute">
-          Roll ${diceCnt}D6 at the start of each battle round and spend matching doubles or triples to activate up to 2 Blessings until the end of the battle round.
-        </p>
-
-        ${angronU ? html`<div className="step">
-          <b>Wrathful Presence (Angron)</b>
-          <label style=${{ marginTop: '4px' }}>
-            Battle Round Aura:
-            <select value=${angronU.wrathful || sideWe.angronWrath || 'rage'} onChange=${function (e) {
-              var v = e.target.value;
-              sideWe.angronWrath = v;
-              angronU.wrathful = v;
-              rerenderWe('Angron Wrathful Presence set to: ' + (v === 'rage' ? 'Driven by Ultimate Rage' : v === 'favour' ? 'The Blood God\u2019s Favour' : 'Overwhelming Wrath') + '.');
-            }}>
-              <option value="rage">Driven by Ultimate Rage (6" Aura: re-roll melee Hit &amp; Wound 1s)</option>
-              <option value="favour">The Blood God\u2019s Favour (re-roll up to 6 Blessings dice)</option>
-              <option value="wrath">Overwhelming Wrath (enemies within 6" test Ld to Fall Back)</option>
-            </select>
-          </label>
-        </div>` : null}
-
-        <div className="step">
-          ${!rolledThisRound
-            ? html`<button className="go" onClick=${function () {
-                if (!weHooks) return;
-                var dice = weHooks.rollBlessingsDice(diceCnt);
-                var autoPicked = weHooks.pickBestBlessingsFromDice(dice, btWe.round);
-                sideWe.weRound = btWe.round;
-                sideWe.weDice = dice;
-                sideWe.weBlessings = autoPicked;
-                sideWe.blessings = autoPicked;
-                sideWe.angronFavourUsed = false;
-                rerenderWe('Blessings of Khorne rolled [' + dice.join(', ') + '] \u2192 ' + activeNames(autoPicked) + '.');
-              }}>Roll ${diceCnt}D6 Blessings of Khorne</button>`
-            : html`<div>
-                <div style=${{ marginBottom: '6px' }}>
-                  <b>Rolled:</b> ${sideWe.weDice.map(function (d, idx) {
-                    return html`<span key=${idx} className="chip" style=${{ marginRight: '3px', fontWeight: 700 }}>${d}</span>`;
-                  })}
-                  <small className="mute"> (${activeKeys.length}/2 active)</small>
-                </div>
-                ${angronU && (angronU.wrathful || sideWe.angronWrath) === 'favour' && !sideWe.angronFavourUsed ? html`<div className="btns" style=${{ marginBottom: '6px' }}>
-                  <button className="go" onClick=${function () {
-                    if (!weHooks) return;
-                    var freq = {};
-                    sideWe.weDice.forEach(function (d) { freq[d] = (freq[d] || 0) + 1; });
-                    var rr = 0;
-                    var nextDice = sideWe.weDice.map(function (d) {
-                      if (rr < 6 && freq[d] === 1) {
-                        rr++;
-                        return 1 + Math.floor(Math.random() * 6);
-                      }
-                      return d;
-                    });
-                    if (!rr) {
-                      nextDice = sideWe.weDice.map(function (d, idx) { return idx < 6 && d <= 3 ? (1 + Math.floor(Math.random() * 6)) : d; });
-                    }
-                    var autoPicked = weHooks.pickBestBlessingsFromDice(nextDice, btWe.round);
-                    sideWe.weDice = nextDice;
-                    sideWe.weBlessings = autoPicked;
-                    sideWe.blessings = autoPicked;
-                    sideWe.angronFavourUsed = true;
-                    rerenderWe('The Blood God\u2019s Favour re-rolled dice \u2192 [' + nextDice.join(', ') + '] (' + activeNames(autoPicked) + ').');
-                  }}>The Blood God\u2019s Favour: Re-roll unmatched dice</button>
-                </div>` : null}
-                ${Object.keys(blTable).map(function (k) {
-                  var b = blTable[k];
-                  var isOn = !!curBl[k];
-                  var nextKeys = isOn ? activeKeys.filter(function (x) { return x !== k; }) : activeKeys.concat([k]);
-                  var legal = isOn || (nextKeys.length <= 2 && weHooks.canAllocateBlessings(sideWe.weDice, nextKeys));
-                  return html`<button key=${k} className=${'u' + (isOn ? ' act' : '')} disabled=${!legal}
-                    onClick=${function () {
-                      var next = Object.assign({}, curBl);
-                      if (isOn) delete next[k];
-                      else next[k] = true;
-                      sideWe.weBlessings = next;
-                      sideWe.blessings = next;
-                      rerenderWe('Active Blessings of Khorne: ' + activeNames(next) + '.');
-                    }}>
-                    ${isOn ? '\u2714 ' : ''}${b.name} <small className="mute">(${b.costLabel}) \u2014 ${b.desc}</small>
-                  </button>`;
-                })}
-              </div>`}
-        </div>
-
-        ${hasDet(sideWe, 'Cult of Blood') ? html`<div className="step">
-          <b>Idols of Khorne (Cult of Blood)</b>
-          <label style=${{ marginTop: '4px' }}>
-            Active Idol Aura (6" Monster / 9" Titanic):
-            <select value=${sideWe.idol || 'infinite_rage'} onChange=${function (e) {
-              sideWe.idol = e.target.value;
-              rerenderWe('Idols of Khorne set to: ' + e.target.value.replace(/_/g, ' ') + '.');
-            }}>
-              <option value="infinite_rage">Idol of Infinite Rage (+1 Hit &amp; +1 Wound)</option>
-              <option value="burning_wrath">Idol of Burning Wrath (+1" Move &amp; +1 Charge)</option>
-              <option value="blessed_blood">Idol of Blessed Blood (4+ Invulnerable Save)</option>
-            </select>
-          </label>
-        </div>` : null}
-
-        ${hasDet(sideWe, 'Khorne Daemonkin') ? html`<div className="step">
-          <div className="row" style=${{ alignItems: 'center' }}>
-            <b>Blood Tithe (Khorne Daemonkin)</b>
-            <span className="chip y" style=${{ padding: '1px 8px', fontWeight: 700 }}>${btp} BTP</span>
-          </div>
-          <div className="btns" style=${{ margin: '5px 0' }}>
-            <button onClick=${function () {
-              sideWe.btp = (sideWe.btp || 0) + 1;
-              rerenderWe('Blood Tithe gained: ' + sideWe.btp + ' BTP.');
-            }}>+1 BTP (unit destroyed)</button>
-          </div>
-          ${btpTable.map(function (row) {
-            var bk = row[0], cost = row[1], bName = row[2], bDesc = row[3];
-            var unlocked = !!btpSpent[bk];
-            return html`<button key=${bk} className=${'u' + (unlocked ? ' act' : '')}
-              disabled=${unlocked || btp < cost}
-              onClick=${function () {
-                sideWe.btp = Math.max(0, (sideWe.btp || 0) - cost);
-                sideWe.btpSpent = Object.assign({}, sideWe.btpSpent || {});
-                sideWe.btpSpent[bk] = true;
-                rerenderWe('Unlocked Blood Tithe boon: ' + bName + ' (' + sideWe.btp + ' BTP left).');
-              }}>
-              ${unlocked ? '\u2714 Active: ' : 'Spend ' + cost + ' BTP: '}${bName} <small className="mute">\u2014 ${bDesc}</small>
-            </button>`;
-          })}
-        </div>` : null}
-      </div>`;
-    }
+    if (facId === 'worldeaters') return wePanel(params, { playerIdx: ap, compact: false });
 
     // Imperial Guard Voice of Command (supports placed Officers & Officers embarked inside Chimera "Mobile Command Vehicle")
     var ORD = getOrdTable();
@@ -1665,6 +2310,58 @@
           ));
         });
     }
+
+    mine.filter(function (x) { return x.ldr === 'Slaughterbound'; }).forEach(function (x) {
+      out.push(evb(
+        'sbre',
+        'Rage Eternal (Slaughterbound)',
+        'Return 1 destroyed Possessed bodyguard model while leading a unit below Starting Strength.',
+        x,
+        x.reTurn === curT
+          ? html`<small className="mute">Already used this turn.</small>`
+          : bgAliveOf(x) < bgStartOf(x)
+            ? html`<button className="go" onClick=${function () {
+                var G0 = WH.geometry || {};
+                var bgRef = (x.models || []).find(function (m) { return !m.ld; }) || x.models[0];
+                if (!bgRef) return;
+                var r0 = (G0.rOf ? G0.rOf(bgRef) : bgRef.r) || 0.79;
+                var B0 = ctx.board || state.board || { W: 44, H: 44 };
+                var T0 = normTerrain(ctx);
+                var all0 = getAllModels(ctx, units);
+                var spot = null;
+                for (var ang = 0; ang < 360 && !spot; ang += 30) {
+                  for (var dIdx = 0; dIdx < 3 && !spot; dIdx++) {
+                    var distTry = r0 * 2 + 0.15 + dIdx * 0.35;
+                    var cand = { x: bgRef.x + Math.cos(ang * Math.PI / 180) * distTry, y: bgRef.y + Math.sin(ang * Math.PI / 180) * distTry, r: r0 };
+                    if (cand.x <= r0 || cand.x >= B0.W - r0 || cand.y <= r0 || cand.y >= B0.H - r0) continue;
+                    if (G0.hitW && G0.hitW(cand, cand, r0, T0)) continue;
+                    if (all0.some(function (o) { return o.placed !== false && G0.ovl && G0.ovl(o, cand); })) continue;
+                    if (all0.some(function (o) { return o.placed !== false && o.p !== x.p && G0.inER && G0.inER(o, cand); })) continue;
+                    spot = cand;
+                  }
+                }
+                if (!spot) {
+                  forcePanelRefresh(state, ctx, actions, 'Rage Eternal: no legal coherency space around ' + x.label + ' to place a model.');
+                  return;
+                }
+                var maxW = /W(\d+)/.exec(x.stats || '') ? +(/W(\d+)/.exec(x.stats)[1]) : 3;
+                var revived = Object.assign({}, bgRef, {
+                  id: x.id + '-re' + curT,
+                  n: x.name + ' (Returned)',
+                  ld: false,
+                  placed: true,
+                  x: spot.x,
+                  y: spot.y,
+                  w: maxW,
+                  mx: maxW
+                });
+                x.models = (x.models || []).concat([revived]);
+                x.reTurn = curT;
+                forcePanelRefresh(state, ctx, actions, pl(x.p) + ': Rage Eternal (' + x.label + ') returns 1 destroyed ' + x.name + ' model!');
+              }}>Return 1 ${x.name} (${bgAliveOf(x)}/${bgStartOf(x)})</button>`
+            : html`<small className="mute">At Starting Strength.</small>`
+      ));
+    });
 
     return out.length ? html`<h3>Healing &amp; Spawning</h3>${out}` : null;
   }
@@ -2446,6 +3143,9 @@
     if (whyFStr) {
       return html`<p><small>${whyFStr}${u.fw ? ' (used ' + u.fw.replace(/^(bg|ld)/, '') + ')' : ''}</small></p>`;
     }
+    var stFight = computeStratOptions(state, ctx);
+    var canEcHere = (stFight.ecOpts || []).some(function (z) { return z.id === u.id; });
+    var ecInlineCost = canEcHere ? stFight.costOf(u.p, u.id, 1, 'ec') : 1;
     if (!u.pi) {
       if (state.pin && state.pin.uid === u.id) {
         var pLim = (R.wePileLimit && R.wePileLimit(u, ctx)) || 3;
@@ -2461,6 +3161,11 @@
             }}>Reset</button>
             <button className="go" onClick=${function () { if (actions.finishPile) actions.finishPile(); }}>Finish Pile In</button>
           </div>
+          ${canEcHere ? html`<button className="u sg" style=${{ marginTop: '6px', fontWeight: 700 }}
+            onClick=${function () {
+              markWeDpDiscountIfUsed(u, state, ctx);
+              if (actions.useEpicChallenge) actions.useEpicChallenge(u, ecInlineCost);
+            }}>⚡ Epic Challenge (${ecInlineCost} CP): Character melee gains [PRECISION]</button>` : null}
         </div>`;
       }
       return html`<button className="u" onClick=${function () { if (actions.selFight) actions.selFight(u, ''); }}>Start Pile In</button>`;
@@ -2478,6 +3183,11 @@
     };
 
     return html`<div>
+      ${canEcHere ? html`<button className="u sg" style=${{ marginBottom: '6px', fontWeight: 700 }}
+        onClick=${function () {
+          markWeDpDiscountIfUsed(u, state, ctx);
+          if (actions.useEpicChallenge) actions.useEpicChallenge(u, ecInlineCost);
+        }}>⚡ Epic Challenge (${ecInlineCost} CP): Character melee gains [PRECISION]</button>` : null}
       <div className="step">
         <b>Step 2: Melee weapons</b> <small className="mute">(each weapon profile rolls for the surviving models that carry it, one after the other)</small>
         ${gs.map(function (o) {
@@ -2793,13 +3503,13 @@
         </button>
       </div>` : null}
       ${!sh && u && (u.name === 'Slaughterbound' || u.ldr === 'Slaughterbound') && !u.possessedLordUsed ? html`<div className="btns">
-        <button className="go" onClick=${function () {
+        <button className="u sg" style=${{ fontWeight: 700 }} onClick=${function () {
           var ctNow = getTNo(state, ctx);
           u.possessedLordUsed = true;
           u.possessedLordTurn = ctNow;
-          if (actions.setMsg) actions.setMsg(u.label + ' unleashes Possessed Lord (+3 Attacks & [Devastating Wounds] this phase)!');
+          forcePanelRefresh(state, ctx, actions, pl(u.p) + ': ' + u.label + ' unleashes Possessed Lord (+3 Attacks & [Devastating Wounds] this phase)!');
         }}>
-          Possessed Lord (once per battle: +3 Attacks &amp; [Devastating Wounds] this phase)
+          ⚡ Possessed Lord (once per battle: +3 Attacks &amp; [Devastating Wounds] this phase)
         </button>
       </div>` : null}
       ${!sh && u && (u.name === 'Grand Master Voldus' || u.ldr === 'Grand Master Voldus') && u.gkHammerTurn !== getTNo(state, ctx) && (R.engU ? R.engU(u, ctx).length > 0 : false) ? html`<div className="step">
@@ -2850,15 +3560,40 @@
           .sort(function (a, b) { return a.d - b.d; });
 
         var rInfo = cgFlow.res || {};
+        var cpChg = (ctx.cp || state.cp || [0, 0])[activeP] || 0;
+        var rrCostChg = R.stratCost11e ? R.stratCost11e(activeP, chgU.id, 1, ctx, 'rr') : 1;
+        var canCpRrChg = !rInfo.rr && !(state.ai && activeP === 1) && cpChg >= rrCostChg && (R.canS ? R.canS(activeP, 'rr', chgU.id, ctx) : true);
+        var uHooksChg = R.getFactionHooks && ctx.arm && ctx.arm[activeP] ? R.getFactionHooks(ctx.arm[activeP].f) : null;
+        var canFreeRrChg = !rInfo.freeRr && !(state.ai && activeP === 1) && (
+          chgU.ldr === 'Blade Champion' ||
+          chgU.name === 'Chaos Terminators' ||
+          (uHooksChg && typeof uHooksChg.canChargeReroll === 'function' && uHooksChg.canChargeReroll(chgU, ctx))
+        );
         return html`<div>
           <h2>${cgFlow.heroicMode ? 'Heroic Intervention' : 'Charge Phase'} ${tag(activeP)}</h2>
           <div className="step" style=${{ borderLeft: '3px solid var(--ok)' }}>
             <b>Step 2 of 3 \u2014 Select Charge Targets (${chgU.label})</b><br/>
-            <div style=${{ margin: '4px 0' }}>
-              ${rInfo.a != null ? html`<span className="chip">${rInfo.a}</span><span className="chip">${rInfo.b}</span> ` : null}
+            <div style=${{ margin: '4px 0', display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px' }}>
+              ${rInfo.a != null ? html`<span className="chip"
+                title=${canCpRrChg ? 'Click to Command Re-Roll 2D6 (' + rrCostChg + ' CP)' : ''}
+                style=${{ cursor: canCpRrChg ? 'pointer' : 'default', fontWeight: 700 }}
+                onClick=${function () { if (canCpRrChg) execRerollCharge11e(chgU, cgFlow, false, rrCostChg, state, ctx, actions); }}>${rInfo.a}</span><span className="chip"
+                title=${canCpRrChg ? 'Click to Command Re-Roll 2D6 (' + rrCostChg + ' CP)' : ''}
+                style=${{ cursor: canCpRrChg ? 'pointer' : 'default', fontWeight: 700 }}
+                onClick=${function () { if (canCpRrChg) execRerollCharge11e(chgU, cgFlow, false, rrCostChg, state, ctx, actions); }}>${rInfo.b}</span> ` : null}
               <b>Maximum Distance: ${cgFlow.maxDist}"</b>
               ${cgFlow.sky ? html` <small className="ok">(Taking to the Skies)</small>` : null}
             </div>
+            ${(canFreeRrChg || canCpRrChg) ? html`<div className="btns" style=${{ margin: '4px 0 6px' }}>
+              ${canFreeRrChg ? html`<button className="u sg" style=${{ fontWeight: 700 }}
+                onClick=${function () { execRerollCharge11e(chgU, cgFlow, true, 0, state, ctx, actions); }}>
+                ⚡ Free Charge Re-Roll (2D6, 0 CP)
+              </button>` : null}
+              ${canCpRrChg ? html`<button className="u sg" style=${{ fontWeight: 700 }}
+                onClick=${function () { execRerollCharge11e(chgU, cgFlow, false, rrCostChg, state, ctx, actions); }}>
+                ⚡ Command Re-Roll 2D6 (${rrCostChg} CP)
+              </button>` : null}
+            </div>` : null}
             <small className="mute">
               11e Rule (11.04): select 1 or more enemy units within ${cgFlow.maxDist}" base-to-base (click on the board or check below). Your unit must end engaged (within 2") with every selected target.
             </small>
@@ -3529,14 +4264,95 @@
       </div>`;
     };
 
+    var stHud = step === 'battle' ? computeStratOptions(state, ctx) : null;
+    var countReadyCpFor = function (pIdx) {
+      if (!stHud || (ai && pIdx === 1)) return 0;
+      var n = 0;
+      (stHud.rrOpts || []).forEach(function (o) { if (o.p === pIdx) n++; });
+      (stHud.noOpts || []).forEach(function (o) { if (o.p === pIdx) n++; });
+      (stHud.ggOpts || []).forEach(function (o) { if (o.p === pIdx) n++; });
+      (stHud.owOpts || []).forEach(function (o) { if (o.x.p === pIdx) n++; });
+      (stHud.expOpts || []).forEach(function (o) { if (o.x.p === pIdx) n++; });
+      (stHud.ciOpts || []).forEach(function (o) { if (o.x.p === pIdx) n++; });
+      (stHud.hiOpts || []).forEach(function (o) { if (o.x.p === pIdx) n++; });
+      if (stHud.coY === pIdx) n += (stHud.coOpts || []).length;
+      (stHud.ecOpts || []).forEach(function (x) { if (x.p === pIdx) n++; });
+      return n;
+    };
+
     var renderScoreLine = function (idx) {
-      var isDrukhari = arm[idx] && arm[idx].f === 'drukhari';
-      return html`<div className="hud-score-line">
+      var side = arm[idx] || {};
+      var isDrukhari = side.f === 'drukhari';
+      var isWe = side.f === 'worldeaters';
+      var isWeHuman = isWe && !(ai && idx === 1);
+      var cpPopId = 'cp' + idx;
+      var wePopId = 'we' + idx;
+      var cpOpen = openPop === cpPopId;
+      var weOpen = openPop === wePopId;
+      var readyCp = countReadyCpFor(idx);
+      var unitsHud = ctx.units || state.units || [];
+
+      var weRolled = isWe && side.weRound === bt.round && Array.isArray(side.weDice);
+      var weActCnt = weRolled ? Object.keys(side.weBlessings || {}).filter(function (k) { return side.weBlessings[k]; }).length : 0;
+      var isDaemonkin = isWe && hasDet(side, 'Khorne Daemonkin');
+      var wePendKills = isDaemonkin ? wePendingKillsFor(idx, side, unitsHud).length : 0;
+      var weCanBuyBoon = isDaemonkin && WE_BTP_TABLE.some(function (r) {
+        return !(side.btpSpent && side.btpSpent[r[0]]) && (side.btp || 0) >= r[1];
+      });
+      var weAlert = step === 'battle' && isWeHuman && (!weRolled || wePendKills > 0 || weCanBuyBoon);
+
+      return html`<div className="hud-score-line" style=${{ position: 'relative' }}>
         <b className=${'tag' + idx}>P${idx ? 'B' : 'A'}${ai ? (idx ? ' AI' : ' YOU') : ''}</b>
         <span>VP <b>${totVp(idx)}</b> <small className="mute">(${vp[idx][0]}/${vp[idx][1]})</small></span>
-        <span>
-          <span className="chip y" style=${{ padding: '0 5px' }}>CP ${cp[idx]}</span>
+        <span style=${{ display: 'inline-flex', alignItems: 'center', gap: '3px' }}>
+          <span className="hud-pop-wrap" style=${{ display: 'inline-block' }}>
+            <button
+              className=${'chip' + (readyCp > 0 ? ' y' : '')}
+              aria-expanded=${cpOpen}
+              title=${step === 'battle' ? 'Click to view & use Command Point Stratagems' : 'Command Points'}
+              style=${{
+                padding: '1px 6px',
+                fontWeight: 700,
+                cursor: step === 'battle' && !(ai && idx === 1) ? 'pointer' : 'default',
+                border: readyCp > 0 ? '1.5px solid var(--ok)' : undefined,
+                boxShadow: readyCp > 0 ? '0 0 8px var(--ok)' : undefined
+              }}
+              onClick=${function (e) {
+                e.stopPropagation();
+                if (step === 'battle' && !(ai && idx === 1)) togglePop(cpPopId);
+              }}>
+              CP ${cp[idx]}${readyCp > 0 ? ' ⚡' : ''}${step === 'battle' && !(ai && idx === 1) ? ' ▾' : ''}
+            </button>
+            ${cpOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+              <h4>${tag(idx)} Command Points (${cp[idx]} CP · ${phase})</h4>
+              ${renderInteractiveStratList(params, idx)}
+              ${stratHeal(params)}
+              ${pounceO(params)}
+            </div>` : null}
+          </span>
           ${isDrukhari ? html`<span className="chip" style=${{ padding: '0 4px' }}>P${pain[idx]}</span>` : null}
+          ${isWe && step === 'battle' ? html`<span className="hud-pop-wrap" style=${{ display: 'inline-block' }}>
+            <button
+              className=${'chip' + (weAlert ? ' y' : '')}
+              aria-expanded=${weOpen}
+              title="Click to roll or toggle Blessings of Khorne & Blood Tithe"
+              style=${{
+                padding: '1px 6px',
+                fontWeight: 700,
+                cursor: isWeHuman ? 'pointer' : 'default',
+                border: weAlert ? '1.5px solid var(--ok)' : undefined,
+                boxShadow: weAlert ? '0 0 8px var(--ok)' : undefined
+              }}
+              onClick=${function (e) {
+                e.stopPropagation();
+                if (isWeHuman) togglePop(wePopId);
+              }}>
+              ${!weRolled ? 'Roll 8D6!' : ('Bless ' + weActCnt + '/2')}${isDaemonkin ? (' · BTP ' + (side.btp || 0) + (wePendKills ? ' ⚡' : '')) : ''}${isWeHuman ? ' ▾' : ''}
+            </button>
+            ${weOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+              ${wePanel(params, { playerIdx: idx, compact: true })}
+            </div>` : null}
+          </span>` : null}
         </span>
       </div>`;
     };
@@ -3771,8 +4587,10 @@
 
   function leftCpPanel(params) {
     var p = unpack(params);
-    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var state = p.state, ctx = p.ctx;
     var units = ctx.units || state.units || [];
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var cp = ctx.cp || state.cp || [0, 0];
     var bt = getBT(state, ctx);
     var ap = getAP(state, ctx);
     var phase = getPhase(state, ctx);
@@ -3787,7 +4605,7 @@
          z.name === 'Hyperadapted Raveners' || z.name === "Von Ryan's Leapers" ||
          (/^(Hive Tyrant|Winged Hive Tyrant)$/.test(z.name || '') && z.willRound !== bt.round) ||
          (hasU(z, 'Ursula Creed') && z.creedRound !== bt.round) ||
-         (z.name === 'Daemon Prince of Khorne' && !((ctx.arm || state.arm || [])[activeHuman] && (ctx.arm || state.arm || [])[activeHuman].dpSlaughterRound === bt.round)));
+         (z.name === 'Daemon Prince of Khorne' && !(arm[activeHuman] && arm[activeHuman].dpSlaughterRound === bt.round)));
     });
 
     var stratNames = {
@@ -3799,57 +4617,26 @@
         .filter(function (n) { return !st.canS(plIdx, n); })
         .map(function (n) { return stratNames[n]; });
       return 'P' + (plIdx ? 'B' : 'A') + ': ' + (used.join(', ') || 'none');
-    }).join(' · ');
+    }).join(' \u00b7 ');
 
-    var anyDirectReady = st.owOpts.length || st.expOpts.length || st.ciOpts.length ||
-      (st.hiOpts && st.hiOpts.length) || st.coOpts.length || st.ecOpts.length;
+    // Show World Eaters Blessings & Blood Tithe in left panel outside active Command (or on Turn 1 defense!)
+    var showWeLeft = !(phase === 'Command' && arm[ap] && arm[ap].f === 'worldeaters' && !(ai && ap === 1));
 
     return html`<div>
+      <div className="row" style=${{ alignItems: 'center', marginBottom: '4px' }}>
+        <span className="sans" style=${{ fontSize: '11.5px', fontWeight: 700 }}>
+          ${ai ? 'Your CP: ' + cp[0] : 'CP \u2014 P_A: ' + cp[0] + ' \u00b7 P_B: ' + cp[1]}
+        </span>
+        <small className="mute">${phase}</small>
+      </div>
+
       ${discountUnits.length ? html`<div className="ok sans" style=${{ fontSize: '11px', marginBottom: '4px' }}>
-        −1 CP aura ready: ${discountUnits.map(function (z) { return z.label; }).join(', ')}
+        \u22121 CP aura ready: ${discountUnits.map(function (z) { return z.label; }).join(', ')}
       </div>` : null}
 
-      ${anyDirectReady ? html`<div style=${{ marginBottom: '6px' }}>
-        <div className="sans ok" style=${{ fontSize: '11px', fontWeight: 700, marginBottom: '2px' }}>READY TO USE NOW</div>
-        ${st.owOpts.map(function (o) {
-          return html`<button key=${'low_' + o.x.id + o.w.n + o.o2.id} className="u sg"
-            onClick=${function () {
-              if (actions.setCb) actions.setCb({ kind: 'shoot', uid: o.x.id, w: o.w, tid: o.o2.id, by: o.x.p, ow: true });
-            }}>Overwatch (${o.cost} CP): ${o.x.label} (${o.w.n}) → ${o.o2.label}</button>`;
-        })}
-        ${st.expOpts.map(function (o) {
-          return html`<button key=${'lex_' + o.x.id + o.t.id} className="u sg"
-            onClick=${function () { if (actions.runExplosives) actions.runExplosives(o.x, o.t); }}>
-            Explosives (${o.cost} CP): ${o.x.label} → ${o.t.label}
-          </button>`;
-        })}
-        ${st.ciOpts.map(function (o) {
-          return html`<button key=${'lci_' + o.x.id + o.t.id} className="u sg"
-            onClick=${function () { if (actions.runCrush) actions.runCrush(o.x, o.t); }}>
-            Crushing Impact (${o.cost} CP): ${o.x.label} → ${o.t.label}
-          </button>`;
-        })}
-        ${(st.hiOpts || []).map(function (o) {
-          return html`<button key=${'lhi_' + o.x.id + o.mode} className="u sg"
-            onClick=${function () { if (actions.declareCharge11e) actions.declareCharge11e(o.x, { heroicMode: o.mode }); }}>
-            Heroic Intervention (${o.cost} CP, ${o.mode === 'fray' ? '≤6"' : '≤12"'}): ${o.x.label}
-          </button>`;
-        })}
-        ${st.coOpts.map(function (x) {
-          var cost = st.costOf(st.coY, x.id, 2);
-          return html`<button key=${'lco_' + x.id} className="u sg"
-            onClick=${function () { if (actions.useCounterOffensive) actions.useCounterOffensive(st.coY, x, cost); }}>
-            Counter-Offensive (${cost} CP): ${x.label} fights next
-          </button>`;
-        })}
-        ${st.ecOpts.map(function (x) {
-          var cost = st.costOf(x.p, x.id, 1);
-          return html`<button key=${'lec_' + x.id} className="u sg"
-            onClick=${function () { if (actions.useEpicChallenge) actions.useEpicChallenge(x, cost); }}>
-            Epic Challenge (${cost} CP): ${x.label} [PRECISION]
-          </button>`;
-        })}
-      </div>` : null}
+      ${showWeLeft ? html`<div style=${{ marginBottom: '6px' }}>${wePanel(params, { compact: true })}</div>` : null}
+
+      ${renderInteractiveStratList(params, ai ? 0 : null)}
 
       ${stratHeal(params)}
       ${pounceO(params)}
@@ -3857,18 +4644,8 @@
       ${tyrOpponentPanel(params)}
       ${phase !== 'Command' ? drPanel(params) : null}
 
-      <div className="mute" style=${{ fontSize: '11px', lineHeight: 1.4, marginTop: '4px' }}>
-        <div><b>Command Re-Roll (1 CP):</b> click any die in a Combat / Charge / Battleshock roll.</div>
-        <div><b>Go to Ground (1 CP):</b> defender Infantry in the Combat Modal (+Cover &amp; 6++).</div>
-        <div><b>Fire Overwatch (1 CP):</b> end of opponent’s Movement within 24" (6s only).</div>
-        <div><b>Explosives (1 CP):</b> Shooting, Infantry within 8" (6D6, 4+ = 1 MW).</div>
-        <div><b>Crushing Impact (1 CP):</b> Charge, Monster/Vehicle (T D6, 5+ = 1 MW).</div>
-        <div><b>Heroic Intervention (1 CP):</b> opponent’s Charge Phase counter-charge.</div>
-        <div><b>Counter-Offensive (2 CP):</b> Fight Phase interrupt after enemy fights.</div>
-        <div><b>Epic Challenge (1 CP):</b> Fight Phase Character melee [PRECISION].</div>
-        <div style=${{ marginTop: '4px', borderTop: '1px dotted var(--line)', paddingTop: '3px' }}>
-          <b>Used (15.01):</b> ${usedSummary}
-        </div>
+      <div className="mute" style=${{ fontSize: '11px', marginTop: '5px', borderTop: '1px dotted var(--line)', paddingTop: '3px' }}>
+        <b>Used (15.01):</b> ${usedSummary}
       </div>
     </div>`;
   }
@@ -3925,6 +4702,7 @@
     gkGatePanel: gkGatePanel,
     stratHeal: stratHeal,
     drPanel: drPanel,
+    wePanel: wePanel,
     pounceO: pounceO,
     cmdPanel: cmdPanel,
     armyPanel: armyPanel,
