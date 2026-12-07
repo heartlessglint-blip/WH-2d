@@ -491,19 +491,36 @@
     return out;
   }
 
-  function fnpOf(u, isMW, ctx) {
+  function fnpOf(u, isMW, ctx, opts) {
     if (!u) return null;
+    var o = opts || {};
+    var m = o.model || null;
+    var isPsy = !!o.isPsychic;
+    var forLeader = m ? !!m.ld : !!o.forLeader;
     var C = normCtx(ctx), best = (u.rwActive && u.rwActive.n === C.tNo && u.rwActive.ph === C.bt.ph) ? 4 : null;
     var fid = C.arm[u.p] && C.arm[u.p].f, h = getFactionHooks(fid), compat = buildCompatCtx(C, true);
-    var handled = false;
-    var take = function (v) { if (v != null) best = best != null ? Math.min(best, v) : v; };
-    if (h && typeof h.onFnpMod === 'function') { handled = true; take(h.onFnpMod(u, !!isMW, compat)); }
-    if (h && typeof h.onFnp === 'function') { handled = true; take(h.onFnp(u, compat)); }
-    if (!handled) {
-      var fac = fid && WH.factions && WH.factions[fid];
-      if (fac && fac.fnp) take(fac.fnp[u.name] || (u.ldr && fac.fnp[u.ldr]));
-      if (isMW && fac && fac.fnpMW) take(fac.fnpMW[u.name] || (u.ldr && fac.fnpMW[u.ldr]));
+    var take = function (v) {
+      if (v != null && v >= 2 && v <= 6) best = best != null ? Math.min(best, v) : v;
+    };
+
+    // Static per-model lookup (11e 24.12: FNP is per-model; never leak Leader FNP onto Bodyguards or vice versa)
+    var fac = fid && WH.factions && WH.factions[fid];
+    if (fac) {
+      var modelKey = (u.ldr && forLeader) ? u.ldr : u.name;
+      if (fac.fnp) take(fac.fnp[modelKey]);
+      if (isMW && fac.fnpMW) take(fac.fnpMW[modelKey]);
+      if (isPsy && fac.fnpPsychic) take(fac.fnpPsychic[modelKey]);
+      // When no specific model is requested on an attached unit, check leader only if bodyguard has none
+      if (!m && !o.forLeader && u.ldr && o.includeLeader) {
+        if (fac.fnp) take(fac.fnp[u.ldr]);
+        if (isMW && fac.fnpMW) take(fac.fnpMW[u.ldr]);
+        if (isPsy && fac.fnpPsychic) take(fac.fnpPsychic[u.ldr]);
+      }
     }
+
+    // Dynamic faction hooks (auras, detachments, temporary buffs, conditional MW/Psychic FNPs)
+    if (h && typeof h.onFnpMod === 'function') take(h.onFnpMod(u, !!isMW, compat, o));
+    if (h && typeof h.onFnp === 'function') take(h.onFnp(u, compat, o));
     return best;
   }
 
@@ -751,7 +768,7 @@
     return { rolls: rolls, fails: fails, perFail: perFail, mw: fails * perFail, allMV: allMV };
   }
 
-  /* 24.10 & 05.04 Non-Spilling Damage Packets */
+  /* 24.10, 24.12 & 05.04 Damage Packets (1-model cap for normal/DW; spillover for regular MW) */
   function applyDamagePackets11e(models, packets, fnpVal, rng) {
     var fn = typeof rng === 'function' ? rng : Math.random;
     var alive = (models || []).map(function (m) {
@@ -764,22 +781,41 @@
       var pool = (prec && lds.length) ? lds : (nonLd.length ? nonLd : lds);
       return pool.find(function (m) { return m.w < m.mx; }) || pool[0];
     };
+    var fnpFor = function (tgt, pkt) {
+      var v = typeof fnpVal === 'function' ? fnpVal(tgt, pkt) : fnpVal;
+      return (v && v >= 2 && v <= 6) ? v : null;
+    };
 
     for (var i = 0; i < (packets || []).length && alive.length; i++) {
       var pkt = packets[i], raw = typeof pkt === 'number' ? pkt : ((pkt && pkt.dmg) || 0);
       if (raw <= 0) continue;
-      var dmg = raw;
-      if (fnpVal && fnpVal >= 2 && fnpVal <= 6) {
-        var saved = 0;
-        for (var j = 0; j < raw; j++) if (r6(fn) >= fnpVal) saved++;
-        fnpSaved += saved; dmg -= saved;
+      var isSpillMW = !!(pkt && typeof pkt === 'object' && (pkt.spill === true || (pkt.isMW && pkt.cap1 === false)));
+      var prec = !!(pkt && typeof pkt === 'object' && pkt.precision);
+
+      if (isSpillMW) {
+        // Regular Mortal Wounds: allocate 1 point at a time and carry excess across models in the unit
+        for (var k = 0; k < raw && alive.length; k++) {
+          var tgtS = pickModel(prec);
+          if (!tgtS) break;
+          var fnS = fnpFor(tgtS, pkt);
+          if (fnS && r6(fn) >= fnS) { fnpSaved++; continue; }
+          tgtS.w -= 1;
+          lostWounds += 1;
+          if (tgtS.w <= 0) destroyed.push(alive.splice(alive.indexOf(tgtS), 1)[0]);
+        }
+      } else {
+        // Normal attack damage (05.04) & Devastating Wounds (24.10): 1-model cap, FNP rolled per wound while model survives
+        var tgt = pickModel(prec);
+        if (!tgt) break;
+        var fnM = fnpFor(tgt, pkt);
+        for (var j = 0; j < raw; j++) {
+          if (tgt.w <= 0) { overflowLost += (raw - j); break; }
+          if (fnM && r6(fn) >= fnM) { fnpSaved++; continue; }
+          tgt.w -= 1;
+          lostWounds += 1;
+        }
+        if (tgt.w <= 0) destroyed.push(alive.splice(alive.indexOf(tgt), 1)[0]);
       }
-      if (dmg <= 0) continue;
-      var tgt = pickModel(!!(pkt && pkt.precision));
-      if (!tgt) break;
-      var dealt = Math.min(tgt.w, dmg);
-      tgt.w -= dealt; lostWounds += dealt; overflowLost += dmg - dealt;
-      if (tgt.w <= 0) destroyed.push(alive.splice(alive.indexOf(tgt), 1)[0]);
     }
     return { models: alive, destroyed: destroyed, lostWounds: lostWounds, overflowLost: overflowLost, fnpSaved: fnpSaved };
   }

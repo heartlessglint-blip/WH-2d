@@ -130,13 +130,50 @@
     return cArm || sArm || {};
   }
 
+  function gainCpFallback(plIdx, amount, state, ctx, actions) {
+    var amt = Math.max(0, amount | 0);
+    if (!amt) return;
+    if (actions && typeof actions.gainCp === 'function') {
+      actions.gainCp(plIdx, amt);
+      return;
+    }
+    if (actions && typeof actions.setCp === 'function') {
+      actions.setCp(function (prev) {
+        var next = Array.isArray(prev) ? prev.slice() : [0, 0];
+        next[plIdx] = (next[plIdx] || 0) + amt;
+        return next;
+      });
+    }
+    if (state && Array.isArray(state.cp)) state.cp[plIdx] = (state.cp[plIdx] || 0) + amt;
+    if (ctx && Array.isArray(ctx.cp) && ctx.cp !== (state && state.cp)) {
+      ctx.cp[plIdx] = (ctx.cp[plIdx] || 0) + amt;
+    }
+  }
+
   function markWeDpDiscountIfUsed(u, state, ctx) {
     if (!u) return;
     var R = WH.rules || {};
     var arm = (ctx && ctx.arm) || (state && state.arm) || [];
     var side = arm[u.p];
     var bt = getBT(state, ctx);
-    if (!side || side.f !== 'worldeaters' || /\bBlood Legions\b/i.test(u.kw || '') || side.dpSlaughterRound === bt.round) return;
+    if (!side) return;
+    if (side.f === 'imperialknights' && u.name === 'Canis Rex') {
+      var curT0 = getTNo(state, ctx);
+      if (u.freebladeTurn !== curT0) u.freebladeTurn = curT0;
+      return;
+    }
+    if (side.f === 'votann') {
+      var unitsLov = (ctx && ctx.units) || (state && state.units) || [];
+      if (side.utharGrimRound !== bt.round) {
+        var nearUthar = unitsLov.some(function (z) {
+          return z && z.p === u.p && z.status === 'placed' && z.name === '\u00dbthar the Destined' &&
+            (z.id === u.id || (R.edU && R.edU(u, z, ctx) <= 12 + 1e-9));
+        });
+        if (nearUthar) syncArmPatch(state, ctx, u.p, { utharGrimRound: bt.round });
+      }
+      return;
+    }
+    if (side.f !== 'worldeaters' || /\bBlood Legions\b/i.test(u.kw || '') || side.dpSlaughterRound === bt.round) return;
     var units = (ctx && ctx.units) || (state && state.units) || [];
     var nearDp = units.some(function (z) {
       return z && z.p === u.p && z.status === 'placed' && z.name === 'Daemon Prince of Khorne' &&
@@ -369,6 +406,161 @@
     var rolled = sideWe.btpRolledKills || {};
     return (units || []).filter(function (eu) {
       return eu && eu.p !== pIdx && (eu.status === 'destroyed' || !(eu.models && eu.models.length)) && !rolled[eu.id];
+    });
+  }
+
+  /* ---- Self-Contained 11e Imperial Knights & Chaos Knights Helpers ---- */
+
+  var IK_DEEDS_DEF = {
+    lay_low_tyrant: {
+      id: 'lay_low_tyrant',
+      name: 'Lay Low the Tyrant',
+      desc: 'Select 1 enemy Character; fulfilled when that Character is destroyed (+2 CP & Honoured).'
+    },
+    reclaim_realm: {
+      id: 'reclaim_realm',
+      name: 'Reclaim the Realm',
+      desc: 'Fulfilled at the end of opponent\u2019s turn if you control more Objectives than opponent (+2 CP & Honoured).'
+    },
+    reap_tally: {
+      id: 'reap_tally',
+      name: 'Reap a Great Tally',
+      desc: 'Fulfilled at end of battle round if enemy units destroyed exceed the battle round number (+2 CP & Honoured).'
+    }
+  };
+
+  var IK_QUALITIES_DEF = {
+    martial_valour: {
+      id: 'martial_valour',
+      name: 'Martial Valour',
+      desc: 'Re-roll Hit rolls of 1 and Wound rolls of 1 in shooting and melee.'
+    },
+    eager_challenge: {
+      id: 'eager_challenge',
+      name: 'Eager for the Challenge',
+      desc: '+2" Move and +1 to Advance and Charge rolls.'
+    },
+    unsullied_legacy: {
+      id: 'unsullied_legacy',
+      name: 'Unsullied Legacy',
+      desc: '+2 Objective Control and improve Leadership by 1.'
+    }
+  };
+
+  var IK_BONDSMAN_DEF = {
+    'Knight Paladin': { id: 'paladin', label: "Paladin's Duty ([Lethal Hits] & melee [Lance])" },
+    'Knight Errant': { id: 'errant', label: "Errant's Duty ([Assault] & Charge after Advance)" },
+    'Knight Crusader': { id: 'crusader', label: "Crusader's Duty (+1 to ranged Hit rolls)" },
+    'Knight Gallant': { id: 'gallant', label: "Gallant's Duty (re-roll Charge & melee Hit rolls)" },
+    'Knight Warden': { id: 'warden', label: "Warden's Duty (-1 incoming Damage, min 1)" },
+    'Knight Preceptor': { id: 'preceptor', label: "Preceptor's Duty (re-roll melee Wound 1s / all vs Character)" },
+    'Knight Defender': { id: 'defender', label: "Defender's Duty (-1 incoming Damage, min 1)" }
+  };
+
+  var CK_DREAD_DEF = {
+    darkness: { id: 'darkness', name: 'Darkness', desc: 'Chaos Knights models have Stealth (Benefit of Cover vs ranged).' },
+    doom: { id: 'doom', name: 'Doom', desc: '+1 to Wound rolls against Battle-shocked targets.' },
+    despair: { id: 'despair', name: 'Despair (Aura)', desc: 'Additional -1 Ld within Dread Aura (-2 Ld total with Deathly Terror).' },
+    dismay: { id: 'dismay', name: 'Dismay (Aura)', desc: 'Enemies Below Starting Strength within Dread Aura test Battle-shock.' },
+    delirium: { id: 'delirium', name: 'Delirium (Aura)', desc: 'Enemies Below Half-strength within Dread Aura take D3 MW on failed BS.' },
+    dominion: { id: 'dominion', name: 'Dominion', desc: '+3" range to Chaos Knights Aura abilities (9" \u2192 12").' }
+  };
+
+  var CK_MALEFIC_MODES = [
+    ['diabolic_lh', 'Diabolic Power: [Lethal Hits]'],
+    ['diabolic_sh', 'Diabolic Power: [Sustained Hits 1]'],
+    ['hunger', 'Unholy Hunger: +3" Move'],
+    ['fortitude', 'Unnatural Fortitude: 5++ Invuln & 6+ FNP']
+  ];
+
+  function ikCheckDeedReady(pIdx, sideIk, units, bt, state, ctx, actions) {
+    if (!sideIk || sideIk.f !== 'imperialknights' || sideIk.ikHonoured) return { ready: false, reason: '' };
+    var deed = sideIk.ikDeed || 'lay_low_tyrant';
+    var enemies = (units || []).filter(function (u) { return u && u.p !== pIdx; });
+    if (deed === 'lay_low_tyrant') {
+      var chars = enemies.filter(function (u) { return /Character/i.test(u.kw || '') || !!u.ldr; });
+      var chosen = sideIk.ikTyrantId
+        ? enemies.find(function (u) { return u.id === sideIk.ikTyrantId; })
+        : chars[0];
+      if (chosen && (chosen.status === 'destroyed' || !(chosen.models && chosen.models.length))) {
+        return { ready: true, reason: chosen.label + ' has been slain!' };
+      }
+      if (!chars.length && enemies.some(function (u) { return u.status === 'destroyed' || !(u.models && u.models.length); })) {
+        return { ready: true, reason: 'Enemy leader slain!' };
+      }
+      return { ready: false, reason: chosen ? ('Target: ' + chosen.label) : 'Destroy enemy Character' };
+    }
+    if (deed === 'reclaim_realm') {
+      var cc = ctrlOf(state, ctx, actions);
+      var myCnt = cc.filter(function (o) { return o && o.h === pIdx; }).length;
+      var opCnt = cc.filter(function (o) { return o && o.h === (1 - pIdx); }).length;
+      if (myCnt > opCnt) return { ready: true, reason: 'Controlling ' + myCnt + ' vs ' + opCnt + ' Objectives!' };
+      return { ready: false, reason: 'Objectives: ' + myCnt + ' vs ' + opCnt };
+    }
+    if (deed === 'reap_tally') {
+      var deadCnt = enemies.filter(function (u) { return u.status === 'destroyed' || !(u.models && u.models.length); }).length;
+      if (deadCnt > (bt.round || 1)) return { ready: true, reason: deadCnt + ' enemy units destroyed (> Round ' + (bt.round || 1) + ')!' };
+      return { ready: false, reason: deadCnt + '/' + ((bt.round || 1) + 1) + ' destroyed' };
+    }
+    return { ready: false, reason: '' };
+  }
+
+  function ckDefaultDreadsFor(sideCk, round) {
+    var r = round || 1;
+    if (sideCk && sideCk.ckDreads && Object.keys(sideCk.ckDreads).length) return sideCk.ckDreads;
+    var out = { darkness: true };
+    if (hasDet(sideCk, 'Traitoris Lance')) out.doom = true;
+    if (r >= 3) { out.doom = true; out.despair = true; }
+    if (r >= 5) out.dominion = true;
+    return out;
+  }
+
+  function ckMaxDreadsFor(sideCk, round) {
+    var r = round || 1;
+    var slots = 1 + (hasDet(sideCk, 'Traitoris Lance') ? 1 : 0);
+    if (r >= 3) slots += 1;
+    if (r >= 5) slots += 1;
+    return slots;
+  }
+
+  /* ---- Self-Contained 11e Leagues of Votann Helpers (Prioritised Efficiency & Yield Points) ---- */
+
+  function lovStanceOf(sideLov) {
+    if (!sideLov || sideLov.f !== 'votann') return 'hostile';
+    if (sideLov.votannStance === 'fortify' || sideLov.votannStance === 'hostile') return sideLov.votannStance;
+    return (sideLov.yp || 0) >= 7 ? 'fortify' : 'hostile';
+  }
+
+  function lovComputeObjYp(pIdx, sideLov, units, bt, state, ctx, actions) {
+    var cc = ctrlOf(state, ctx, actions);
+    var objs = normTerrain(ctx).obj || [];
+    var hObj = AI().homeObj ? AI().homeObj(Object.assign({}, ctx, { aiPlayer: pIdx })) : null;
+    var myTotal = 0, oppTotal = 0, myOutside = 0, heldHome = false;
+    objs.forEach(function (o, i) {
+      var h = cc[i] ? cc[i].h : null;
+      if (h === pIdx) {
+        myTotal++;
+        if (hObj && o === hObj) heldHome = true;
+        else myOutside++;
+      } else if (h === 1 - pIdx) {
+        oppTotal++;
+      }
+    });
+    var r = (bt && bt.round) || 1;
+    var objYp = (heldHome ? 1 : 0) +
+      (r >= 2 ? ((myOutside >= 1 ? 1 : 0) + (myOutside >= 2 ? 1 : 0) + (myTotal > oppTotal ? 1 : 0)) : 0);
+    var memnyrBonus = (units || []).some(function (u) {
+      return u && u.p === pIdx && u.status === 'placed' && hasU(u, 'Memnyr Strategist') &&
+        objs.some(function (o, i) { return cc[i] && cc[i].h === pIdx && (u.models || []).some(function (m) { return WH.mapsAPI && WH.mapsAPI.objIn && WH.mapsAPI.objIn(m, o, normTerrain(ctx)); }); });
+    }) ? 1 : 0;
+    return { objYp: objYp, memnyrBonus: memnyrBonus, total: objYp + memnyrBonus };
+  }
+
+  function lovPendingNeedgaardKills(pIdx, sideLov, units) {
+    if (!sideLov || sideLov.f !== 'votann' || !hasDet(sideLov, 'Needga\u00e2rd Oathband')) return [];
+    var tallied = sideLov.ypTalliedKills || {};
+    return (units || []).filter(function (eu) {
+      return eu && eu.p !== pIdx && (eu.status === 'destroyed' || !(eu.models && eu.models.length)) && !tallied[eu.id];
     });
   }
 
@@ -892,6 +1084,500 @@
     </div>`;
   }
 
+  function ikPanel(params, opts) {
+    var o = opts || {};
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {};
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var units = ctx.units || state.units || [];
+    var btIk = getBT(state, ctx);
+    var ap = getAP(state, ctx);
+    var phase = getPhase(state, ctx);
+    var ai = !!state.ai;
+    var compact = !!o.compact;
+
+    var pIdx = o.playerIdx != null
+      ? o.playerIdx
+      : ((arm[ap] && arm[ap].f === 'imperialknights' && !(ai && ap === 1))
+          ? ap
+          : ([0, 1].find(function (idx) { return arm[idx] && arm[idx].f === 'imperialknights' && !(ai && idx === 1); })));
+    if (pIdx == null || !arm[pIdx] || arm[pIdx].f !== 'imperialknights') return null;
+
+    var sideIk = arm[pIdx];
+    var ikHooks = R.getFactionHooks ? R.getFactionHooks('imperialknights') : null;
+    var deedsTbl = (ikHooks && ikHooks.OATH_DEEDS) || IK_DEEDS_DEF;
+    var qualsTbl = (ikHooks && ikHooks.OATH_QUALITIES) || IK_QUALITIES_DEF;
+    var bmTbl = (ikHooks && ikHooks.BONDSMAN_EFFECTS) || IK_BONDSMAN_DEF;
+
+    var curDeed = sideIk.ikDeed || 'lay_low_tyrant';
+    var curQual = sideIk.ikQuality || 'martial_valour';
+    var honoured = !!sideIk.ikHonoured;
+    var isCompanions = hasDet(sideIk, 'Questoris Companions');
+    var isSpearhead = hasDet(sideIk, 'Spearhead-At-Arms');
+    var bmRange = isSpearhead ? 15 : 12;
+    var bmCap = isSpearhead ? 2 : 1;
+
+    var enemyChars = units.filter(function (u) {
+      return u && u.p !== pIdx && (/Character/i.test(u.kw || '') || !!u.ldr);
+    });
+    var deedCheck = ikCheckDeedReady(pIdx, sideIk, units, btIk, state, ctx, actions);
+
+    var questorisPlaced = units.filter(function (u) {
+      return u && u.p === pIdx && u.status === 'placed' && (u.models || []).length && bmTbl[u.name];
+    });
+    var armigersPlaced = units.filter(function (u) {
+      return u && u.p === pIdx && u.status === 'placed' && (u.models || []).length && /Armiger/i.test(u.kw || '');
+    });
+    var bondedArmigers = armigersPlaced.filter(function (a) { return a.bondsmanRound === btIk.round && a.bondsmanType; });
+
+    var canis = units.find(function (u) {
+      return u && u.p === pIdx && u.status === 'placed' && (u.models || []).length && u.name === 'Canis Rex' && !u.chainbreakerUsed;
+    });
+    var shockedNearCanis = canis
+      ? units.filter(function (u) {
+          return u && u.p === pIdx && u.status === 'placed' && u.bs && (!R.edU || R.edU(canis, u, ctx) <= 12 + 1e-9);
+        })
+      : [];
+
+    return html`<div>
+      <div className="row" style=${{ alignItems: 'center', marginTop: compact ? '6px' : '0' }}>
+        <h3 style=${{ margin: 0 }}>Code Chivalric (R${btIk.round})</h3>
+        <span className=${'chip' + (honoured ? ' y' : '')} style=${{ padding: '1px 7px', fontWeight: 700 }}>
+          ${honoured ? '\u2605 Honoured' : 'Oath Sworn'}
+        </span>
+      </div>
+
+      ${!compact ? html`<p className="mute" style=${{ margin: '4px 0' }}>
+        Choose your Chivalric Quality and Deed. Fulfilling your Deed makes your army <b>Honoured</b> and immediately awards <b>+2 CP</b>.
+      </p>` : null}
+
+      <div className="step" style=${{ borderLeftColor: (!honoured && deedCheck.ready) ? 'var(--ok)' : 'var(--ink)', margin: '5px 0' }}>
+        <label style=${{ marginBottom: '4px' }}>
+          <b>Chivalric Quality (Army-Wide):</b>
+          <select style=${{ marginTop: '2px' }} value=${curQual} onChange=${function (e) {
+            var v = e.target.value;
+            syncArmPatch(state, ctx, pIdx, { ikQuality: v });
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' adopts Code Chivalric Quality: ' + ((qualsTbl[v] && qualsTbl[v].name) || v) + '.');
+          }}>
+            ${Object.keys(qualsTbl).map(function (qk) {
+              var q = qualsTbl[qk];
+              return html`<option key=${qk} value=${qk}>${q.name} \u2014 ${q.desc}</option>`;
+            })}
+          </select>
+        </label>
+
+        ${honoured && isCompanions ? html`<label style=${{ marginTop: '4px', marginBottom: '4px' }}>
+          <b>Heroes of Legend (2nd Honoured Quality):</b>
+          <select style=${{ marginTop: '2px' }} value=${sideIk.ikExtraQuality || ''} onChange=${function (e) {
+            var v = e.target.value;
+            syncArmPatch(state, ctx, pIdx, { ikExtraQuality: v });
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' unlocks 2nd Chivalric Quality: ' + ((qualsTbl[v] && qualsTbl[v].name) || 'none') + '.');
+          }}>
+            <option value="">(select 2nd Quality)</option>
+            ${Object.keys(qualsTbl).filter(function (qk) { return qk !== curQual; }).map(function (qk) {
+              var q = qualsTbl[qk];
+              return html`<option key=${qk} value=${qk}>${q.name} \u2014 ${q.desc}</option>`;
+            })}
+          </select>
+        </label>` : null}
+
+        ${!honoured ? html`<div>
+          <label style=${{ marginTop: '4px' }}>
+            <b>Oath Deed (+2 CP when fulfilled):</b>
+            <select style=${{ marginTop: '2px' }} value=${curDeed} onChange=${function (e) {
+              var v = e.target.value;
+              syncArmPatch(state, ctx, pIdx, { ikDeed: v });
+              forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' swears Deed: ' + ((deedsTbl[v] && deedsTbl[v].name) || v) + '.');
+            }}>
+              ${Object.keys(deedsTbl).map(function (dk) {
+                var d = deedsTbl[dk];
+                return html`<option key=${dk} value=${dk}>${d.name} \u2014 ${d.desc}</option>`;
+              })}
+            </select>
+          </label>
+
+          ${curDeed === 'lay_low_tyrant' && enemyChars.length > 1 ? html`<label style=${{ marginTop: '4px' }}>
+            <b>Nominated Enemy Tyrant:</b>
+            <select style=${{ marginTop: '2px' }} value=${sideIk.ikTyrantId || enemyChars[0].id} onChange=${function (e) {
+              syncArmPatch(state, ctx, pIdx, { ikTyrantId: e.target.value });
+              forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' nominates enemy Tyrant for Lay Low the Tyrant.');
+            }}>
+              ${enemyChars.map(function (ec) {
+                return html`<option key=${ec.id} value=${ec.id}>${ec.label}${ec.status === 'destroyed' ? ' (slain!)' : ''}</option>`;
+              })}
+            </select>
+          </label>` : null}
+
+          <button className=${'u' + (deedCheck.ready ? ' sg' : '')}
+            style=${{ marginTop: '6px', fontWeight: deedCheck.ready ? 700 : 600 }}
+            onClick=${function () {
+              syncArmPatch(state, ctx, pIdx, { ikHonoured: true, ikHonouredRound: btIk.round });
+              gainCpFallback(pIdx, 2, state, ctx, actions);
+              forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' fulfills ' + ((deedsTbl[curDeed] && deedsTbl[curDeed].name) || 'Oath') + ' \u2192 Army is HONOURED (+2 CP)!');
+            }}>
+            ${deedCheck.ready ? '\u26a1 Claim Honoured Oath (+2 CP): ' + deedCheck.reason : 'Mark Deed Fulfilled \u2192 Become Honoured (+2 CP)'}
+            ${!deedCheck.ready && deedCheck.reason ? html` <small className="mute">(${deedCheck.reason})</small>` : null}
+          </button>
+        </div>` : html`<small className="ok" style=${{ display: 'block', marginTop: '4px' }}>
+          \u2714 Army is Honoured (+2 CP claimed in Round ${sideIk.ikHonouredRound || btIk.round}).
+        </small>`}
+      </div>
+
+      ${(phase === 'Command' && ap === pIdx && questorisPlaced.length && armigersPlaced.length) ? html`<div className="step" style=${{ margin: '5px 0' }}>
+        <b>Bondsman Duties (${bmRange}"${isSpearhead ? ', up to 2 Armigers each' : ''})</b>
+        ${questorisPlaced.map(function (q) {
+          var bmSpec = bmTbl[q.name];
+          var usedCnt = q.bondsmanUsedRound === btIk.round ? (q.bondsmanCount || 0) : 0;
+          var inRangeArmigers = armigersPlaced.filter(function (a) {
+            return (!R.edU || R.edU(q, a, ctx) <= bmRange + 1e-9);
+          });
+          return html`<div key=${'bm_' + q.id} style=${{ marginTop: '4px', paddingTop: '4px', borderTop: '1px dotted rgba(128,128,128,0.25)' }}>
+            <div style=${{ fontSize: '12px' }}>
+              <b>${q.label}</b> <small className="mute">(${usedCnt}/${bmCap}) \u2014 ${bmSpec.label}</small>
+            </div>
+            ${usedCnt >= bmCap
+              ? html`<small className="ok">\u2714 Bondsman duty assigned this round.</small>`
+              : inRangeArmigers.length
+                ? inRangeArmigers.map(function (a) {
+                    var already = a.bondsmanRound === btIk.round && a.bondsmanType === bmSpec.id;
+                    return html`<button key=${'bma_' + q.id + '_' + a.id}
+                      className=${'u' + (already ? ' act' : ' sg')}
+                      disabled=${already}
+                      onClick=${function () {
+                        a.bondsmanRound = btIk.round;
+                        a.bondsmanType = bmSpec.id;
+                        q.bondsmanUsedRound = btIk.round;
+                        q.bondsmanCount = usedCnt + 1;
+                        forcePanelRefresh(state, ctx, actions, pl(pIdx) + ': ' + q.label + ' binds ' + a.label + ' with ' + bmSpec.label + '!');
+                      }}>
+                      ${already ? '\u2714 Bound: ' : '\u26a1 Bind '}${a.label}
+                    </button>`;
+                  })
+                : html`<small className="mute">No friendly Armiger within ${bmRange}".</small>`}
+          </div>`;
+        })}
+      </div>` : (bondedArmigers.length ? html`<div className="step" style=${{ margin: '5px 0' }}>
+        <b>Active Bondsman Duties:</b>
+        ${bondedArmigers.map(function (a) {
+          return html`<div key=${'bms_' + a.id} style=${{ fontSize: '11.5px' }}>
+            \u2714 <b>${a.label}:</b> ${a.bondsmanType} duty
+          </div>`;
+        })}
+      </div>` : null)}
+
+      ${shockedNearCanis.length ? html`<div className="step" style=${{ borderLeftColor: 'var(--ok)', margin: '5px 0' }}>
+        <b>Chainbreaker (${canis.label}, once/battle)</b>
+        ${shockedNearCanis.map(function (su) {
+          return html`<button key=${'cbk_' + su.id} className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () {
+              canis.chainbreakerUsed = true;
+              su.bs = false;
+              forcePanelRefresh(state, ctx, actions, pl(pIdx) + ': Canis Rex (Chainbreaker) clears Battle-shock on ' + su.label + '!');
+            }}>\u26a1 Clear Battle-shock: ${su.label}</button>`;
+        })}
+      </div>` : null}
+    </div>`;
+  }
+
+  function ckPanel(params, opts) {
+    var o = opts || {};
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {};
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var units = ctx.units || state.units || [];
+    var btCk = getBT(state, ctx);
+    var ap = getAP(state, ctx);
+    var phase = getPhase(state, ctx);
+    var ai = !!state.ai;
+    var compact = !!o.compact;
+
+    var pIdx = o.playerIdx != null
+      ? o.playerIdx
+      : ((arm[ap] && arm[ap].f === 'chaosknights' && !(ai && ap === 1))
+          ? ap
+          : ([0, 1].find(function (idx) { return arm[idx] && arm[idx].f === 'chaosknights' && !(ai && idx === 1); })));
+    if (pIdx == null || !arm[pIdx] || arm[pIdx].f !== 'chaosknights') return null;
+
+    var sideCk = arm[pIdx];
+    var ckHooks = R.getFactionHooks ? R.getFactionHooks('chaosknights') : null;
+    var dreadTbl = (ckHooks && ckHooks.DREAD_ABILITIES) || CK_DREAD_DEF;
+    var curDreads = ckDefaultDreadsFor(sideCk, btCk.round);
+    var activeKeys = Object.keys(curDreads).filter(function (k) { return curDreads[k]; });
+    var maxSlots = ckMaxDreadsFor(sideCk, btCk.round);
+    var auraRange = 9 + (curDreads.dominion ? 3 : 0);
+
+    var isInfernal = hasDet(sideCk, 'Infernal Lance');
+    var isHoundpack = hasDet(sideCk, 'Houndpack Lance');
+    var myPlaced = units.filter(function (u) { return u && u.p === pIdx && u.status === 'placed' && (u.models || []).length; });
+    var enemiesPlaced = units.filter(function (u) { return u && u.p !== pIdx && u.status === 'placed' && (u.models || []).length; });
+    var ruinators = myPlaced.filter(function (u) { return u.name === 'Knight Ruinator'; });
+
+    var enemiesInDread = enemiesPlaced.filter(function (eu) {
+      return myPlaced.some(function (mu) { return R.edU && R.edU(mu, eu, ctx) <= auraRange + 1e-9; });
+    });
+
+    return html`<div>
+      <div className="row" style=${{ alignItems: 'center', marginTop: compact ? '6px' : '0' }}>
+        <h3 style=${{ margin: 0 }}>Harbingers of Dread (R${btCk.round})</h3>
+        <span className="chip y" style=${{ padding: '1px 7px', fontWeight: 700 }}>
+          Aura ${auraRange}" \u00b7 ${activeKeys.length}/${maxSlots}
+        </span>
+      </div>
+
+      <small className="mute" style=${{ display: 'block', margin: '3px 0' }}>
+        Deathly Terror: \u2212${curDreads.despair ? 2 : 1} Ld within ${auraRange}".
+        ${enemiesInDread.length
+          ? (' In Dread range: ' + enemiesInDread.map(function (e) { return e.label; }).join(', ') + '.')
+          : ' (No enemy currently within ' + auraRange + '".)'}
+      </small>
+
+      <div className="step" style=${{ margin: '5px 0' }}>
+        <small className="mute" style=${{ display: 'block', marginBottom: '3px' }}>
+          Active Dread Abilities (up to ${maxSlots} in Round ${btCk.round}${hasDet(sideCk, 'Traitoris Lance') ? ' incl. Traitoris Lance' : ''}):
+        </small>
+        ${Object.keys(dreadTbl).map(function (dk) {
+          var d = dreadTbl[dk];
+          var isOn = !!curDreads[dk];
+          return html`<button key=${dk}
+            className=${'u' + (isOn ? ' act sg' : '')}
+            onClick=${function () {
+              var next = Object.assign({}, curDreads);
+              if (isOn) {
+                delete next[dk];
+              } else {
+                var keysNow = Object.keys(next).filter(function (k) { return next[k]; });
+                if (keysNow.length >= maxSlots && keysNow.length > 0) {
+                  delete next[keysNow[0]];
+                }
+                next[dk] = true;
+              }
+              syncArmPatch(state, ctx, pIdx, { ckDreads: next });
+              forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' Harbingers of Dread: ' + (Object.keys(next).filter(function (k) { return next[k]; }).map(function (k) { return dreadTbl[k].name; }).join(', ') || 'none') + '.');
+            }}>
+            ${isOn ? '\u2714 ' : ''}${d.name} <small className="mute">\u2014 ${d.desc}</small>
+          </button>`;
+        })}
+      </div>
+
+      ${isInfernal && myPlaced.length ? html`<div className="step" style=${{ borderLeftColor: (phase === 'Command' && ap === pIdx) ? 'var(--ok)' : 'var(--ink)', margin: '5px 0' }}>
+        <b>Malefic Surge (Infernal Lance)</b>
+        <small className="mute" style=${{ display: 'block', marginBottom: '4px' }}>
+          Command Phase: pass a 2D6 Leadership test (fail = D3 Mortal Wounds) to Empower each Knight for Round ${btCk.round}:
+        </small>
+        ${myPlaced.map(function (ku) {
+          var surged = ku.maleficRound === btCk.round;
+          var curMode = ku.maleficPendingMode || ku.maleficChoice || 'diabolic_lh';
+          return html`<div key=${'ms_' + ku.id} style=${{ marginTop: '4px', paddingTop: '4px', borderTop: '1px dotted rgba(128,128,128,0.25)' }}>
+            <div style=${{ fontSize: '12px', display: 'flex', justifyContent: 'space-between' }}>
+              <b>${ku.label}</b>
+              ${surged ? html`<small className="ok">\u2714 ${ku.maleficChoice}</small>` : null}
+            </div>
+            ${!surged && phase === 'Command' && ap === pIdx ? html`<div style=${{ marginTop: '3px' }}>
+              <select value=${curMode} onChange=${function (e) {
+                ku.maleficPendingMode = e.target.value;
+                forcePanelRefresh(state, ctx, actions, ku.label + ' Malefic Surge mode selected.');
+              }}>
+                ${CK_MALEFIC_MODES.map(function (m) {
+                  return html`<option key=${m[0]} value=${m[0]}>${m[1]}</option>`;
+                })}
+              </select>
+              <button className="u sg" style=${{ marginTop: '3px', fontWeight: 700 }}
+                onClick=${function () {
+                  var d1 = R.r6 ? R.r6() : (1 + Math.floor(Math.random() * 6));
+                  var d2 = R.r6 ? R.r6() : (1 + Math.floor(Math.random() * 6));
+                  var ldNeed = R.Ldn ? R.Ldn(ku, ctx) : 6;
+                  var pass = (d1 + d2) >= ldNeed;
+                  ku.maleficRound = btCk.round;
+                  ku.maleficChoice = curMode;
+                  var mwTaken = 0;
+                  if (!pass && ku.models && ku.models.length) {
+                    var rawMw = R.rx ? R.rx('D3').t : (1 + Math.floor(Math.random() * 3));
+                    var fnpVal = R.fnpOf ? R.fnpOf(ku, true, ctx) : null;
+                    if (R.applyDamagePackets11e) {
+                      var dmgRes = R.applyDamagePackets11e(ku.models, [{ dmg: rawMw, isMW: true, cap1: false }], fnpVal);
+                      mwTaken = dmgRes.lostWounds;
+                      if (dmgRes.models.length) ku.models = dmgRes.models;
+                      else { ku.models = []; ku.status = 'destroyed'; }
+                    } else {
+                      var m0 = ku.models[0];
+                      var mxW = R.Wof ? R.Wof(ku, 0) : 14;
+                      var nextW = Math.max(0, (m0.w != null ? m0.w : mxW) - rawMw);
+                      mwTaken = rawMw;
+                      if (nextW > 0) ku.models = [Object.assign({}, m0, { w: nextW })];
+                      else { ku.models = []; ku.status = 'destroyed'; }
+                    }
+                  }
+                  forcePanelRefresh(
+                    state,
+                    ctx,
+                    actions,
+                    pl(pIdx) + ' Malefic Surge (' + ku.label + '): rolled ' + d1 + '+' + d2 + '=' + (d1 + d2) +
+                    (pass ? ' (passed!)' : (' (failed Ld ' + ldNeed + '+: suffered ' + mwTaken + ' MW)')) +
+                    ' \u2192 Empowered (' + curMode + ')!'
+                  );
+                }}>\u26a1 Surge ${ku.label} (Roll 2D6 Ld)</button>
+            </div>` : null}
+          </div>`;
+        })}
+      </div>` : null}
+
+      ${isHoundpack && enemiesPlaced.length ? html`<div className="step" style=${{ margin: '5px 0' }}>
+        <b>Marked Prey (Houndpack Lance)</b>
+        <select style=${{ marginTop: '3px' }} value=${sideCk.markedPreyId || ''} onChange=${function (e) {
+          var v = e.target.value;
+          var tUnit = enemiesPlaced.find(function (z) { return z.id === v; });
+          syncArmPatch(state, ctx, pIdx, { markedPreyId: v });
+          forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' marks ' + (tUnit ? tUnit.label : 'prey') + ' for Houndpack War Dogs ([Sustained Hits 1])!');
+        }}>
+          <option value="">(select Marked Prey for War Dogs)</option>
+          ${enemiesPlaced.map(function (eu) {
+            return html`<option key=${eu.id} value=${eu.id}>${eu.label}</option>`;
+          })}
+        </select>
+      </div>` : null}
+
+      ${ruinators.length && enemiesPlaced.length ? html`<div className="step" style=${{ margin: '5px 0' }}>
+        <b>Methodical Destruction (Knight Ruinator)</b>
+        ${ruinators.map(function (ru) {
+          return html`<label key=${'ruin_' + ru.id} style=${{ marginTop: '3px' }}>
+            ${ru.label} victim:
+            <select value=${ru.victimId || ''} onChange=${function (e) {
+              ru.victimId = e.target.value;
+              forcePanelRefresh(state, ctx, actions, ru.label + ' locks onto chosen victim for Methodical Destruction (re-roll Hit 1s & Wound 1s)!');
+            }}>
+              <option value="">(auto: Monster/Vehicle/Character)</option>
+              ${enemiesPlaced.map(function (eu) {
+                return html`<option key=${eu.id} value=${eu.id}>${eu.label}</option>`;
+              })}
+            </select>
+          </label>`;
+        })}
+      </div>` : null}
+    </div>`;
+  }
+
+  function lovPanel(params, opts) {
+    var o = opts || {};
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {};
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var units = ctx.units || state.units || [];
+    var btLov = getBT(state, ctx);
+    var ap = getAP(state, ctx);
+    var phase = getPhase(state, ctx);
+    var ai = !!state.ai;
+    var compact = !!o.compact;
+
+    var pIdx = o.playerIdx != null
+      ? o.playerIdx
+      : ((arm[ap] && arm[ap].f === 'votann' && !(ai && ap === 1))
+          ? ap
+          : ([0, 1].find(function (idx) { return arm[idx] && arm[idx].f === 'votann' && !(ai && idx === 1); })));
+    if (pIdx == null || !arm[pIdx] || arm[pIdx].f !== 'votann') return null;
+
+    var sideLov = arm[pIdx];
+    var ypNow = sideLov.yp || 0;
+    var stanceNow = lovStanceOf(sideLov);
+    var isMerc = hasDet(sideLov, 'Mercenary Oathband');
+    var isNeedgaard = hasDet(sideLov, 'Needga\u00e2rd Oathband');
+    var cmdObjInfo = lovComputeObjYp(pIdx, sideLov, units, btLov, state, ctx, actions);
+    var claimedThisTurn = sideLov.ypClaimedTurn === getTNo(state, ctx);
+    var canClaimCmdYp = phase === 'Command' && ap === pIdx && !claimedThisTurn && cmdObjInfo.total > 0;
+    var pendKills = lovPendingNeedgaardKills(pIdx, sideLov, units);
+
+    var grim = units.find(function (u) {
+      return u && u.p === pIdx && u.status === 'placed' && (u.models || []).length && hasU(u, 'Grimnyr') && !u.grimRegardUsed;
+    });
+    var bsNearGrim = grim
+      ? units.filter(function (u) {
+          return u && u.p === pIdx && u.status === 'placed' && u.bs && (!R.edU || R.edU(grim, u, ctx) <= 12 + 1e-9);
+        })
+      : [];
+
+    return html`<div>
+      <div className="row" style=${{ alignItems: 'center', marginTop: compact ? '6px' : '0' }}>
+        <h3 style=${{ margin: 0 }}>Prioritised Efficiency</h3>
+        <span className="chip y" style=${{ padding: '1px 7px', fontWeight: 700 }}>YP: ${ypNow}</span>
+      </div>
+
+      <div className="step" style=${{ borderLeftColor: (canClaimCmdYp || pendKills.length) ? 'var(--ok)' : 'var(--ink)', margin: '5px 0' }}>
+        <b>${stanceNow === 'fortify' ? '\u26e8 Fortify Takeover (7+ YP)' : '\u2694 Hostile Acquisition (<7 YP)'}</b><br/>
+        <small className="mute">
+          ${stanceNow === 'fortify'
+            ? '+1 Hit while holding a controlled Objective; incoming S > T attacks suffer -1 to Wound on non-Vehicles.'
+            : '+1 Hit vs enemies on Objectives; re-roll Advance & Charge rolls.'}
+        </small>
+
+        ${canClaimCmdYp ? html`<button className="u sg" style=${{ marginTop: '5px', fontWeight: 700 }}
+          onClick=${function () {
+            var nextYp = (sideLov.yp || 0) + cmdObjInfo.total;
+            var nextSt = nextYp >= 7 ? 'fortify' : 'hostile';
+            syncArmPatch(state, ctx, pIdx, { yp: nextYp, votannStance: nextSt, ypClaimedTurn: getTNo(state, ctx) });
+            forcePanelRefresh(
+              state,
+              ctx,
+              actions,
+              pl(pIdx) + ' earns +' + cmdObjInfo.total + ' Yield Point(s) from Objectives' +
+              (cmdObjInfo.memnyrBonus ? ' (incl. Memnyr Strategist)' : '') +
+              ' \u2192 Total ' + nextYp + ' YP (' + (nextSt === 'fortify' ? 'Fortify Takeover' : 'Hostile Acquisition') + ')!'
+            );
+          }}>
+          \u26a1 Claim Command Phase YP (+${cmdObjInfo.total} YP)
+        </button>` : null}
+
+        ${isNeedgaard && pendKills.length ? pendKills.map(function (eu) {
+          return html`<button key=${'ngk_' + eu.id} className="u sg" style=${{ marginTop: '3px', fontWeight: 700 }}
+            onClick=${function () {
+              var nextT = Object.assign({}, sideLov.ypTalliedKills || {});
+              nextT[eu.id] = true;
+              var nextYp = (sideLov.yp || 0) + 1;
+              var nextSt = sideLov.votannStance || (nextYp >= 7 ? 'fortify' : 'hostile');
+              syncArmPatch(state, ctx, pIdx, { yp: nextYp, ypTalliedKills: nextT, votannStance: nextYp >= 7 ? 'fortify' : nextSt });
+              forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' (Needga\u00e2rd Oathband) gains +1 YP for destroying ' + eu.label + ' (' + nextYp + ' YP)!');
+            }}>
+            \u26a1 Martial Leverage (+1 YP): ${eu.label} slain!
+          </button>`;
+        }) : null}
+
+        <div className="btns" style=${{ marginTop: '5px' }}>
+          <button onClick=${function () {
+            var nextYp = (sideLov.yp || 0) + 1;
+            var nextSt = nextYp >= 7 ? 'fortify' : 'hostile';
+            syncArmPatch(state, ctx, pIdx, { yp: nextYp, votannStance: nextSt });
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' gains +1 YP (' + nextYp + ' YP \u2014 ' + (nextSt === 'fortify' ? 'Fortify Takeover' : 'Hostile Acquisition') + ').');
+          }}>+1 YP</button>
+          <button disabled=${ypNow < 1} onClick=${function () {
+            var nextYp = Math.max(0, (sideLov.yp || 0) - 1);
+            var nextSt = nextYp >= 7 ? 'fortify' : 'hostile';
+            syncArmPatch(state, ctx, pIdx, { yp: nextYp, votannStance: nextSt });
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' spends 1 YP (' + nextYp + ' YP remaining).');
+          }}>Spend 1 YP</button>
+          ${isMerc ? html`<button className="u sg" disabled=${ypNow < 3} onClick=${function () {
+            var nextSt = stanceNow === 'fortify' ? 'hostile' : 'fortify';
+            var nextYp = Math.max(0, ypNow - 3);
+            syncArmPatch(state, ctx, pIdx, { yp: nextYp, votannStance: nextSt });
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' spends 3 YP (Ruthless Reinvestment) \u2192 ' + (nextSt === 'fortify' ? 'Fortify Takeover' : 'Hostile Acquisition') + '!');
+          }}>\u26a1 Flip Stance (3 YP)</button>` : null}
+        </div>
+      </div>
+
+      ${bsNearGrim.length ? html`<div className="step" style=${{ borderLeftColor: 'var(--ok)', margin: '5px 0' }}>
+        <b>Grimnyr\u2019s Regard (${grim.label}, once/battle)</b>
+        ${bsNearGrim.map(function (su) {
+          return html`<button key=${'grg_' + su.id} className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () {
+              grim.grimRegardUsed = true;
+              su.bs = false;
+              forcePanelRefresh(state, ctx, actions, pl(pIdx) + ": Grimnyr's Regard clears Battle-shock on " + su.label + '!');
+            }}>\u26a1 Clear Battle-shock: ${su.label}</button>`;
+        })}
+      </div>` : null}
+    </div>`;
+  }
+
   function pounceO(params) {
     var p = unpack(params);
     var state = p.state, ctx = p.ctx, actions = p.actions;
@@ -1350,6 +2036,9 @@
         </span>
         ${isDrukhari ? html`<span className="chip" style=${{ padding: '2px 7px' }}>Pain: ${pain[idx]}</span>` : null}
         ${arm[idx] && arm[idx].f === 'worldeaters' && hasDet(arm[idx], 'Khorne Daemonkin') ? html`<span className="chip y" style=${{ padding: '2px 7px', fontWeight: 700 }}>BTP: ${arm[idx].btp || 0}</span>` : null}
+        ${arm[idx] && arm[idx].f === 'imperialknights' ? html`<span className=${'chip' + (arm[idx].ikHonoured ? ' y' : '')} style=${{ padding: '2px 7px', fontWeight: 700 }}>${arm[idx].ikHonoured ? '★ Honoured' : 'Chivalric'}</span>` : null}
+        ${arm[idx] && arm[idx].f === 'chaosknights' ? html`<span className="chip y" style=${{ padding: '2px 7px', fontWeight: 700 }}>Dread ${9 + ((ckDefaultDreadsFor(arm[idx], bt.round).dominion) ? 3 : 0)}"</span>` : null}
+        ${arm[idx] && arm[idx].f === 'votann' ? html`<span className="chip y" style=${{ padding: '2px 7px', fontWeight: 700 }}>YP ${arm[idx].yp || 0} (${lovStanceOf(arm[idx]) === 'fortify' ? 'Fortify' : 'Hostile'})</span>` : null}
         <span style=${{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
           <small className="mute">Secondaries:</small>
           ${hand.length
@@ -1416,6 +2105,9 @@
          z.name === 'Hyperadapted Raveners' || z.name === "Von Ryan's Leapers" ||
          (/^(Hive Tyrant|Winged Hive Tyrant)$/.test(z.name || '') && z.willRound !== getBT(state, ctx).round) ||
          (hasU(z, 'Ursula Creed') && z.creedRound !== getBT(state, ctx).round) ||
+         (z.name === 'Canis Rex' && z.freebladeTurn !== getTNo(state, ctx)) ||
+         (z.name === '\u00dbthar the Destined' && !((ctx.arm || state.arm || [])[activeHuman] && (ctx.arm || state.arm || [])[activeHuman].utharGrimRound === getBT(state, ctx).round)) ||
+         (hasU(z, 'Memnyr Strategist') && z.memnyrPredRound !== getBT(state, ctx).round) ||
          (z.name === 'Daemon Prince of Khorne' && !((ctx.arm || state.arm || [])[activeHuman] && (ctx.arm || state.arm || [])[activeHuman].dpSlaughterRound === getBT(state, ctx).round)));
     });
 
@@ -1723,13 +2415,16 @@
     var phase = getPhase(p.state, p.ctx);
     var apNow = getAP(p.state, p.ctx);
     var armNow = (p.ctx && p.ctx.arm) || (p.state && p.state.arm) || [];
-    var showWeLeft = !(phase === 'Command' && armNow[apNow] && armNow[apNow].f === 'worldeaters' && !(p.state && p.state.ai && apNow === 1));
+    var humanCmdFac = (phase === 'Command' && !(p.state && p.state.ai && apNow === 1) && armNow[apNow]) ? armNow[apNow].f : '';
     return html`<div>
       ${stratPanel0(params)}
       ${gkGatePanel(params)}
       ${tyrOpponentPanel(params)}
       ${phase !== 'Command' ? drPanel(params) : null}
-      ${showWeLeft ? wePanel(params, { compact: true }) : null}
+      ${humanCmdFac !== 'worldeaters' ? wePanel(params, { compact: true }) : null}
+      ${humanCmdFac !== 'imperialknights' ? ikPanel(params, { compact: true }) : null}
+      ${humanCmdFac !== 'chaosknights' ? ckPanel(params, { compact: true }) : null}
+      ${humanCmdFac !== 'votann' ? lovPanel(params, { compact: true }) : null}
       ${pounceO(params)}
     </div>`;
   }
@@ -2050,6 +2745,9 @@
     }
 
     if (facId === 'worldeaters') return wePanel(params, { playerIdx: ap, compact: false });
+    if (facId === 'imperialknights') return ikPanel(params, { playerIdx: ap, compact: false });
+    if (facId === 'chaosknights') return ckPanel(params, { playerIdx: ap, compact: false });
+    if (facId === 'votann') return lovPanel(params, { playerIdx: ap, compact: false });
 
     // Imperial Guard Voice of Command (supports placed Officers & Officers embarked inside Chimera "Mobile Command Vehicle")
     var ORD = getOrdTable();
@@ -2362,6 +3060,30 @@
             : html`<small className="mute">At Starting Strength.</small>`
       ));
     });
+
+    if (arm[ap] && arm[ap].f === 'imperialknights' && hasDet(arm[ap], 'Questor Forgepact')) {
+      mine.filter(function (x) { return dmgOf(x) > 0; }).forEach(function (x) {
+        out.push(evb(
+          'ikcf',
+          'Cogbound Alliance (Questor Forgepact)',
+          'Regain 1 lost wound on this Imperial Knights model in your Command Phase.',
+          x,
+          x.cogboundTurn === curT
+            ? html`<small className="mute">Already repaired this turn.</small>`
+            : html`<button className="go" onClick=${function () {
+                var R0 = WH.rules || {};
+                if (x.models && x.models[0]) {
+                  var m0 = x.models[0];
+                  var mxW = m0.mx != null ? m0.mx : (R0.Wof ? R0.Wof(x, 0) : 26);
+                  var nextW = Math.min(mxW, (m0.w != null ? m0.w : mxW) + 1);
+                  x.models = [Object.assign({}, m0, { w: nextW })];
+                  x.cogboundTurn = curT;
+                  forcePanelRefresh(state, ctx, actions, pl(ap) + ': Cogbound Alliance repairs 1 wound on ' + x.label + ' (' + nextW + '/' + mxW + ' W).');
+                }
+              }}>Repair 1 Wound (${dmgOf(x)} lost)</button>`
+        ));
+      });
+    }
 
     return out.length ? html`<h3>Healing &amp; Spawning</h3>${out}` : null;
   }
@@ -2742,6 +3464,51 @@
         </div>`);
       });
 
+    units
+      .filter(function (x) { return x.p === ap && x.status === 'placed' && x.name === 'Knight Abominant' && (x.models || []).length; })
+      .forEach(function (x) {
+        out.push(html`<div key=${'ws_' + x.id} className="step">
+          <b>Warp Storms (${x.label})</b> (end of Movement Phase)<br/>
+          ${x.warpStormTurn === curT
+            ? html`<small className="mute">Already used this turn.</small>`
+            : html`<button className="u sg" style=${{ fontWeight: 700 }} onClick=${function () {
+                var R0 = WH.rules || {};
+                x.warpStormTurn = curT;
+                var notes = [];
+                units.forEach(function (eu) {
+                  if (eu.p === ap || eu.status !== 'placed' || !(eu.models && eu.models.length)) return;
+                  if (R0.edU && R0.edU(x, eu, ctx) > 9 + 1e-9) return;
+                  var roll = R0.r6 ? R0.r6() : (1 + Math.floor(Math.random() * 6));
+                  if (roll >= 3) {
+                    var mw = R0.rx ? R0.rx('D3').t : (1 + Math.floor(Math.random() * 3));
+                    var fnp = R0.fnpOf ? R0.fnpOf(eu, true, ctx) : null;
+                    if (R0.applyDamagePackets11e) {
+                      var res = R0.applyDamagePackets11e(eu.models, [{ dmg: mw, isMW: true, cap1: false }], function (tm) { return R0.fnpOf ? R0.fnpOf(eu, true, ctx, { model: tm }) : fnp; });
+                      if (res.models.length) {
+                        var upd = R0.rv ? R0.rv(eu, res.models) : Object.assign({}, eu, { models: res.models });
+                        Object.assign(eu, upd);
+                      } else {
+                        eu.models = [];
+                        eu.status = 'destroyed';
+                      }
+                      notes.push(eu.label + ' rolled ' + roll + ' \u2192 ' + res.lostWounds + ' MW');
+                    }
+                  } else {
+                    notes.push(eu.label + ' rolled ' + roll + ' (safe)');
+                  }
+                });
+                forcePanelRefresh(
+                  state,
+                  ctx,
+                  actions,
+                  pl(ap) + ' Warp Storms (' + x.label + '): ' + (notes.length ? notes.join('; ') : 'no enemy units within 9"') + '.'
+                );
+              }}>
+                \u26a1 Unleash Warp Storms: Roll 1D6 per enemy within 9" (3+ = D3 MW)
+              </button>`}
+        </div>`);
+      });
+
     return out.length ? out : null;
   }
 
@@ -2795,6 +3562,41 @@
                 </button>`;
               })
             : html`<small className="mute">No wounded Character within 3 Units.</small>`
+      ));
+    });
+
+    mine.filter(function (x) { return hasU(x, 'Br\u00f4khyr Iron-master'); }).forEach(function (x) {
+      var isVotRepTgt = function (t) {
+        return arm[t.p] && arm[t.p].f === 'votann' &&
+          /Vehicle|Exoframe|Ironkin Steeljacks/i.test(t.kw || '') && dmgOf(t) > 0 && t.repairedTurn !== curT;
+      };
+      var ts = nearOf(x, isVotRepTgt, ctx);
+      out.push(evb(
+        'bim',
+        'Forgewrought Expertise (Br\u00f4khyr Iron-master)',
+        'At the end of your Movement Phase: repair up to 3 lost wounds on a friendly Vehicle, Exoframe or Ironkin Steeljacks unit within 3 Units.',
+        x,
+        x.ironRepairTurn === curT
+          ? html`<small className="mute">Already used this turn.</small>`
+          : ts.length
+            ? ts.map(function (t) {
+                return html`<button key=${t.id} className="u sg" onClick=${function () {
+                  var R0 = WH.rules || {};
+                  if (t.models && t.models.length) {
+                    var m0 = t.models[0];
+                    var mxW = m0.mx != null ? m0.mx : (R0.Wof ? R0.Wof(t, 0) : 9);
+                    var curW = m0.w != null ? m0.w : mxW;
+                    var heal = Math.min(3, Math.max(0, mxW - curW));
+                    t.models = [Object.assign({}, m0, { w: curW + heal })].concat(t.models.slice(1));
+                    t.repairedTurn = curT;
+                    x.ironRepairTurn = curT;
+                    forcePanelRefresh(state, ctx, actions, pl(ap) + ': Forgewrought Expertise (' + x.label + ') repairs ' + heal + ' wound(s) on ' + t.label + '!');
+                  }
+                }}>
+                  \u26a1 Repair up to 3W: ${t.label} (${dmgOf(t)} lost)
+                </button>`;
+              })
+            : html`<small className="mute">No damaged Vehicle, Exoframe or Steeljacks within 3 Units.</small>`
       ));
     });
 
@@ -3039,6 +3841,107 @@
             })}
       </div>`);
     }
+    return out.length ? html`<div>${out}</div>` : null;
+  }
+
+  function ckShoot(u, params) {
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {};
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var ap = getAP(state, ctx);
+    var curT = getTNo(state, ctx);
+    if (!arm[u.p] || arm[u.p].f !== 'chaosknights' || u.p !== ap || u.name !== 'Knight Abominant') return null;
+
+    var targets24 = visT(u, 24, ctx);
+    return html`<div className="step">
+      <b>Vortex Terrors (${u.label})</b> <small className="mute">(start of Shooting: 1 visible enemy within 24" takes a Battle-shock test)</small>
+      ${u.vortexTurn === curT
+        ? html`<div><small className="mute">Already used this turn.</small></div>`
+        : targets24.length
+          ? targets24.map(function (t) {
+              return html`<button key=${'vt_' + t.id} className="u sg" style=${{ fontWeight: 700 }}
+                onClick=${function () {
+                  var d1 = R.r6 ? R.r6() : (1 + Math.floor(Math.random() * 6));
+                  var d2 = R.r6 ? R.r6() : (1 + Math.floor(Math.random() * 6));
+                  var ldNeed = R.Ldn ? R.Ldn(t, ctx) : 7;
+                  var pass = (d1 + d2) >= ldNeed;
+                  u.vortexTurn = curT;
+                  if (!pass) t.bs = true;
+                  forcePanelRefresh(
+                    state,
+                    ctx,
+                    actions,
+                    pl(ap) + ' Vortex Terrors (' + u.label + ' \u2192 ' + t.label + ', Ld ' + ldNeed + '+): rolled ' +
+                    d1 + '+' + d2 + '=' + (d1 + d2) + (pass ? ' (passed).' : ' \u2192 FAILED! ' + t.label + ' is Battle-shocked (0 OC & Doom +1 to Wound)!')
+                  );
+                }}>
+                \u26a1 Vortex Terrors \u2192 ${t.label}${t.bs ? ' (already BS)' : ''}
+              </button>`;
+            })
+          : html`<div><small className="mute">No visible enemy unit within 24".</small></div>`}
+    </div>`;
+  }
+
+  function lovShoot(u, params) {
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var ap = getAP(state, ctx);
+    var curT = getTNo(state, ctx);
+    if (!arm[u.p] || arm[u.p].f !== 'votann' || u.p !== ap) return null;
+
+    var sideLov = arm[u.p];
+    var ypNow = sideLov.yp || 0;
+    var out = [];
+
+    if (hasDet(sideLov, 'Hearthfyre Arsenal') && /Br\u00f4khyr|Ironkin Steeljacks|Arkanyst Evaluator/i.test(u.kw || '')) {
+      out.push(html`<div key="lov_opt" className="step">
+        <b>Optimal Application (Hearthfyre Arsenal)</b> <small className="mute">(spend 1 YP: re-roll ranged Hit rolls of 1 this phase)</small>
+        ${u.optimalTurn === curT
+          ? html`<div><small className="ok">\u2714 Active this phase (re-roll Hit 1s).</small></div>`
+          : html`<button className="u sg" disabled=${ypNow < 1} onClick=${function () {
+              var nextYp = Math.max(0, (sideLov.yp || 0) - 1);
+              u.optimalTurn = curT;
+              syncArmPatch(state, ctx, u.p, { yp: nextYp, votannStance: nextYp >= 7 ? 'fortify' : 'hostile' });
+              forcePanelRefresh(state, ctx, actions, pl(ap) + ' spends 1 YP (Optimal Application): ' + u.label + ' re-rolls ranged Hit rolls of 1!');
+            }}>\u26a1 Spend 1 YP (${ypNow} YP): Activate Optimal Application</button>`}
+      </div>`);
+    }
+
+    if (u.name === 'Arkanyst Evaluator') {
+      out.push(html`<div key="lov_rt" className="step">
+        <b>Resource Transmutation (${u.label})</b> <small className="mute">(spend 1 YP: ranged weapons gain [Sustained Hits 1] this phase)</small>
+        ${u.transmuteTurn === curT
+          ? html`<div><small className="ok">\u2714 Active this phase ([Sustained Hits 1]).</small></div>`
+          : html`<button className="u sg" disabled=${ypNow < 1} onClick=${function () {
+              var nextYp = Math.max(0, (sideLov.yp || 0) - 1);
+              u.transmuteTurn = curT;
+              syncArmPatch(state, ctx, u.p, { yp: nextYp, votannStance: nextYp >= 7 ? 'fortify' : 'hostile' });
+              forcePanelRefresh(state, ctx, actions, pl(ap) + ' spends 1 YP (Resource Transmutation): ' + u.label + ' gains [Sustained Hits 1]!');
+            }}>\u26a1 Spend 1 YP (${ypNow} YP): Gain [Sustained Hits 1]</button>`}
+      </div>`);
+    }
+
+    if (u.name === 'Br\u00f4khyr Thunderkyn') {
+      var vis24 = visT(u, 36, ctx);
+      if (vis24.length) {
+        out.push(html`<div key="lov_bf" className="step">
+          <b>Breaching Fire (${u.label})</b> <small className="mute">(strip Benefit of Cover from 1 enemy hit until next Shooting phase)</small>
+          ${vis24.map(function (t) {
+            var breached = t.breachedUntil != null && curT <= t.breachedUntil;
+            return html`<button key=${'bf_' + t.id} className=${'u' + (breached ? ' act' : '')} disabled=${breached}
+              onClick=${function () {
+                t.breachedUntil = curT + 1;
+                forcePanelRefresh(state, ctx, actions, pl(ap) + ' Breaching Fire: ' + t.label + ' loses Benefit of Cover!');
+              }}>
+              ${breached ? '\u2714 Cover Stripped: ' : 'Strip Cover \u2192 '}${t.label}
+            </button>`;
+          })}
+        </div>`);
+      }
+    }
+
     return out.length ? html`<div>${out}</div>` : null;
   }
 
@@ -3524,6 +4427,8 @@
       ${!sh ? aerO(params) : null}
       ${sh ? reconPanel(params) : null}
       ${sh && u && !u.selectedToShoot ? dgShoot(u, params) : null}
+      ${sh && u && !u.selectedToShoot ? ckShoot(u, params) : null}
+      ${sh && u && !u.selectedToShoot ? lovShoot(u, params) : null}
       ${sh && u && !u.selectedToShoot ? ggPanel(u, params) : null}
       ${!sh && u ? meleeSteps(u, whyF(u), params) : null}
       ${renderShootingDeclaration()}
@@ -3567,6 +4472,9 @@
         var canFreeRrChg = !rInfo.freeRr && !(state.ai && activeP === 1) && (
           chgU.ldr === 'Blade Champion' ||
           chgU.name === 'Chaos Terminators' ||
+          chgU.name === 'War Dog Karnivore' ||
+          (chgU.bondsmanRound === getBT(state, ctx).round && chgU.bondsmanType === 'gallant') ||
+          (ctx.arm && ctx.arm[activeP] && ctx.arm[activeP].f === 'votann' && lovStanceOf(ctx.arm[activeP]) === 'hostile') ||
           (uHooksChg && typeof uHooksChg.canChargeReroll === 'function' && uHooksChg.canChargeReroll(chgU, ctx))
         );
         return html`<div>
@@ -3820,10 +4728,15 @@
       </div>`;
     }
 
+    var R = WH.rules || {};
     var it0 = al.q[0];
     var d0 = typeof it0 === 'object' && it0 ? it0.dmg : +it0;
     var isMW = !!(typeof it0 === 'object' && it0 && it0.isMW);
     var cap1 = !!(typeof it0 === 'object' && it0 && it0.cap1);
+    var isPsy = !!(al.isPsy || (typeof it0 === 'object' && it0 && it0.isPsy));
+    var fnpBg = R.fnpOf ? R.fnpOf(t, isMW, ctx, { forLeader: false, isPsychic: isPsy }) : null;
+    var fnpLd = (t.ldr && R.fnpOf) ? R.fnpOf(t, isMW, ctx, { forLeader: true, isPsychic: isPsy }) : null;
+    var lf = al.lastFnp || null;
 
     return html`<div>
       <h2>${tag(t.p)}: remove casualties</h2>
@@ -3833,6 +4746,20 @@
           ? 'Bodyguard models must be removed before the attached leader. ' : ''}
         Click a model of ${t.label} to take <b>${d0} ${isMW ? (cap1 ? 'Devastating Mortal' : 'Mortal') : ''} damage</b>${cap1 ? ' (1-model cap, 24.10)' : ''} (${al.q.length} left to allocate). A model is destroyed when its wounds reach 0.
       </p>
+      ${(fnpBg || fnpLd) ? html`<div className="step" style=${{ borderLeftColor: 'var(--ok)', margin: '5px 0' }}>
+        <b className="ok">Feel No Pain active (24.12):</b>${' '}
+        ${t.ldr
+          ? ('Bodyguard ' + (fnpBg ? fnpBg + '+' : 'none') + ' · Leader ' + (fnpLd ? fnpLd + '+' : 'none'))
+          : ((fnpBg || fnpLd) + '+')}
+        <br/><small className="mute">Rolled automatically per point of damage when you click a model.</small>
+      </div>` : null}
+      ${lf ? html`<div className="step" style=${{ margin: '5px 0' }}>
+        <b>Last Feel No Pain (${lf.need}+ on ${lf.model}):</b>${' '}
+        ${(lf.dice || []).map(function (v, idx) {
+          return html`<span key=${idx} className=${'chip ' + (v >= lf.need ? 'y' : 'n')} style=${{ marginRight: '2px' }}>${v}</span>`;
+        })}
+        <small className="mute"> → ignored ${lf.ignored}, took ${lf.taken}</small>
+      </div>` : null}
       <p className="mute">${t.models.length} model${t.models.length > 1 ? 's' : ''} remaining.</p>
       ${t.name === 'Rogal Dorn Battle Tank' && !t.abl && al.q.length && !isMW
         ? html`<button className="go" onClick=${function () { if (actions.ablate) actions.ablate(); }}>
@@ -4353,6 +5280,106 @@
               ${wePanel(params, { playerIdx: idx, compact: true })}
             </div>` : null}
           </span>` : null}
+          ${side.f === 'imperialknights' && step === 'battle' ? (function () {
+            var isIkHuman = !(ai && idx === 1);
+            var ikPopId = 'ik' + idx;
+            var ikOpen = openPop === ikPopId;
+            var ikDeedChk = ikCheckDeedReady(idx, side, unitsHud, bt, state, ctx, actions);
+            var bmCnt = unitsHud.filter(function (u0) { return u0.p === idx && u0.status === 'placed' && u0.bondsmanRound === bt.round && u0.bondsmanType; }).length;
+            var hasUnboundQ = phase === 'Command' && ap === idx && unitsHud.some(function (u0) {
+              return u0.p === idx && u0.status === 'placed' && IK_BONDSMAN_DEF[u0.name] && u0.bondsmanUsedRound !== bt.round;
+            }) && unitsHud.some(function (u0) { return u0.p === idx && u0.status === 'placed' && /Armiger/i.test(u0.kw || ''); });
+            var ikAlert = isIkHuman && ((!side.ikHonoured && ikDeedChk.ready) || hasUnboundQ);
+            return html`<span className="hud-pop-wrap" style=${{ display: 'inline-block' }}>
+              <button
+                className=${'chip' + ((side.ikHonoured || ikAlert) ? ' y' : '')}
+                aria-expanded=${ikOpen}
+                title="Click to manage Code Chivalric Oath & Bondsman Duties"
+                style=${{
+                  padding: '1px 6px',
+                  fontWeight: 700,
+                  cursor: isIkHuman ? 'pointer' : 'default',
+                  border: ikAlert ? '1.5px solid var(--ok)' : undefined,
+                  boxShadow: ikAlert ? '0 0 8px var(--ok)' : undefined
+                }}
+                onClick=${function (e) {
+                  e.stopPropagation();
+                  if (isIkHuman) togglePop(ikPopId);
+                }}>
+                ${side.ikHonoured ? '\u2605 Honoured' : (ikDeedChk.ready ? 'Claim +2 CP \u26a1' : 'Oath')}${bmCnt ? (' \u00b7 BM ' + bmCnt) : ''}${isIkHuman ? ' \u25be' : ''}
+              </button>
+              ${ikOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+                ${ikPanel(params, { playerIdx: idx, compact: true })}
+              </div>` : null}
+            </span>`;
+          })() : null}
+          ${side.f === 'chaosknights' && step === 'battle' ? (function () {
+            var isCkHuman = !(ai && idx === 1);
+            var ckPopId = 'ck' + idx;
+            var ckOpen = openPop === ckPopId;
+            var dMap = ckDefaultDreadsFor(side, bt.round);
+            var dCnt = Object.keys(dMap).filter(function (k) { return dMap[k]; }).length;
+            var auraR = 9 + (dMap.dominion ? 3 : 0);
+            var needSurge = phase === 'Command' && ap === idx && hasDet(side, 'Infernal Lance') &&
+              unitsHud.some(function (u0) { return u0.p === idx && u0.status === 'placed' && u0.maleficRound !== bt.round; });
+            var needPrey = phase === 'Command' && ap === idx && hasDet(side, 'Houndpack Lance') && !side.markedPreyId;
+            var ckAlert = isCkHuman && (needSurge || needPrey);
+            return html`<span className="hud-pop-wrap" style=${{ display: 'inline-block' }}>
+              <button
+                className=${'chip' + (ckAlert ? ' y' : '')}
+                aria-expanded=${ckOpen}
+                title="Click to manage Harbingers of Dread, Malefic Surge & Marked Prey"
+                style=${{
+                  padding: '1px 6px',
+                  fontWeight: 700,
+                  cursor: isCkHuman ? 'pointer' : 'default',
+                  border: ckAlert ? '1.5px solid var(--ok)' : undefined,
+                  boxShadow: ckAlert ? '0 0 8px var(--ok)' : undefined
+                }}
+                onClick=${function (e) {
+                  e.stopPropagation();
+                  if (isCkHuman) togglePop(ckPopId);
+                }}>
+                Dread ${dCnt} (${auraR}")${ckAlert ? ' \u26a1' : ''}${isCkHuman ? ' \u25be' : ''}
+              </button>
+              ${ckOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+                ${ckPanel(params, { playerIdx: idx, compact: true })}
+              </div>` : null}
+            </span>`;
+          })() : null}
+          ${side.f === 'votann' && step === 'battle' ? (function () {
+            var isLovHuman = !(ai && idx === 1);
+            var lovPopId = 'lov' + idx;
+            var lovOpen = openPop === lovPopId;
+            var ypVal = side.yp || 0;
+            var stVal = lovStanceOf(side);
+            var cmdObj = lovComputeObjYp(idx, side, unitsHud, bt, state, ctx, actions);
+            var canClaim = phase === 'Command' && ap === idx && side.ypClaimedTurn !== curT && cmdObj.total > 0;
+            var pendK = lovPendingNeedgaardKills(idx, side, unitsHud).length;
+            var lovAlert = isLovHuman && (canClaim || pendK > 0);
+            return html`<span className="hud-pop-wrap" style=${{ display: 'inline-block' }}>
+              <button
+                className=${'chip' + ((lovAlert || stVal === 'fortify') ? ' y' : '')}
+                aria-expanded=${lovOpen}
+                title="Click to manage Yield Points & Prioritised Efficiency stance"
+                style=${{
+                  padding: '1px 6px',
+                  fontWeight: 700,
+                  cursor: isLovHuman ? 'pointer' : 'default',
+                  border: lovAlert ? '1.5px solid var(--ok)' : undefined,
+                  boxShadow: lovAlert ? '0 0 8px var(--ok)' : undefined
+                }}
+                onClick=${function (e) {
+                  e.stopPropagation();
+                  if (isLovHuman) togglePop(lovPopId);
+                }}>
+                YP ${ypVal} \u00b7 ${stVal === 'fortify' ? 'Fortify' : 'Hostile'}${lovAlert ? ' \u26a1' : ''}${isLovHuman ? ' \u25be' : ''}
+              </button>
+              ${lovOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+                ${lovPanel(params, { playerIdx: idx, compact: true })}
+              </div>` : null}
+            </span>`;
+          })() : null}
         </span>
       </div>`;
     };
@@ -4605,6 +5632,9 @@
          z.name === 'Hyperadapted Raveners' || z.name === "Von Ryan's Leapers" ||
          (/^(Hive Tyrant|Winged Hive Tyrant)$/.test(z.name || '') && z.willRound !== bt.round) ||
          (hasU(z, 'Ursula Creed') && z.creedRound !== bt.round) ||
+         (z.name === 'Canis Rex' && z.freebladeTurn !== getTNo(state, ctx)) ||
+         (z.name === '\u00dbthar the Destined' && !((ctx.arm || state.arm || [])[activeHuman] && (ctx.arm || state.arm || [])[activeHuman].utharGrimRound === getBT(state, ctx).round)) ||
+         (hasU(z, 'Memnyr Strategist') && z.memnyrPredRound !== getBT(state, ctx).round) ||
          (z.name === 'Daemon Prince of Khorne' && !(arm[activeHuman] && arm[activeHuman].dpSlaughterRound === bt.round)));
     });
 
@@ -4619,8 +5649,12 @@
       return 'P' + (plIdx ? 'B' : 'A') + ': ' + (used.join(', ') || 'none');
     }).join(' \u00b7 ');
 
-    // Show World Eaters Blessings & Blood Tithe in left panel outside active Command (or on Turn 1 defense!)
-    var showWeLeft = !(phase === 'Command' && arm[ap] && arm[ap].f === 'worldeaters' && !(ai && ap === 1));
+    // Show Faction Army Rule trackers in left panel outside active Command (when Command panel already renders them on the right)
+    var activeCmdHumanFac = (phase === 'Command' && !(ai && ap === 1) && arm[ap]) ? arm[ap].f : '';
+    var showWeLeft = activeCmdHumanFac !== 'worldeaters';
+    var showIkLeft = activeCmdHumanFac !== 'imperialknights';
+    var showCkLeft = activeCmdHumanFac !== 'chaosknights';
+    var showLovLeft = activeCmdHumanFac !== 'votann';
 
     return html`<div>
       <div className="row" style=${{ alignItems: 'center', marginBottom: '4px' }}>
@@ -4635,6 +5669,9 @@
       </div>` : null}
 
       ${showWeLeft ? html`<div style=${{ marginBottom: '6px' }}>${wePanel(params, { compact: true })}</div>` : null}
+      ${showIkLeft ? html`<div style=${{ marginBottom: '6px' }}>${ikPanel(params, { compact: true })}</div>` : null}
+      ${showCkLeft ? html`<div style=${{ marginBottom: '6px' }}>${ckPanel(params, { compact: true })}</div>` : null}
+      ${showLovLeft ? html`<div style=${{ marginBottom: '6px' }}>${lovPanel(params, { compact: true })}</div>` : null}
 
       ${renderInteractiveStratList(params, ai ? 0 : null)}
 
@@ -4703,6 +5740,9 @@
     stratHeal: stratHeal,
     drPanel: drPanel,
     wePanel: wePanel,
+    ikPanel: ikPanel,
+    ckPanel: ckPanel,
+    lovPanel: lovPanel,
     pounceO: pounceO,
     cmdPanel: cmdPanel,
     armyPanel: armyPanel,
@@ -4723,6 +5763,8 @@
     plunderBtn: plunderBtn,
     reconPanel: reconPanel,
     dgShoot: dgShoot,
+    ckShoot: ckShoot,
+    lovShoot: lovShoot,
     ggPanel: ggPanel,
     epBtn: epBtn,
     aerO: aerO,

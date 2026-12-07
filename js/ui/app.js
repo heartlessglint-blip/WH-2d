@@ -3221,12 +3221,14 @@
       if (c.kind === 'melee' && !qa) setCn(c.uid);
       var tu = units.find(function (x) { return x.id === c.tid; });
       var lp = /PREC/.test(c.w.kw || '') && tu && tu.ldr && tu.models.some(function (m) { return m.ld; });
+      var isPsyAtk = /\b(?:PSY|Psychic)\b/i.test((c.w && c.w.kw) || '');
       if (q.length) {
         it.push({
           uid: c.tid,
           q: q,
           mk: !!r.mk,
           pr: /PREC/.test(c.w.kw || ''),
+          isPsy: isPsyAtk,
           sel: lp ? (c.ld ? 'ld' : 'bg') : undefined,
           src: { uid: c.uid, kind: c.kind }
         });
@@ -3241,7 +3243,7 @@
         it.push({ uid: c.uid, q: Array(r.hz.mw).fill({ dmg: 1, cap1: false, isMW: true }) });
       }
       if (it.length) {
-        setAl({ uid: it[0].uid, q: it[0].q, forced: false, mk: it[0].mk, pr: it[0].pr, sel: it[0].sel, src: it[0].src, pq: it.slice(1) });
+        setAl({ uid: it[0].uid, q: it[0].q, forced: false, mk: it[0].mk, pr: it[0].pr, isPsy: !!it[0].isPsy, sel: it[0].sel, src: it[0].src, pq: it.slice(1) });
       } else if (qa) {
         advanceChain(qa, units);
       }
@@ -3348,30 +3350,42 @@
       var d0 = typeof item === 'object' && item ? item.dmg : +item;
       var isMW = !!(typeof item === 'object' && item && item.isMW);
       var cap1 = !!(typeof item === 'object' && item && item.cap1);
-      var fn = R.fnpOf(u, isMW, ctx);
-      var d = fn
-        ? (function () {
-            var dd = Array.from({ length: d0 }, function () { return R.r6(); });
-            var k = dd.filter(function (v) { return v >= fn; }).length;
-            say(pl(u.p) + ': Feel No Pain (' + fn + '+) on ' + m.n + ': ' + dd.join(', ') + ' ignores ' + k + ' of ' + d0 + '.');
-            return d0 - k;
-          })()
-        : d0;
-
+      var isPsy = !!(al.isPsy || (typeof item === 'object' && item && item.isPsy));
       var curW = m.w == null ? (m.mx != null ? m.mx : R.Wof(u, m.j)) : m.w;
+      var fn = R.fnpOf(u, isMW, ctx, { model: m, isPsychic: isPsy });
+      var lastFnp = null;
+      var d = d0;
+      if (fn) {
+        var dd = [];
+        var ignored = 0;
+        var taken = 0;
+        for (var fi = 0; fi < d0; fi++) {
+          if (taken >= curW) break;
+          var fv = R.r6();
+          dd.push(fv);
+          if (fv >= fn) ignored++;
+          else taken++;
+        }
+        d = taken;
+        lastFnp = { model: m.n, need: fn, dice: dd, ignored: ignored, raw: d0, taken: taken, isMW: isMW, isPsy: isPsy };
+        say(pl(u.p) + ': Feel No Pain (' + fn + '+) on ' + m.n + ': [' + dd.join(', ') + '] ignores ' + ignored + ' of ' + dd.length + (dd.length < d0 ? ' (model destroyed before remaining ' + (d0 - dd.length) + ' excess)' : '') + '.');
+      }
+
       var w = curW - d;
-      var lost = w < 0 ? -w : 0;
+      var lost = w < 0 ? -w : (fn && d0 - d - (lastFnp ? lastFnp.ignored : 0) > 0 ? (d0 - d - (lastFnp ? lastFnp.ignored : 0)) : 0);
       var ml = w > 0
         ? u.models.map(function (x) { return x.id === mid ? Object.assign({}, x, { w: w }) : x; })
         : u.models.filter(function (x) { return x.id !== mid; });
-      say(pl(u.p) + ': ' + m.n + (w > 0 ? ' took ' + d + ' damage (' + w + ' W left).' : ' destroyed' + (cap1 && lost ? ' (' + lost + ' excess DW lost)' : '') + '.'));
+      say(pl(u.p) + ': ' + m.n + (w > 0
+        ? (d > 0 ? (' took ' + d + ' damage (' + w + ' W left).') : (' ignored all damage via Feel No Pain (' + w + ' W left).'))
+        : ' destroyed' + (cap1 && lost ? ' (' + lost + ' excess DW lost)' : '') + '.'));
 
       var r = G.coh(ml);
       var na = null;
       var pq = (al.pq || []).filter(function (e) { return ((units.find(function (z) { return z.id === e.uid; }) || {}).models || []).length; });
       var bt2 = !ml.length && (u.kw || '').indexOf('Transport') >= 0;
-      if (q.length && ml.length) na = Object.assign({}, al, { q: q, mk: false });
-      else if (pq.length && !bt2) na = { uid: pq[0].uid, q: pq[0].q, forced: false, src: pq[0].src, pq: pq.slice(1) };
+      if (q.length && ml.length) na = Object.assign({}, al, { q: q, mk: false, lastFnp: lastFnp });
+      else if (pq.length && !bt2) na = { uid: pq[0].uid, q: pq[0].q, forced: false, mk: !!pq[0].mk, pr: !!pq[0].pr, isPsy: !!pq[0].isPsy, sel: pq[0].sel, src: pq[0].src, lastFnp: lastFnp, pq: pq.slice(1) };
 
       var died = !ml.find(function (x) { return x.id === mid; });
       if (died) {
@@ -3425,7 +3439,9 @@
         advanceChain(qa, nextUnitsSnap);
       }
       setBadB(ml.length > 1 && !r.ok ? Array.from(r.bad).map(function (i) { return ml[i].id; }) : []);
-      setMsg('');
+      setMsg(!na && lastFnp
+        ? ('Feel No Pain (' + lastFnp.need + '+) on ' + lastFnp.model + ': rolled [' + lastFnp.dice.join(', ') + '] — ignored ' + lastFnp.ignored + ', took ' + lastFnp.taken + ' damage.')
+        : '');
       if (!ml.length) {
         say(u.label + ' was destroyed.');
         pgain(1 - u.p, 1, 'enemy unit destroyed');
@@ -4988,7 +5004,7 @@
 
     var uiActions = {
       setTier: setTier, setCfg: setCfg, setAi: setAi, setAiProfile: setAiProfile,
-      upd: upd, addSq: addSq, delSq: delSq, setSq: setSq, lock: lock,
+      upd: upd,spendCp: spendCp, useS: useS, patchU: patchU, say: say, addSq: addSq, delSq: delSq, setSq: setSq, lock: lock,
       doRoll: doRoll, setRoll: setRoll, begin: begin, setMb: setMb, setMsg: setMsg,
       toPt: toPt, confirmMap: confirmMap, setLq: setLq, confirmLoad: confirmLoad,
       aiAssign: AI.aiAssign, setHoverOn: setHoverOn, setShowHelp: setShowHelp,

@@ -1,0 +1,1510 @@
+// js/combat-strats.js
+// 11th Edition In-Combat & Reactive Stratagem Engine (Core 15.02-15.12 + All 12 Factions)
+(function (global) {
+  'use strict';
+
+  var WH = (global.WH = global.WH || {});
+  var React = global.React;
+  if (!React || !global.htm || !WH.rules) return;
+
+  var html = global.htm.bind(React.createElement);
+  var R = WH.rules;
+
+  /* ---- Helpers & Phase-Scoped Activation Storage ---- */
+
+  function geo() { return WH.geometry || {}; }
+
+  function eKeyOf(ctxOrState) {
+    var bt = (ctxOrState && ctxOrState.bt) || { round: 1, idx: 0, ph: 0 };
+    return bt.round + '-' + bt.idx + '-' + bt.ph;
+  }
+
+  function isStratOn(u, code, ctx) {
+    if (!u || !u.activeStrats) return false;
+    var ek = eKeyOf(ctx);
+    return !!(u.activeStrats[ek] && u.activeStrats[ek][code]);
+  }
+
+  function stratPayload(u, code, ctx) {
+    if (!u || !u.activeStrats) return null;
+    var ek = eKeyOf(ctx);
+    return (u.activeStrats[ek] && u.activeStrats[ek][code]) || null;
+  }
+
+  function factionOf(u, ctx) {
+    var arm = (ctx && ctx.arm) || [];
+    return (u && arm[u.p] && arm[u.p].f) || '';
+  }
+
+  function sideOf(pIdx, ctx) {
+    var arm = (ctx && ctx.arm) || [];
+    return arm[pIdx] || { f: '', dets: [] };
+  }
+
+  function hasSmokeKw(u) {
+    if (!u) return false;
+    if (/\bSmoke\b/i.test(u.kw || '')) return true;
+    return /^(Rhino|Chaos Rhino|Chimera|Leman Russ|Rogal Dorn|Hellhound|Basilisk|Manticore|Hydra|Wyvern|Land Raider|Sagitaur|Hekaton Land Fortress|Kapricus|Devilfish|Hammerhead|Sky Ray|Impulsor)/i.test(u.name || '');
+  }
+
+  // 15.10 Smokescreen second clause: friendly SMOKE unit partially screening line of sight to target
+  function isScreenedBySmokeUnit(attacker, target, smokeUnit, ctx) {
+    if (!attacker || !target || !smokeUnit || smokeUnit.status !== 'placed') return false;
+    if (smokeUnit.id === target.id) return true;
+    var G = geo();
+    var aMs = (attacker.models || []).filter(function (m) { return m.placed !== false; });
+    var tMs = (target.models || []).filter(function (m) { return m.placed !== false; });
+    var sMs = (smokeUnit.models || []).filter(function (m) { return m.placed !== false; });
+    if (!aMs.length || !tMs.length || !sMs.length) return false;
+    for (var ai = 0; ai < aMs.length; ai++) {
+      for (var ti = 0; ti < tMs.length; ti++) {
+        for (var si = 0; si < sMs.length; si++) {
+          var sm = sMs[si];
+          if (G.blkSeg && G.blkSeg(aMs[ai], tMs[ti], { r: 0.05 }, sm)) return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  function isAfflictedTarget(t, ctx) {
+    if (!t || t.status !== 'placed') return false;
+    var h = R.getFactionHooks ? R.getFactionHooks('deathguard') : null;
+    if (h && typeof h.isAfflicted === 'function' && WH.ai && WH.ai.mkFactionHookCtx) {
+      return !!h.isAfflicted(t, WH.ai.mkFactionHookCtx(ctx));
+    }
+    return false;
+  }
+
+  function isTargetOnObj(t, ctx) {
+    if (!t || !WH.mapsAPI || !WH.mapsAPI.objIn) return false;
+    var terrain = (ctx && ctx.terrain) || { obj: [] };
+    return (t.models || []).some(function (m) {
+      return m.placed !== false && (terrain.obj || []).some(function (o) {
+        return WH.mapsAPI.objIn(m, o, terrain);
+      });
+    });
+  }
+
+  /* ---- Verified 11th Edition Core & Faction Combat Stratagems ---- */
+
+  var COMBAT_STRATS = [
+    // Core Defensive Shooting Stratagems
+    {
+      code: 'smk',
+      name: 'Smokescreen',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot'],
+      factions: null,
+      eligible: function (u, opp, ctx) {
+        return hasSmokeKw(u) && !isStratOn(u, 'smk', ctx);
+      },
+      badge: 'Smokescreen (-1 BS Cover)',
+      desc: '15.10: Until end of phase, this SMOKE unit (and friendly units screened behind it) gains Benefit of Cover (-1 BS).'
+    },
+    {
+      code: 'gg',
+      name: 'Go to Ground',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot'],
+      factions: null,
+      eligible: function (u) {
+        return /Infantry/i.test(u.kw || '') && !u.gg;
+      },
+      badge: 'Go to Ground (Cover & 6++)',
+      desc: 'Until end of phase, this Infantry unit gains Benefit of Cover (-1 BS) and a 6+ Invulnerable Save.'
+    },
+
+    // Core Fight Stratagem
+    {
+      code: 'ec',
+      name: 'Epic Challenge',
+      baseCost: 1,
+      role: 'atk',
+      kinds: ['melee'],
+      factions: null,
+      eligible: function (u) {
+        var isChar = u.ldr ? /Character/i.test(u.ldk || '') : /Character/i.test(u.kw || '');
+        return isChar && !u.ec;
+      },
+      onActivate: function (u) { u.ec = true; },
+      badge: 'Epic Challenge ([PRECISION])',
+      desc: '15.03: Character melee weapons in this unit gain [PRECISION] until end of phase.'
+    },
+
+    // 1. Imperial Knights
+    {
+      code: 'ris',
+      name: 'Rotate Ion Shields',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot'],
+      factions: ['imperialknights'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'ris', ctx); },
+      badge: 'Rotate Ion Shields (4++ vs Ranged)',
+      desc: 'Until end of phase, this Imperial Knights unit has a 4+ Invulnerable Save against ranged attacks.'
+    },
+    {
+      code: 'sqd',
+      name: "Squire's Duty",
+      baseCost: 1,
+      role: 'atk',
+      kinds: ['shoot', 'melee'],
+      factions: ['imperialknights'],
+      eligible: function (u, opp, ctx) { return /Armiger/i.test(u.kw || '') && !isStratOn(u, 'sqd', ctx); },
+      badge: "Squire's Duty (+1S, +1AP)",
+      desc: 'Until end of phase, this Armiger unit gains +1 Strength and +1 AP (+1 Damage if Honoured).'
+    },
+    {
+      code: 'tst',
+      name: 'Thunderstomp',
+      baseCost: 1,
+      role: 'atk',
+      kinds: ['melee'],
+      factions: ['imperialknights'],
+      eligible: function (u, opp, ctx) { return !/Armiger/i.test(u.kw || '') && !isStratOn(u, 'tst', ctx); },
+      badge: 'Thunderstomp ([DEVASTATING WOUNDS])',
+      desc: 'Until end of phase, melee attacks gain [DEVASTATING WOUNDS] against non-Monster/Vehicle targets.'
+    },
+
+    // 2. Chaos Knights
+    {
+      code: 'dbul',
+      name: 'Diabolic Bulwark',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot'],
+      factions: ['chaosknights'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'dbul', ctx); },
+      badge: 'Diabolic Bulwark (4++ vs Ranged)',
+      desc: 'Until end of phase, this Chaos Knights unit has a 4+ Invulnerable Save against ranged attacks.'
+    },
+    {
+      code: 'dftw',
+      name: 'Disdain for the Weak',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['melee'],
+      factions: ['chaosknights'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'dftw', ctx); },
+      badge: 'Disdain for the Weak (6+/5+ FNP)',
+      desc: 'Until end of phase, models have Feel No Pain 6+ (or 5+ against Battle-shocked attackers).'
+    },
+    {
+      code: 'bhm',
+      name: 'Beasthide Manifestation',
+      baseCost: 1,
+      role: 'atk',
+      kinds: ['shoot', 'melee'],
+      factions: ['chaosknights'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'bhm', ctx); },
+      badge: 'Beasthide (Re-roll Hit 1s & Wound 1s)',
+      desc: 'Until end of phase, re-roll Hit rolls of 1 and Wound rolls of 1 for attacks made by this unit.'
+    },
+
+    // 3. Leagues of Votann
+    {
+      code: 'varm',
+      name: 'Void Armour',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot', 'melee'],
+      factions: ['votann'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'varm', ctx); },
+      badge: 'Void Armour (-1 incoming AP)',
+      desc: 'Until end of phase, worsen the Armour Penetration characteristic of incoming attacks by 1.'
+    },
+    {
+      code: 'asen',
+      name: 'Ancestral Sentence',
+      baseCost: 1,
+      role: 'atk',
+      kinds: ['shoot'],
+      factions: ['votann'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'asen', ctx); },
+      badge: 'Ancestral Sentence ([SUSTAINED HITS])',
+      desc: 'Until end of phase, ranged weapons gain [SUSTAINED HITS 1] (or [SUSTAINED HITS 2] vs enemies on Objectives).'
+    },
+
+    // 4. World Eaters
+    {
+      code: 'fres',
+      name: 'Frenzied Resilience',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot', 'melee'],
+      factions: ['worldeaters'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'fres', ctx); },
+      badge: 'Frenzied Resilience (-1 Damage)',
+      desc: 'Until end of phase, subtract 1 from the Damage characteristic of attacks allocated to this unit (min 1).'
+    },
+    {
+      code: 'has',
+      name: 'Hack and Slash',
+      baseCost: 1,
+      role: 'atk',
+      kinds: ['melee'],
+      factions: ['worldeaters'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'has', ctx); },
+      badge: 'Hack and Slash (+1 AP)',
+      desc: 'Until end of phase, improve the Armour Penetration characteristic of melee weapons in this unit by 1.'
+    },
+
+    // 5. Adeptus Custodes
+    {
+      code: 'aga',
+      name: 'Arcane Genetic Alchemy',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot', 'melee'],
+      factions: ['custodes'],
+      eligible: function (u, opp, ctx) { return !/Vehicle/i.test(u.kw || '') && !isStratOn(u, 'aga', ctx); },
+      badge: 'Arcane Genetic Alchemy (4+ FNP vs MW)',
+      desc: 'Until end of phase, models in this unit have Feel No Pain 4+ against Mortal & Devastating Wounds.'
+    },
+    {
+      code: 'son',
+      name: 'Slayers of Nightmares',
+      baseCost: 1,
+      role: 'atk',
+      kinds: ['melee'],
+      factions: ['custodes'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'son', ctx); },
+      badge: 'Slayers of Nightmares (+1 Wound vs M/V)',
+      desc: 'Until end of phase, melee attacks targeting a Monster or Vehicle add +1 to the Wound roll.'
+    },
+
+    // 6. Grey Knights
+    {
+      code: 'tsa',
+      name: 'Truesilver Armour',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot', 'melee'],
+      factions: ['greyknights'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'tsa', ctx); },
+      badge: 'Truesilver Armour (-1 incoming AP)',
+      desc: 'Until end of phase, worsen the Armour Penetration characteristic of incoming attacks by 1.'
+    },
+    {
+      code: 'rstr',
+      name: 'Radiant Strike',
+      baseCost: 1,
+      role: 'atk',
+      kinds: ['melee'],
+      factions: ['greyknights'],
+      eligible: function (u, opp, ctx) { return /Psyker/i.test(u.kw || '') && !isStratOn(u, 'rstr', ctx); },
+      badge: 'Radiant Strike ([DEVASTATING WOUNDS])',
+      desc: 'Until end of phase, [PSYCHIC] melee weapons equipped by models in this unit gain [DEVASTATING WOUNDS].'
+    },
+
+    // 7. Death Guard
+    {
+      code: 'cof',
+      name: 'Cloud of Flies',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot'],
+      factions: ['deathguard'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'cof', ctx); },
+      badge: 'Cloud of Flies (Stealth & -1 Hit)',
+      desc: 'Until end of phase, incoming ranged attacks suffer -1 to Hit and this unit gains Benefit of Cover.'
+    },
+    {
+      code: 'dres',
+      name: 'Disgustingly Resilient',
+      baseCost: 2,
+      role: 'def',
+      kinds: ['shoot', 'melee'],
+      factions: ['deathguard'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'dres', ctx); },
+      badge: 'Disgustingly Resilient (-1 Damage)',
+      desc: 'Until end of phase, subtract 1 from the Damage characteristic of incoming attacks (min 1).'
+    },
+    {
+      code: 'fbl',
+      name: 'Ferric Blight',
+      baseCost: 1,
+      role: 'atk',
+      kinds: ['shoot', 'melee'],
+      factions: ['deathguard'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'fbl', ctx); },
+      badge: 'Ferric Blight (+1 AP)',
+      desc: 'Until end of phase, improve AP by 1 (+2 AP against Afflicted targets).'
+    },
+
+    // 8. Tyranids
+    {
+      code: 'rreg',
+      name: 'Rapid Regeneration',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot', 'melee'],
+      factions: ['tyranids'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'rreg', ctx); },
+      badge: 'Rapid Regeneration (6+/5+ FNP)',
+      desc: 'Until end of phase, models gain Feel No Pain 6+ (or Feel No Pain 5+ while within Synapse Range).'
+    },
+    {
+      code: 'asrg',
+      name: 'Adrenal Surge',
+      baseCost: 2,
+      role: 'atk',
+      kinds: ['melee'],
+      factions: ['tyranids'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'asrg', ctx); },
+      badge: 'Adrenal Surge (Crit Hit 5+)',
+      desc: 'Until end of phase, unmodified melee Hit rolls of 5+ score a Critical Hit.'
+    },
+
+    // 9. Orks
+    {
+      code: 'aan',
+      name: "'Ard as Nails",
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot', 'melee'],
+      factions: ['orcs'],
+      eligible: function (u, opp, ctx) { return !/Vehicle|Monster/i.test(u.kw || '') && !isStratOn(u, 'aan', ctx); },
+      badge: "'Ard as Nails (-1 to Wound)",
+      desc: 'Until end of phase, subtract 1 from the Wound roll for attacks targeting this unit.'
+    },
+    {
+      code: 'ucrn',
+      name: 'Unbridled Carnage',
+      baseCost: 1,
+      role: 'atk',
+      kinds: ['melee'],
+      factions: ['orcs'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'ucrn', ctx); },
+      badge: 'Unbridled Carnage (Crit Hit 5+)',
+      desc: 'Until end of phase, unmodified melee Hit rolls of 5+ score a Critical Hit.'
+    },
+
+    // 10. Astra Militarum
+    {
+      code: 'amgt',
+      name: 'Armoured Might',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot'],
+      factions: ['ig'],
+      eligible: function (u, opp, ctx) { return /Vehicle/i.test(u.kw || '') && !isStratOn(u, 'amgt', ctx); },
+      badge: 'Armoured Might (-1 Damage)',
+      desc: 'Until end of phase, subtract 1 from the Damage characteristic of ranged attacks targeting this Vehicle (min 1).'
+    },
+    {
+      code: 'fof',
+      name: 'Fields of Fire',
+      baseCost: 2,
+      role: 'atk',
+      kinds: ['shoot'],
+      factions: ['ig'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'fof', ctx); },
+      onActivate: function (u, opp, ctx) { if (opp) opp.fofKey = eKeyOf(ctx); },
+      badge: 'Fields of Fire (+1 AP focus)',
+      desc: 'Until end of phase, friendly Astra Militarum ranged attacks gain +1 AP against the target unit.'
+    },
+    {
+      code: 'supf',
+      name: 'Suppression Fire',
+      baseCost: 1,
+      role: 'atk',
+      kinds: ['shoot'],
+      factions: ['ig'],
+      eligible: function (u, opp, ctx) {
+        return /Infantry/i.test(u.kw || '') && (!opp || !/Monster|Vehicle/i.test(opp.kw || '')) && !isStratOn(u, 'supf', ctx);
+      },
+      onActivate: function (u, opp, ctx) {
+        if (opp && !/Monster|Vehicle/i.test(opp.kw || '')) opp.suppressedUntil = R.tNo(ctx) + 1;
+      },
+      badge: 'Suppression Fire (enemy -1 Hit)',
+      desc: 'Non-Monster/Vehicle target hit suffers -1 to Hit until the end of your opponent\u2019s next turn.'
+    },
+
+    // 11. T'au Empire
+    {
+      code: 'sinj',
+      name: 'Stimulant Injectors',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot', 'melee'],
+      factions: ['tau'],
+      eligible: function (u, opp, ctx) { return /Battlesuit/i.test(u.kw || '') && !isStratOn(u, 'sinj', ctx); },
+      badge: 'Stimulant Injectors (6+ FNP)',
+      desc: 'Until end of phase, Battlesuit models in this unit have Feel No Pain 6+.'
+    },
+    {
+      code: 'pba',
+      name: 'Point-Blank Ambush',
+      baseCost: 1,
+      role: 'atk',
+      kinds: ['shoot'],
+      factions: ['tau'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'pba', ctx); },
+      badge: 'Point-Blank Ambush (+1 AP <=9")',
+      desc: 'Until end of phase, ranged attacks targeting an enemy within 9" improve AP by 1.'
+    },
+
+    // 12. Drukhari
+    {
+      code: 'qsr',
+      name: 'Quicksilver Reactions',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot', 'melee'],
+      factions: ['drukhari'],
+      eligible: function (u, opp, ctx) {
+        return !/Haemonculus|Wracks|Talos|Cronos/i.test((u.name || '') + ' ' + (u.kw || '')) && !isStratOn(u, 'qsr', ctx);
+      },
+      badge: 'Quicksilver Reactions (-1 to Hit)',
+      desc: 'Until end of phase, subtract 1 from the Hit roll for attacks targeting this Drukhari unit.'
+    },
+    {
+      code: 'potw',
+      name: 'Prey on the Weak',
+      baseCost: 1,
+      role: 'atk',
+      kinds: ['shoot', 'melee'],
+      factions: ['drukhari'],
+      eligible: function (u, opp, ctx) { return !isStratOn(u, 'potw', ctx); },
+      badge: 'Prey on the Weak ([SH1] & +1 Hit vs Half)',
+      desc: 'Until end of phase, weapons gain [SUSTAINED HITS 1] and +1 to Hit against Below Half-strength targets.'
+    }
+  ];
+
+  var STRAT_BY_CODE = {};
+  COMBAT_STRATS.forEach(function (s) { STRAT_BY_CODE[s.code] = s; });
+
+  function activeStratBadgesFor(u, ctx) {
+    if (!u) return [];
+    var out = [];
+    if (u.gg) out.push('Go to Ground (Cover & 6++)');
+    if (u.ec) out.push('Epic Challenge ([PRECISION])');
+    if (u.rwActive && u.rwActive.n === R.tNo(ctx) && u.rwActive.ph === ((ctx.bt && ctx.bt.ph) || 0)) {
+      out.push('Resolute Will (4+ FNP)');
+    }
+    COMBAT_STRATS.forEach(function (s) {
+      if (s.code !== 'gg' && s.code !== 'ec' && isStratOn(u, s.code, ctx)) out.push(s.badge);
+    });
+    return out;
+  }
+
+  function listCombatStratsForUnit(u, role, kind, opp, state, ctx) {
+    if (!u || u.status !== 'placed' || !(u.models && u.models.length)) return [];
+    var fid = factionOf(u, ctx);
+    var cpArr = (ctx && ctx.cp) || (state && state.cp) || [0, 0];
+    var myCp = cpArr[u.p] || 0;
+
+    return COMBAT_STRATS.filter(function (s) {
+      if (s.role !== role) return false;
+      if (s.kinds.indexOf(kind) < 0) return false;
+      if (s.factions && s.factions.indexOf(fid) < 0) return false;
+      // Go to Ground & Rotate Ion Shields / defensive shooting strats only in opponent's Shooting phase (not Overwatch)
+      if (role === 'def' && kind === 'shoot' && (ctx.ap === u.p)) return false;
+      if (!s.eligible(u, opp, ctx)) return false;
+      return true;
+    }).map(function (s) {
+      var cost = R.stratCost11e ? R.stratCost11e(u.p, u.id, s.baseCost, ctx, s.code) : s.baseCost;
+      var stratUsed = R.canS ? !R.canS(u.p, s.code, null, ctx, true) : false;
+      var unitUsed = R.canS ? (!stratUsed && !R.canS(u.p, s.code, u.id, ctx, true)) : false;
+      var bsBlocked = !!u.bs;
+      var noCp = myCp < cost;
+      var ok = !stratUsed && !unitUsed && !bsBlocked && !noCp;
+      var why = bsBlocked ? 'Battle-shocked'
+        : stratUsed ? 'Used this phase'
+        : unitUsed ? 'Unit already used a Stratagem'
+        : noCp ? ('Need ' + cost + ' CP')
+        : '';
+      return { def: s, unit: u, opp: opp, cost: cost, ok: ok, why: why };
+    });
+  }
+
+  /* ---- Spend CP, Mark Discounts & Activate Combat Stratagems ---- */
+
+  function consumeDiscountSource(u, code, state, ctx, actions) {
+    if (!u) return;
+    var units = (ctx && ctx.units) || (state && state.units) || [];
+    var arm = (ctx && ctx.arm) || (state && state.arm) || [];
+    var bt = (ctx && ctx.bt) || (state && state.bt) || { round: 1 };
+    var side = arm[u.p] || {};
+    var curT = R.tNo ? R.tNo(ctx) : 0;
+
+    if (side.f === 'imperialknights' && u.name === 'Canis Rex' && u.freebladeTurn !== curT) {
+      u.freebladeTurn = curT;
+      if (actions && actions.patchU) actions.patchU(u.id, function (q) { return Object.assign({}, q, { freebladeTurn: curT }); });
+      return;
+    }
+    if (side.f === 'votann') {
+      if ((code === 'ow' || code === 'hi') && (u.name === 'Memnyr Strategist' || u.ldr === 'Memnyr Strategist') && u.memnyrPredRound !== bt.round) {
+        u.memnyrPredRound = bt.round;
+        if (actions && actions.patchU) actions.patchU(u.id, function (q) { return Object.assign({}, q, { memnyrPredRound: bt.round }); });
+        return;
+      }
+      if (side.utharGrimRound !== bt.round) {
+        var nearUthar = units.some(function (z) {
+          return z && z.p === u.p && z.status === 'placed' && z.name === '\u00dbthar the Destined' &&
+            (z.id === u.id || (R.edU && R.edU(u, z, ctx) <= 12 + 1e-9));
+        });
+        if (nearUthar) {
+          side.utharGrimRound = bt.round;
+          if (actions && actions.upd) actions.upd(u.p, function (x) { return Object.assign({}, x, { utharGrimRound: bt.round }); });
+          return;
+        }
+      }
+    }
+    if (side.f === 'worldeaters' && !/\bBlood Legions\b/i.test(u.kw || '') && side.dpSlaughterRound !== bt.round) {
+      var nearDp = units.some(function (z) {
+        return z && z.p === u.p && z.status === 'placed' && z.name === 'Daemon Prince of Khorne' &&
+          (z.id === u.id || (R.edU && R.edU(u, z, ctx) <= 12 + 1e-9));
+      });
+      if (nearDp) {
+        side.dpSlaughterRound = bt.round;
+        if (actions && actions.upd) actions.upd(u.p, function (x) { return Object.assign({}, x, { dpSlaughterRound: bt.round }); });
+      }
+    }
+  }
+
+  function recordStratSpend(pIdx, code, u, cost, state, ctx, actions) {
+    consumeDiscountSource(u, code, state, ctx, actions);
+    if (cost > 0) {
+      if (actions && typeof actions.spendCp === 'function') {
+        actions.spendCp(pIdx, cost);
+      } else {
+        if (state && Array.isArray(state.cp)) state.cp[pIdx] = Math.max(0, (state.cp[pIdx] || 0) - cost);
+        if (ctx && Array.isArray(ctx.cp) && ctx.cp !== (state && state.cp)) ctx.cp[pIdx] = Math.max(0, (ctx.cp[pIdx] || 0) - cost);
+      }
+    }
+    if (actions && typeof actions.useS === 'function') {
+      actions.useS(pIdx, code, u ? u.id : null);
+    } else {
+      var sk = R.stratKey(pIdx, code, ctx);
+      var uk = u ? R.stratUnitKey(pIdx, u.id, ctx) : null;
+      if (state && state.su) { state.su[sk] = true; if (uk) state.su[uk] = true; }
+      if (ctx && ctx.su && ctx.su !== (state && state.su)) { ctx.su[sk] = true; if (uk) ctx.su[uk] = true; }
+    }
+  }
+
+  function notifyAndRefresh(note, state, actions) {
+    if (actions && typeof actions.say === 'function' && note) actions.say(note);
+    if (state && state.cb && actions && typeof actions.setCb === 'function') {
+      actions.setCb(Object.assign({}, state.cb));
+    }
+    if (actions && typeof actions.setMsg === 'function') {
+      var cur = (state && state.msg) || '';
+      actions.setMsg(note ? (cur === note ? note + '\u200b' : note) : (cur.endsWith('\u200b') ? cur.slice(0, -1) : cur + '\u200b'));
+    }
+  }
+
+  function activateCombatStrat(entry, state, ctx, actions) {
+    if (!entry || !entry.ok || !entry.def || !entry.unit) return false;
+    var s = entry.def, u = entry.unit, opp = entry.opp, cost = entry.cost;
+    var plName = 'Player ' + (u.p ? 'B' : 'A');
+
+    if (s.code === 'gg' && actions && typeof actions.goToGround === 'function') {
+      consumeDiscountSource(u, 'gg', state, ctx, actions);
+      actions.goToGround(u);
+      if (state && state.cb && actions.setCb) actions.setCb(Object.assign({}, state.cb));
+      return true;
+    }
+    if (s.code === 'ec' && actions && typeof actions.useEpicChallenge === 'function') {
+      consumeDiscountSource(u, 'ec', state, ctx, actions);
+      actions.useEpicChallenge(u, cost);
+      if (state && state.cb && state.cb.uid === u.id && state.cb.kind === 'melee') {
+        var wNow = state.cb.w || {};
+        var addP = u.ldr ? (wNow.own === 'ld' && /Character/i.test(u.ldk || '')) : /Character/i.test(u.kw || '');
+        if (addP && !/\bPREC\b/.test(wNow.kw || '') && actions.setCb) {
+          actions.setCb(Object.assign({}, state.cb, { w: Object.assign({}, wNow, { kw: ((wNow.kw || '') + ' PREC').trim() }) }));
+          return true;
+        }
+      }
+      if (state && state.cb && actions.setCb) actions.setCb(Object.assign({}, state.cb));
+      return true;
+    }
+
+    var ek = eKeyOf(ctx);
+    var nextMap = Object.assign({}, u.activeStrats || {});
+    nextMap[ek] = Object.assign({}, nextMap[ek] || {});
+    nextMap[ek][s.code] = { oppId: opp ? opp.id : null, tNo: R.tNo(ctx) };
+    u.activeStrats = nextMap;
+
+    if (typeof s.onActivate === 'function') s.onActivate(u, opp, ctx);
+    if (actions && typeof actions.patchU === 'function') {
+      actions.patchU(u.id, function (x) { return Object.assign({}, x, { activeStrats: nextMap }); });
+      if (opp && (opp.fofKey || opp.suppressedUntil != null)) {
+        actions.patchU(opp.id, function (x) {
+          return Object.assign({}, x, { fofKey: opp.fofKey, suppressedUntil: opp.suppressedUntil });
+        });
+      }
+    }
+
+    recordStratSpend(u.p, s.code, u, cost, state, ctx, actions);
+    notifyAndRefresh(plName + ' spends ' + cost + ' CP: ' + s.name + ' on ' + u.label + ' (' + s.badge + ')!', state, actions);
+    return true;
+  }
+
+  /* ---- Wrap WH.rules.calcAtk & WH.rules.fnpOf ---- */
+
+  var origCalcAtk = R.calcAtk;
+  var origFnpOf = R.fnpOf;
+
+  R.fnpOf = function (u, isMW, ctx, opts) {
+    var base = origFnpOf ? origFnpOf(u, isMW, ctx, opts) : null;
+    if (!u || !ctx) return base;
+    var take = function (v) {
+      if (v != null && v >= 2 && v <= 6) base = base != null ? Math.min(base, v) : v;
+    };
+    if (isMW && isStratOn(u, 'aga', ctx)) take(4);
+    if (isStratOn(u, 'sinj', ctx)) take(6);
+    if (isStratOn(u, 'rreg', ctx)) take((R.isInSynapse11e && R.isInSynapse11e(u, ctx)) ? 5 : 6);
+    if (isStratOn(u, 'dftw', ctx)) {
+      var cbAtt = ctx.cb && (ctx.units || []).find(function (z) { return z.id === ctx.cb.uid; });
+      take(cbAtt && cbAtt.bs ? 5 : 6);
+    }
+    return base;
+  };
+
+  R.calcAtk = function (c, ctx) {
+    if (!c || !origCalcAtk) return origCalcAtk ? origCalcAtk(c, ctx) : null;
+    var C = R.normCtx ? R.normCtx(ctx) : (ctx || {});
+    var units = C.units || [];
+    var u = units.find(function (x) { return x.id === c.uid; });
+    var t = units.find(function (x) { return x.id === c.tid; });
+    var w = c.w;
+    if (!u || !t || !w) return origCalcAtk(c, ctx);
+
+    var isShoot = c.kind === 'shoot';
+    var isMelee = c.kind === 'melee';
+    var ek = eKeyOf(C);
+    var wMod = w;
+    var preNotesW = [], preNotesH = [], preNotesS = [];
+
+    // Pre-adjust weapon Strength / Keywords where needed before base calcAtk
+    if (isStratOn(u, 'sqd', C)) {
+      var ikSide = sideOf(u.p, C);
+      wMod = Object.assign({}, wMod, {
+        S: (wMod.S || 0) + 1,
+        AP: -Math.abs((wMod.AP || 0)) - 1
+      });
+      preNotesW.push(['ok', "Squire's Duty (1 CP): +1 Strength & +1 AP" + (ikSide.ikHonoured ? ' & +1 Damage (Honoured)' : '') + '.']);
+    }
+    if (isMelee && u.ec) {
+      var addPrec = u.ldr ? (wMod.own === 'ld' && /Character/i.test(u.ldk || '')) : /Character/i.test(u.kw || '');
+      if (addPrec && !/\bPREC\b/.test(wMod.kw || '')) {
+        wMod = Object.assign({}, wMod, { kw: ((wMod.kw || '') + ' PREC').trim() });
+      }
+    }
+
+    var cMod = wMod === w ? c : Object.assign({}, c, { w: wMod });
+    var res = origCalcAtk(cMod, ctx);
+    if (!res) return res;
+
+    var G = geo();
+    var lb = isShoot && G.los ? !G.los(u, t, C.tNo, C.terrain) : false;
+    var dmin = R.edU ? R.edU(u, t, C) : 99;
+    res = Object.assign({}, res, {
+      ch: (res.ch || []).slice().concat(preNotesH),
+      cw: (res.cw || []).slice().concat(preNotesW),
+      cs: (res.cs || []).slice().concat(preNotesS)
+    });
+
+    /* ---- Attacker Combat Stratagem Modifiers ---- */
+    if (isStratOn(u, 'sqd', C) && sideOf(u.p, C).ikHonoured) {
+      res.dmgMod = (res.dmgMod || 0) + 1;
+    }
+    if (isMelee && isStratOn(u, 'tst', C) && !/Monster|Vehicle/i.test(t.kw || '')) {
+      res.dw = true;
+      res.cw.push(['ok', 'Thunderstomp (1 CP): melee attacks gain [DEVASTATING WOUNDS] vs non-Monster/Vehicle.']);
+    }
+    if (isStratOn(u, 'bhm', C)) {
+      res.r1 = true;
+      res.wr1 = true;
+      res.ch.push(['ok', 'Beasthide Manifestation (1 CP): re-roll Hit rolls of 1 & Wound rolls of 1.']);
+    }
+    if (isShoot && isStratOn(u, 'asen', C)) {
+      var shVal = isTargetOnObj(t, C) ? 2 : 1;
+      res.sh = Math.max(res.sh || 0, shVal);
+      res.ch.push(['ok', 'Ancestral Sentence (1 CP): ranged attacks gain [SUSTAINED HITS ' + shVal + '].']);
+    }
+    if (isMelee && isStratOn(u, 'has', C)) {
+      res.ap = (res.ap || 0) + 1;
+      res.cs.push(['bad', 'Hack and Slash (1 CP): +1 AP in melee.']);
+    }
+    if (isMelee && isStratOn(u, 'son', C) && /Monster|Vehicle/i.test(t.kw || '')) {
+      res.wm = (res.wm || 0) + 1;
+      res.cw.push(['ok', 'Slayers of Nightmares (1 CP): +1 to Wound against Monster/Vehicle.']);
+    }
+    if (isMelee && isStratOn(u, 'rstr', C) && /\b(?:PSY|Psychic)\b/i.test((res.kx || wMod.kw || ''))) {
+      res.dw = true;
+      res.cw.push(['ok', 'Radiant Strike (1 CP): [PSYCHIC] melee weapons gain [DEVASTATING WOUNDS].']);
+    }
+    if (isStratOn(u, 'fbl', C)) {
+      var aff = isAfflictedTarget(t, C);
+      var apAdd = aff ? 2 : 1;
+      res.ap = (res.ap || 0) + apAdd;
+      res.cs.push(['bad', 'Ferric Blight (1 CP): +' + apAdd + ' AP' + (aff ? ' (target Afflicted)' : '') + '.']);
+    }
+    if (isMelee && isStratOn(u, 'asrg', C)) {
+      res.critHit = Math.min(res.critHit || 6, 5);
+      res.ch.push(['ok', 'Adrenal Surge (2 CP): Critical Hits on unmodified 5+.']);
+    }
+    if (isMelee && isStratOn(u, 'ucrn', C)) {
+      res.critHit = Math.min(res.critHit || 6, 5);
+      res.ch.push(['ok', 'Unbridled Carnage (1 CP): Critical Hits on unmodified 5+.']);
+    }
+    if (isShoot && (isStratOn(u, 'fof', C) || (factionOf(u, C) === 'ig' && t.fofKey === ek))) {
+      t.fofKey = ek;
+      res.ap = (res.ap || 0) + 1;
+      res.cs.push(['bad', 'Fields of Fire (2 CP): +1 AP for Astra Militarum ranged attacks.']);
+    }
+    if (isShoot && isStratOn(u, 'supf', C) && !/Monster|Vehicle/i.test(t.kw || '')) {
+      t.suppressedUntil = C.tNo + 1;
+      res.ch.push(['ok', 'Suppression Fire (1 CP): target suffers -1 to Hit until end of opponent\u2019s next turn.']);
+    }
+    if (u.suppressedUntil != null && C.tNo <= u.suppressedUntil) {
+      res.hm = (res.hm || 0) - 1;
+      res.ch.push(['bad', 'Suppressed (Suppression Fire): -1 to Hit.']);
+    }
+    if (isShoot && isStratOn(u, 'pba', C) && dmin <= 9 + 1e-9) {
+      res.ap = (res.ap || 0) + 1;
+      res.cs.push(['bad', 'Point-Blank Ambush (1 CP): +1 AP within 9".']);
+    }
+    if (isStratOn(u, 'potw', C)) {
+      res.sh = Math.max(res.sh || 0, 1);
+      if (R.half && R.half(t)) {
+        res.hm = (res.hm || 0) + 1;
+        res.ch.push(['ok', 'Prey on the Weak (1 CP): [SUSTAINED HITS 1] & +1 to Hit vs Half-strength target.']);
+      } else {
+        res.ch.push(['ok', 'Prey on the Weak (1 CP): weapons gain [SUSTAINED HITS 1].']);
+      }
+    }
+
+    /* ---- Defender Combat Stratagem Modifiers ---- */
+    if (isShoot) {
+      var smokedDirect = isStratOn(t, 'smk', C);
+      var smokeScreener = !smokedDirect && units.find(function (su) {
+        return su.p === t.p && su.status === 'placed' && isStratOn(su, 'smk', C) && isScreenedBySmokeUnit(u, t, su, C);
+      });
+      if ((smokedDirect || smokeScreener) && !res.ignoresCover) {
+        res.cv = 1;
+        res.ch.push(['bad', smokedDirect
+          ? 'Smokescreen (15.10): target veiled in smoke (+Benefit of Cover, -1 BS).'
+          : ('Smokescreen (15.10): screened by ' + smokeScreener.label + ' (+Benefit of Cover, -1 BS).')]);
+      }
+      if (isStratOn(t, 'ris', C)) {
+        res.inv = Math.min(res.inv != null ? res.inv : 9, 4);
+        res.cs.push(['ok', 'Rotate Ion Shields (1 CP): 4+ Invulnerable Save vs ranged attacks.']);
+      }
+      if (isStratOn(t, 'dbul', C)) {
+        res.inv = Math.min(res.inv != null ? res.inv : 9, 4);
+        res.cs.push(['ok', 'Diabolic Bulwark (1 CP): 4+ Invulnerable Save vs ranged attacks.']);
+      }
+      if (isStratOn(t, 'cof', C)) {
+        res.hm = (res.hm || 0) - 1;
+        if (!res.ignoresCover) res.cv = 1;
+        res.ch.push(['bad', 'Cloud of Flies (1 CP): -1 to Hit & Stealth (Benefit of Cover).']);
+      }
+      if (isStratOn(t, 'amgt', C)) {
+        res.dmgMod = (res.dmgMod || 0) - 1;
+        res.cs.push(['ok', 'Armoured Might (1 CP): -1 incoming Damage (min 1).']);
+      }
+    }
+
+    if (isStratOn(t, 'varm', C)) {
+      res.ap = Math.max(0, (res.ap || 0) - 1);
+      res.cs.push(['ok', 'Void Armour (1 CP): incoming AP worsened by 1.']);
+    }
+    if (isStratOn(t, 'tsa', C)) {
+      res.ap = Math.max(0, (res.ap || 0) - 1);
+      res.cs.push(['ok', 'Truesilver Armour (1 CP): incoming AP worsened by 1.']);
+    }
+    if (isStratOn(t, 'fres', C)) {
+      res.dmgMod = (res.dmgMod || 0) - 1;
+      res.cs.push(['ok', 'Frenzied Resilience (1 CP): -1 incoming Damage (min 1).']);
+    }
+    if (isStratOn(t, 'dres', C)) {
+      res.dmgMod = (res.dmgMod || 0) - 1;
+      res.cs.push(['ok', 'Disgustingly Resilient (2 CP): -1 incoming Damage (min 1).']);
+    }
+    if (isStratOn(t, 'aan', C)) {
+      res.wm = (res.wm || 0) - 1;
+      res.cw.push(['bad', "'Ard as Nails (1 CP): -1 to incoming Wound rolls."]);
+    }
+    if (isStratOn(t, 'qsr', C)) {
+      res.hm = (res.hm || 0) - 1;
+      res.ch.push(['bad', 'Quicksilver Reactions (1 CP): -1 to incoming Hit rolls.']);
+    }
+
+    return R.clampA ? R.clampA(res, cMod, wMod, lb, res.indMode) : res;
+  };
+
+  /* ---- UI Helper: Render Unit Combat Stratagem Strip ---- */
+
+  function renderStratButtons(entries, state, ctx, actions, showLocked) {
+    if (!entries || !entries.length) return null;
+    var ready = entries.filter(function (e) { return e.ok; });
+    var locked = showLocked ? entries.filter(function (e) { return !e.ok; }) : [];
+    if (!ready.length && !locked.length) return null;
+
+    return html`<div>
+      ${ready.map(function (e) {
+        return html`<button key=${'cs_' + e.def.code + '_' + e.unit.id}
+          className="u sg"
+          style=${{ fontWeight: 700, margin: '3px 0' }}
+          onClick=${function () { activateCombatStrat(e, state, ctx, actions); }}>
+          \u26a1 ${e.def.name} (${e.cost} CP) \u2014 <small>${e.def.desc}</small>
+        </button>`;
+      })}
+      ${locked.map(function (e) {
+        return html`<button key=${'csl_' + e.def.code + '_' + e.unit.id}
+          className="u" disabled=${true}
+          style=${{ opacity: 0.55, fontSize: '11.5px', padding: '3px 7px', margin: '2px 0' }}>
+          <div style=${{ display: 'flex', justifyContent: 'space-between', gap: '6px' }}>
+            <span><b>${e.def.name}</b> (${e.cost} CP)</span>
+            <small className="mute">${e.why}</small>
+          </div>
+        </button>`;
+      })}
+    </div>`;
+  }
+
+  /* ---- Command Re-Roll Extensions: Attacks Count (st=1) & Hazard Rolls (st=4) ---- */
+
+  function rerollAttacksDie11e(modelIdx, state, ctx, actions) {
+    var c = state.cb, r = c && c.res;
+    if (!c || !r || r.st !== 1 || r.atkRr) return;
+    var w = c.w, a = R.calcAtk(c, ctx);
+    if (!a || !/D/i.test(String(w.A))) return;
+    var cost = R.stratCost11e ? R.stratCost11e(c.by, c.uid, 1, ctx, 'rr') : 1;
+    var cpArr = (ctx && ctx.cp) || (state && state.cp) || [0, 0];
+    if ((cpArr[c.by] || 0) < cost || (R.canS && !R.canS(c.by, 'rr', c.uid, ctx))) return;
+
+    var u = (ctx.units || state.units || []).find(function (z) { return z.id === c.uid; });
+    var oldCnt = r.ats[modelIdx];
+    var mEntry = a.models[modelIdx] || { b: 0, mt: 0 };
+    var newCnt = Math.max(1, R.rx(w.A).t + (mEntry.b || 0));
+    var nextAts = r.ats.map(function (v, idx) { return idx === modelIdx ? newCnt : v; });
+    var offset = r.ats.slice(0, modelIdx).reduce(function (s, v) { return s + v; }, 0);
+    var newSlice = Array.from({ length: newCnt }, function () {
+      if (a.tor) return { v: 0, ok: true, rr: true, auto: true, mt: mEntry.mt || 0 };
+      var v = R.r6(), rrFlag = false;
+      if (((a.r1 && v === 1) || (a.rha && !R.hitOk(v, a, w))) && !a.ow && !a.indBlind) {
+        v = R.r6(); rrFlag = true;
+      }
+      return { v: v, ok: R.hitOk(v, a, w), rr: rrFlag, mt: mEntry.mt || 0 };
+    });
+    var nextHr = r.hr.slice(0, offset).concat(newSlice, r.hr.slice(offset + oldCnt));
+    var nextTotal = nextAts.reduce(function (s, v) { return s + v; }, 0);
+
+    recordStratSpend(c.by, 'rr', u, cost, state, ctx, actions);
+    if (actions && actions.setCb) {
+      actions.setCb(Object.assign({}, c, {
+        res: Object.assign({}, r, {
+          ats: nextAts,
+          total: nextTotal,
+          hr: nextHr,
+          atkRr: true,
+          log: ['Attacks: ' + nextAts.join(' + ') + ' = ' + nextTotal + ' (Command Re-Roll: ' + oldCnt + ' \u2192 ' + newCnt + ')']
+        })
+      }));
+    }
+    if (actions && actions.say) {
+      actions.say('Player ' + (c.by ? 'B' : 'A') + ' spends ' + cost + ' CP: Command Re-Roll on Attacks roll (' + oldCnt + ' \u2192 ' + newCnt + ').');
+    }
+  }
+
+  function rerollHazardDie11e(hzIdx, state, ctx, actions) {
+    var c = state.cb, r = c && c.res, hz = r && r.hz;
+    if (!c || !r || r.st !== 4 || !hz || hz.rr) return;
+    var cost = R.stratCost11e ? R.stratCost11e(c.by, c.uid, 1, ctx, 'rr') : 1;
+    var cpArr = (ctx && ctx.cp) || (state && state.cp) || [0, 0];
+    if ((cpArr[c.by] || 0) < cost || (R.canS && !R.canS(c.by, 'rr', c.uid, ctx))) return;
+
+    var u = (ctx.units || state.units || []).find(function (z) { return z.id === c.uid; });
+    var rolls = (hz.rolls || [hz.v]).slice();
+    var oldV = rolls[hzIdx];
+    var newV = R.r6();
+    rolls[hzIdx] = newV;
+    var failThresh = hz.t || 2;
+    var allMV = u && /Monster|Vehicle/i.test(u.kw || '') && !/Infantry|Beast|Swarm|Mounted/i.test(u.kw || '');
+    var perFail = failThresh > 1 ? (allMV ? 3 : 1) : (hz.mw || 1);
+    var fails = rolls.filter(function (v) { return v <= failThresh; }).length;
+    var nextHz = Object.assign({}, hz, {
+      v: rolls[0],
+      rolls: rolls,
+      fails: fails,
+      mw: fails * perFail,
+      rr: true
+    });
+
+    recordStratSpend(c.by, 'rr', u, cost, state, ctx, actions);
+    if (actions && actions.setCb) {
+      actions.setCb(Object.assign({}, c, { res: Object.assign({}, r, { hz: nextHz }) }));
+    }
+    if (actions && actions.say) {
+      actions.say('Player ' + (c.by ? 'B' : 'A') + ' spends ' + cost + ' CP: Command Re-Roll on Hazard roll (' + oldV + ' \u2192 ' + newV + ').');
+    }
+  }
+
+  /* ---- Enhanced Combat Modal (Replaces WH.ui.modals.combatModal & activeModal cb branch) ---- */
+
+  function installModalOverrides() {
+    var Modals = WH.ui && WH.ui.modals;
+    var Shared = WH.ui && WH.ui.shared;
+    if (!Modals || !Shared || Modals._combatStratsInstalled) return;
+    Modals._combatStratsInstalled = true;
+
+    var origActiveModal = Modals.activeModal;
+    var tag = Shared.tag, badge = Shared.badge, ownerBar = Shared.ownerBar;
+
+    function ro(c, st) { return st === 2 ? 1 - c.by : c.by; }
+
+    function hasDice(c, rs, ctx, a) {
+      var st = rs ? rs.st : 0, w = c && c.w;
+      if (!a || !w) return false;
+      if (st === 0) return !a.tor || /D/.test(String(w.A));
+      if (st === 1) {
+        var h = (rs.hr || []).filter(function (x) { return x.ok; });
+        var crit = h.filter(function (x) { return !x.auto && x.v >= (a.critHit || 6); }).length;
+        return h.length - (a.lh ? crit : 0) + (a.shd ? (crit > 0 ? 1 : 0) : (a.sh || 0) * crit) > 0;
+      }
+      if (st === 2) {
+        var dw = a.dw ? (rs.wr || []).filter(function (x) { return x.ok && (x.v === 6 || (a.anti && x.v >= a.anti)); }).length : 0;
+        var nw = (rs.wr || []).filter(function (x) { return x.ok; }).length + (rs.lh || 0);
+        return nw - dw > 0 && (a.sn <= 6 || !!a.mk);
+      }
+      if (st === 3) return /D/.test(String(w.D)) || !!a.hz;
+      return true;
+    }
+
+    function stLab(c, st, rs, ctx, ai, a) {
+      var isAiRoll = ai && ro(c, st) === 1;
+      var n = ['hit dice', 'wound dice', 'save dice', 'damage dice'][st] || 'dice';
+      if (!hasDice(c, rs, ctx, a)) return st === 2 && a && a.sn > 6 && !a.mk ? 'Continue (impossible save)' : 'Continue (no dice to roll)';
+      if (st === 0) return (isAiRoll ? 'AI rolls ' : 'Roll ') + n;
+      if (st === 3) return isAiRoll ? 'Confirm & Continue: AI rolls damage dice' : 'Resolve damage';
+      return isAiRoll ? 'Confirm & Continue: AI rolls ' + n : 'Continue: roll your ' + n;
+    }
+
+    function renderInModalStratBox(c, attacker, t, state, ctx, actions) {
+      var ai = !!state.ai;
+      var cpArr = (ctx && ctx.cp) || (state && state.cp) || [0, 0];
+      var units = (ctx && ctx.units) || (state && state.units) || [];
+      var ctxCb = Object.assign({}, ctx, { cb: c });
+
+      var defHuman = !(ai && t.p === 1);
+      var atkHuman = !(ai && attacker.p === 1);
+
+      var defList = defHuman && !c.ow ? listCombatStratsForUnit(t, 'def', c.kind, attacker, state, ctxCb) : [];
+
+      // Also check friendly screening SMOKE unit in front of target (15.10 clause 2)
+      if (defHuman && c.kind === 'shoot' && !c.ow && !isStratOn(t, 'smk', ctxCb)) {
+        units.forEach(function (su) {
+          if (su.p === t.p && su.id !== t.id && su.status === 'placed' && hasSmokeKw(su) && !isStratOn(su, 'smk', ctxCb) &&
+              isScreenedBySmokeUnit(attacker, t, su, ctxCb)) {
+            var smkEntries = listCombatStratsForUnit(su, 'def', 'shoot', attacker, state, ctxCb)
+              .filter(function (e) { return e.def.code === 'smk'; })
+              .map(function (e) {
+                return Object.assign({}, e, {
+                  def: Object.assign({}, e.def, { name: 'Smokescreen (' + su.label + ' screens ' + t.label + ')' })
+                });
+              });
+            defList = defList.concat(smkEntries);
+          }
+        });
+      }
+
+      var atkList = atkHuman && !c.ow ? listCombatStratsForUnit(attacker, 'atk', c.kind, t, state, ctxCb) : [];
+      var canWardensRw = defHuman && t.name === 'Custodian Wardens' && !t.rw && actions.rwAct;
+
+      var atkBadges = activeStratBadgesFor(attacker, ctxCb);
+      var defBadges = activeStratBadgesFor(t, ctxCb);
+
+      if (!defList.length && !atkList.length && !canWardensRw && !atkBadges.length && !defBadges.length) return null;
+
+      return html`<div className="step" style=${{ borderLeft: '3px solid var(--ok)', margin: '8px 0' }}>
+        <div className="row" style=${{ alignItems: 'center', marginBottom: '4px' }}>
+          <b>\u26a1 Command Points &amp; Stratagems (Before Rolling)</b>
+          <span>
+            ${atkHuman ? html`<span className="chip y" style=${{ marginRight: '4px', fontWeight: 700 }}>Attacker CP: ${cpArr[attacker.p]}</span>` : null}
+            ${defHuman && defenderDiffers(attacker, t) ? html`<span className="chip y" style=${{ fontWeight: 700 }}>Defender CP: ${cpArr[t.p]}</span>` : null}
+          </span>
+        </div>
+
+        ${atkBadges.length ? html`<div className="ok sans" style=${{ fontSize: '12px', marginBottom: '3px' }}>
+          \u2714 <b>${attacker.label}:</b> ${atkBadges.join(' \u00b7 ')}
+        </div>` : null}
+        ${defBadges.length ? html`<div className="ok sans" style=${{ fontSize: '12px', marginBottom: '3px' }}>
+          \u2714 <b>${t.label}:</b> ${defBadges.join(' \u00b7 ')}
+        </div>` : null}
+
+        ${defHuman && (defList.length || canWardensRw) ? html`<div style=${{ marginTop: '4px' }}>
+          <small className="sans" style=${{ fontWeight: 700 }}>${tag(t.p)} Defensive Reactions on ${t.label}:</small>
+          ${canWardensRw ? html`<button className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () {
+              actions.rwAct(t);
+              if (actions.setCb) actions.setCb(Object.assign({}, c));
+            }}>\u26a1 Resolute Will (0 CP, once/battle) \u2014 <small>Feel No Pain 4+ until end of phase.</small></button>` : null}
+          ${renderStratButtons(defList, state, ctxCb, actions, true)}
+        </div>` : null}
+
+        ${atkHuman && atkList.length ? html`<div style=${{ marginTop: '4px' }}>
+          <small className="sans" style=${{ fontWeight: 700 }}>${tag(attacker.p)} Offensive Stratagems on ${attacker.label}:</small>
+          ${renderStratButtons(atkList, state, ctxCb, actions, true)}
+        </div>` : null}
+      </div>`;
+    }
+
+    function defenderDiffers(a, b) { return !a || !b || a.p !== b.p; }
+
+    function enhancedCombatModal(params) {
+      var u = Shared.unpack(params);
+      var state = u.state, ctx = u.ctx, actions = u.actions;
+      var c = state.cb;
+      if (!c) return null;
+
+      var units = ctx.units || state.units || [];
+      var ai = !!state.ai, useLH = state.useLH !== false;
+      var cp = ctx.cp || state.cp || [0, 0];
+      var ctxCb = Object.assign({}, ctx, { cb: c });
+      var w = c.w, a = R.calcAtk ? R.calcAtk(c, ctxCb) : null;
+      var attacker = units.find(function (x) { return x.id === c.uid; });
+      var t = units.find(function (x) { return x.id === c.tid; });
+      if (!a || !attacker || !t) return null;
+
+      var rs = c.res, st = rs ? rs.st : 0;
+      var sk = c.kind === 'shoot' ? 'BS' : 'WS';
+      var effSkill = c.kind === 'shoot' && w.k != null ? (a.effBS != null ? a.effBS : w.k + (a.trueCv || 0)) : w.k;
+      var minFail = a.indMode === 'blind' ? 6 : a.indMode === 'spotted' ? 4 : 2;
+      var hn = a.ow ? (a.owMin || 6) : Math.min(6, Math.max((effSkill || 4) - (a.hm || 0), minFail));
+      var sn = a.sn;
+      var nd = function (n) { return n > 6 ? 'impossible (' + n + '+)' : n + '+'; };
+      var chips = function (arr) {
+        return (arr || []).map(function (x, i) {
+          return html`<span key=${i} className=${'chip ' + (x.ok ? 'y' : 'n')}>${x.auto ? '\u2713' : x.v}</span>`;
+        });
+      };
+
+      var indDesc = a.indMode === 'direct'
+        ? 'Indirect Fire (10.07) \u2014 Mode: DIRECT (visible target: normal BS & re-rolls).'
+        : a.indMode === 'spotted'
+          ? 'Indirect Fire (10.07) \u2014 Mode: SPOTTED (stationary + friendly spotter: Cover, 1\u20133 fail, NO Hit re-rolls).'
+          : a.indMode === 'blind'
+            ? 'Indirect Fire (10.07) \u2014 Mode: BLIND (Cover, 1\u20135 fail, NO Hit re-rolls).'
+            : '';
+
+      var armedFn = R.armed || function () { return true; };
+      var armedCount = (attacker.models || []).filter(function (m) { return armedFn(attacker, m); }).length;
+      var woundNeed = a.anti > 0
+        ? Math.min(a.anti, Math.max(a.wn[0] - (a.wm || 0), 2))
+        : Math.min(6, Math.max(a.wn[0] - (a.wm || 0), 2));
+      var critHitNeed = a.critHit || 6;
+      var antiLabel = (function () {
+        if (!a.anti) return '';
+        var kwStr = (a.kx || w.kw || '');
+        var mAnti = /\bAnti-([A-Za-z][A-Za-z -]*?)\s+\d\+/i.exec(kwStr);
+        if (mAnti) return 'Anti-' + mAnti[1].trim() + ' ' + a.anti + '+';
+        if (/\bAV4\b/.test(kwStr) && /Vehicle/i.test(t.kw || '')) return 'Anti-Vehicle ' + a.anti + '+';
+        return 'Anti-Infantry ' + a.anti + '+';
+      })();
+
+      var rrDmgCost = R.stratCost11e ? R.stratCost11e(c.by, c.uid, 1, ctxCb, 'rr') : 1;
+      var canAttRr = !(ai && c.by === 1) && cp[c.by] >= rrDmgCost && (!R.canS || R.canS(c.by, 'rr', c.uid, ctxCb));
+      var hzTriggered = function (hz) {
+        return !!(hz && ((hz.fails != null && hz.fails > 0) || (hz.fails == null && hz.v <= (hz.t || 1))));
+      };
+
+      var closeLabel = rs
+        ? (rs.fail && !hzTriggered(rs.hz) && !rs.sporeMW
+          ? 'Confirm & Continue'
+          : (rs.dmg && rs.dmg.length) || rs.mw || rs.sporeMW || hzTriggered(rs.hz)
+            ? (ai && t.p === 1 ? 'Confirm & Continue: AI allocates casualties' : 'Allocate damage')
+            : (ai && c.by === 1 ? 'Confirm & Continue' : 'Close'))
+        : 'Close';
+
+      var isPsyW = /\b(?:PSY|Psychic)\b/i.test((a.kx || w.kw || ''));
+      var fnpNorm = R.fnpOf ? R.fnpOf(t, false, ctxCb, { forLeader: !!c.ld, isPsychic: isPsyW }) : null;
+      var fnpMw = R.fnpOf ? R.fnpOf(t, true, ctxCb, { forLeader: !!c.ld, isPsychic: isPsyW }) : null;
+      var fnpNote = fnpNorm
+        ? ('Defender Feel No Pain ' + fnpNorm + '+ (24.12): rolled per point of damage during casualty allocation' +
+          (fnpMw && fnpMw < fnpNorm ? (' (' + fnpMw + '+ vs Mortal/Devastating Wounds)') : '') + '.')
+        : (fnpMw ? ('Defender Feel No Pain ' + fnpMw + '+ vs Mortal/Devastating Wounds (24.12).') : '');
+
+      var kStage = ['', 'hr', 'wr', 'sr'][st];
+      var rollP = st === 3 ? 1 - c.by : c.by;
+      var rollUid = st === 3 ? c.tid : c.uid;
+      var rrCost = R.stratCost11e ? R.stratCost11e(rollP, rollUid, 1, ctxCb, 'rr') : 1;
+      var canStageRr = R.canS ? R.canS(rollP, 'rr', rollUid, ctxCb) : true;
+
+      var onAdvance = function () {
+        if (hasDice(c, rs, ctxCb, a) && actions.spin && actions.rollStep) actions.spin(actions.rollStep, ro(c, st));
+        else if (actions.rollStep) actions.rollStep();
+      };
+
+      return html`<div className="modal"><div className="mbox">
+        <h2>
+          ${c.kind === 'shoot' ? 'Shooting' : 'Melee'}: ${attacker.label} \u2192 ${t.label}
+          ${c.salvoTotal > 1 ? html` <small className="mute">(Weapon ${(c.salvoIdx || 0) + 1} of ${c.salvoTotal})</small>` : null}
+        </h2>
+        ${ownerBar(c, t, ai)}
+        <p className="mute">
+          ${w.n}. ${a.models.length} model${a.models.length > 1 ? 's' : ''} attacking${c.kind === 'melee'
+            ? ' (within 2" Engagement Range; ' + armedCount + ' armed in unit)'
+            : ''}.
+        </p>
+
+        <div className="step">
+          <b>Attacks</b>: ${a.models.length} \u00d7 A ${w.A}${a.models.some(function (x) { return x.b; })
+            ? ' + bonus (' + a.models.map(function (x) { return x.b; }).join(', ') + ')'
+            : ''}${(w.kw || '').indexOf('RF') >= 0 ? '. Rapid Fire: +1 inside half range.' : ''}${(w.kw || '').indexOf('BL') >= 0
+            ? '. Blast: +1 per 5 target models (' + a.tm + ').' : ''}
+        </div>
+
+        <div className="step">
+          <b>Step A: Hit</b><br/>
+          ${a.bg ? html`<span className="bad">Close-Quarters / Engaged Vehicle (10.06 / 17.03): -1 to Hit.</span><br/>` : null}
+          ${a.bk ? html`<span className="bad">Damaged (1/3 Wounds or fewer): -1 to Hit.</span><br/>` : null}
+          ${a.trueCv ? html`<span className="bad">Benefit of Cover (13.08): Base BS ${w.k}+ \u2192 Effective BS ${effSkill}+.</span><br/>` : null}
+          ${indDesc ? html`<span className=${a.indMode === 'direct' ? 'ok' : 'bad'}>${indDesc}</span><br/>` : null}
+          ${(a.ch || []).map(function (x, i) { return html`<span key=${'h' + i} className=${x[0]}>${x[1]}<br/></span>`; })}
+          ${a.tor ? html`<b>Torrent: every attack hits automatically.</b>` : html`<b>Needs a ${hn}+ to Hit</b> (Crit Hit ${critHitNeed}+).`}
+          ${a.lh ? ' [Lethal Hits].' : ''}${a.shd ? ' [Sustained Hits D3].' : ''}${a.sh ? ' [Sustained Hits ' + a.sh + '].' : ''}
+          ${a.lh && a.dw && (!rs || rs.st < 2) ? html`<div style=${{ marginTop: '4px' }}>
+            <label>
+              <input type="checkbox" disabled=${ai && c.by === 1} checked=${useLH}
+                onChange=${function (e) { if (actions.setUseLH) actions.setUseLH(e.target.checked); }}/>
+              <b>Use Lethal Hits (24.23)</b> <small className="mute">(uncheck to roll Wounds for Devastating Wounds)</small>
+            </label>
+          </div>` : null}
+        </div>
+
+        <div className="step">
+          <b>Step B: Wound</b><br/>
+          ${(a.cw || []).map(function (x, i) { return html`<span key=${'w' + i} className=${x[0]}>${x[1]}<br/></span>`; })}
+          Attacker S ${a.S} vs Defender T ${a.T} (${a.wn[1]}): <b>Needs a ${woundNeed}+ to Wound</b>${a.anti > 0 ? ' (' + antiLabel + ')' : ''}.${a.dw ? ' [Devastating Wounds] (1-model cap per Crit Wound, 24.10).' : ''}
+        </div>
+
+        <div className="step">
+          <b>Step C: Armor Save (defender)</b><br/>
+          Sv ${a.sv}+ with AP -${a.ap} \u2192 ${a.sv + a.ap}+ (armour).${a.inv < 9 ? ' Invulnerable save ' + a.inv + '+.' : ''}
+          ${(a.cs || []).map(function (x, i) { return html`<span key=${'s' + i} className=${x[0]}> ${x[1]}</span>`; })}
+          <br/><b>Uses the better: needs a ${nd(sn)} to Save.</b>
+        </div>
+
+        <div className="step">
+          <b>Step D: Damage</b><br/>
+          ${w.D}${a.dm ? ' +1' : ''}${a.dmgMod ? (a.dmgMod > 0 ? ' +' + a.dmgMod : ' ' + a.dmgMod) + ' (min 1)' : ''} Wounds per failed save.${a.mtX ? ' Melta +' + a.mtX + ' (' + a.mtn + '/' + a.models.length + ' in half range).' : ''}${a.hz ? ' [Hazardous] (fails on 1\u20132).' : ''}
+          ${fnpNote ? html`<br/><span className="ok"><b>${fnpNote}</b></span>` : null}
+        </div>
+
+        ${st === 0 ? renderInModalStratBox(c, attacker, t, state, ctxCb, actions) : null}
+
+        ${!rs || st < 4
+          ? html`<div>
+              ${rs ? (rs.log || []).map(function (l, i) { return html`<div key=${i} className="mute">${l}</div>`; }) : null}
+              ${st === 1 && /D/i.test(String(w.A)) && !rs.atkRr && canAttRr ? html`<div className="step" style=${{ margin: '5px 0' }}>
+                <b>Command Re-Roll \u2014 Number of Attacks (15.02, ${rrDmgCost} CP):</b>${' '}
+                ${(rs.ats || []).map(function (cnt, mIdx) {
+                  return html`<button key=${'arr_' + mIdx} style=${{ marginLeft: '4px' }}
+                    onClick=${function () { rerollAttacksDie11e(mIdx, state, ctxCb, actions); }}>
+                    Re-roll ${w.A} (rolled ${cnt})
+                  </button>`;
+                })}
+              </div>` : null}
+              ${st === 2 && a.lp ? html`<div className="step">
+                <b>Precision</b>: allocate this attack to the attached Leader?
+                <label>
+                  <input type="checkbox" disabled=${ai && t.p === 1} checked=${!!c.ld}
+                    onChange=${function () { if (actions.setCb) actions.setCb(Object.assign({}, c, { ld: !c.ld })); }}/>
+                  Allocate to Leader (${t.ldr})
+                </label>
+              </div>` : null}
+              ${kStage ? html`<div>
+                <h3>
+                  ${['', 'Hit', 'Wound', 'Save'][st]} rolls: ${ai && rollP === 1
+                    ? 'rolled by Player B (AI)'
+                    : (st === 1 && (a.ow || a.indBlind)
+                      ? 'Hit re-rolls prohibited'
+                      : html`click a die to Command Re-Roll (${rrCost} CP; ${tag(rollP)} has ${cp[rollP]} CP${canStageRr ? '' : ' \u2014 used this phase'})`)}
+                </h3>
+                <p>
+                  ${(rs[kStage] || []).map(function (x, i) {
+                    var noClick = x.rr || (st === 1 && (a.ow || a.indBlind));
+                    return html`<span key=${i} className=${'chip ' + (x.ok ? 'y' : 'n')}
+                      style=${{ cursor: noClick ? 'default' : 'pointer', outline: x.rr ? '2px solid var(--ink)' : 'none' }}
+                      onClick=${function () { if (actions.rerollDie) actions.rerollDie(st, i); }}>${x.v}</span>`;
+                  })}
+                </p>
+              </div>` : null}
+              ${badge(ro(c, st), ['hit dice', 'wound dice', 'save dice', 'damage dice'][st], ai)}
+              <div className="btns">
+                <button className="go" onClick=${onAdvance}>${stLab(c, st, rs, ctxCb, ai, a)}</button>
+                ${st === 0 && !(ai && c.by === 1) && !(c.salvoIdx > 0) ? html`<button onClick=${function () {
+                  if (actions.setCb) actions.setCb(null);
+                  if (actions.setQa) actions.setQa(null);
+                }}>Cancel</button>` : null}
+              </div>
+            </div>`
+          : html`<div>
+              <h3>${attacker.label} ${c.kind === 'shoot' ? 'shot' : 'fought'} ${t.label}</h3>
+              ${rs.fail ? html`<p className="bad" style=${{ fontWeight: 700 }}>${rs.fail}</p>` : null}
+              <p>Attacks: ${(rs.ats || []).join(' + ')} = ${rs.total}</p>
+              <p>Hit rolls (${hn}+): ${chips(rs.hr)} \u2192 ${rs.hits} hit${rs.hits === 1 ? '' : 's'}${rs.lh ? ' (' + rs.lh + ' Lethal)' : ''}${rs.sus ? ' (+' + rs.sus + ' Sustained)' : ''}</p>
+              <p>Wound rolls (${woundNeed}+): ${chips(rs.wr)} \u2192 ${rs.nw} wound${rs.nw === 1 ? '' : 's'}${rs.dw ? ' (' + rs.dw + ' Devastating: [' + (rs.dwPkts || []).map(function (p) { return p.dmg; }).join(', ') + '])' : ''}</p>
+              <p>Save rolls (${nd(sn)}): ${chips(rs.sr)} \u2192 ${(rs.dmg || []).length} failed${(rs.dmg || []).length ? '. Damage: ' : ''}${(rs.dmg || []).map(function (v, i) {
+                var alreadyRr = (rs.dr || []).indexOf(i) >= 0;
+                var canRr = /D/.test(String(w.D)) && !alreadyRr;
+                return html`<span key=${i} className="chip"
+                  style=${{ cursor: canRr ? 'pointer' : 'default', outline: alreadyRr ? '2px solid var(--ink)' : 'none', padding: '0 4px' }}
+                  onClick=${function () { if (actions.rerollDmg) actions.rerollDmg(i); }}>${v}</span>`;
+              })}${(rs.dmg || []).length && /D/.test(String(w.D)) && canAttRr ? ' (click damage die to Command Re-Roll, ' + rrDmgCost + ' CP)' : ''}</p>
+              ${rs.sporeNote ? html`<p className="ok">${rs.sporeNote}</p>` : null}
+              ${rs.shakenNote ? html`<p className="ok">${rs.shakenNote}</p>` : null}
+              ${rs.hz ? html`<p>
+                <b>Hazard Roll (06.03):</b>${' '}
+                ${(rs.hz.rolls || [rs.hz.v]).map(function (hv, hIdx) {
+                  var failed = hv <= (rs.hz.t || 2);
+                  var clickable = failed && !rs.hz.rr && canAttRr;
+                  return html`<span key=${'hz_' + hIdx} className=${'chip ' + (failed ? 'n' : 'y')}
+                    title=${clickable ? ('Click to Command Re-Roll Hazard die (' + rrDmgCost + ' CP)') : ''}
+                    style=${{ cursor: clickable ? 'pointer' : 'default' }}
+                    onClick=${function () { if (clickable) rerollHazardDie11e(hIdx, state, ctxCb, actions); }}>${hv}</span>`;
+                })}
+                ${' '}${rs.hz.mw > 0 && hzTriggered(rs.hz)
+                  ? ('\u2192 ' + rs.hz.mw + ' Mortal Wound(s) to ' + attacker.label + (!rs.hz.rr && canAttRr ? ' (click failed red die to Command Re-Roll, ' + rrDmgCost + ' CP!)' : '.'))
+                  : '\u2192 Safe.'}
+              </p>` : null}
+              <div className="btns">
+                <button className="go" onClick=${function () { if (actions.afterRes) actions.afterRes(); }}>${closeLabel}</button>
+              </div>
+            </div>`}
+      </div></div>`;
+    }
+
+    Modals.combatModal = enhancedCombatModal;
+    Modals.activeModal = function (params) {
+      var st = (params && params.state) || {};
+      if (!st.ex && !st.sc && !st.stkPop && !st.cg && st.cb) {
+        return enhancedCombatModal(params);
+      }
+      return origActiveModal(params);
+    };
+  }
+
+  /* ---- Panel Wrappers: Pre-Attack Sidebar, Insane Bravery, Rapid Ingress & AI Pause Windows ---- */
+
+  function execInsaneBravery(u, cost, state, ctx, actions) {
+    if (!u || u.bs || u.tested) return;
+    var side = sideOf(u.p, ctx);
+    side.insaneBraveryUsed = true;
+    if (actions && actions.upd) actions.upd(u.p, function (x) { return Object.assign({}, x, { insaneBraveryUsed: true }); });
+    u.tested = true;
+    u.bs = false;
+    u.tr = { a: 6, b: 6, c: null, dice: [6, 6], mod: 0, tot: 12, pass: true, insaneBravery: true };
+    if (actions && actions.patchU) {
+      actions.patchU(u.id, function (x) { return Object.assign({}, x, { tested: true, bs: false, tr: u.tr }); });
+    }
+    recordStratSpend(u.p, 'ib', u, cost, state, ctx, actions);
+    notifyAndRefresh('Player ' + (u.p ? 'B' : 'A') + ' spends ' + cost + ' CP: Insane Bravery (15.04) \u2014 ' + u.label + ' automatically passes Battle-shock!', state, actions);
+  }
+
+  function startRapidIngress(u, cost, state, ctx, actions) {
+    if (!u || u.status !== 'reserves') return;
+    recordStratSpend(u.p, 'ri', u, cost, state, ctx, actions);
+    if (actions && actions.selRes) actions.selRes(u.id);
+    notifyAndRefresh('Player ' + (u.p ? 'B' : 'A') + ' spends ' + cost + ' CP: Rapid Ingress (15.07) \u2014 place ' + u.label + ' on the board (>8" from enemies) or click Auto-place!', state, actions);
+  }
+
+  function renderReactiveWindowBox(params) {
+    var Shared = (WH.ui && WH.ui.shared) || {};
+    var p = Shared.unpack ? Shared.unpack(params) : params;
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    if (!state || state.step !== 'battle' || state.over) return null;
+
+    var units = ctx.units || state.units || [];
+    var cp = ctx.cp || state.cp || [0, 0];
+    var bt = ctx.bt || state.bt || { round: 1, idx: 0, ph: 0 };
+    var ap = state.ap != null ? state.ap : ctx.ap;
+    var dp = 1 - ap;
+    var phase = state.phase || ctx.phase || 'Command';
+    var ai = !!state.ai;
+    if (ai && dp === 1) return null; // Only render reactive defender prompts for human defender
+
+    var blocks = [];
+
+    // 1. Rapid Ingress (15.07) — Opponent's Movement Phase (Round 2+)
+    if (phase === 'Movement' && bt.round >= 2) {
+      var activeRsU = state.rs ? units.find(function (z) { return z.id === state.rs && z.status === 'reserves' && z.p === dp; }) : null;
+      if (activeRsU) {
+        var placedCnt = (activeRsU.models || []).filter(function (m) { return m.placed; }).length;
+        blocks.push(html`<div key="ri_place" className="step" style=${{ borderLeftColor: 'var(--ok)', margin: '5px 0' }}>
+          <b>Rapid Ingress Placement: ${activeRsU.label}</b> (${placedCnt}/${activeRsU.models.length} placed)<br/>
+          <small className="mute">Click the board (&gt;8" from enemies) or press Auto-place before continuing.</small>
+          <div className="btns" style=${{ marginTop: '4px' }}>
+            <button className="go" onClick=${function () { if (actions.autoRes) actions.autoRes(); }}>Auto-place ${activeRsU.label}</button>
+          </div>
+        </div>`);
+      } else {
+        var reservesElig = units.filter(function (u) {
+          if (u.p !== dp || u.status !== 'reserves' || /Aircraft/i.test(u.kw || '')) return false;
+          var c0 = R.stratCost11e ? R.stratCost11e(dp, u.id, 1, ctx, 'ri') : 1;
+          return cp[dp] >= c0 && (!R.canS || R.canS(dp, 'ri', u.id, ctx, true));
+        });
+        reservesElig.forEach(function (u) {
+          var c0 = R.stratCost11e ? R.stratCost11e(dp, u.id, 1, ctx, 'ri') : 1;
+          blocks.push(html`<button key=${'ri_' + u.id} className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () { startRapidIngress(u, c0, state, ctx, actions); }}>
+            \u26a1 Rapid Ingress (${c0} CP, 15.07): Deploy ${u.label} from Reserves
+          </button>`);
+        });
+      }
+    }
+
+    // 2. Smokescreen (15.10) — Opponent's Shooting Phase
+    if (phase === 'Shooting') {
+      units.filter(function (u) {
+        return u.p === dp && u.status === 'placed' && (u.models || []).length && hasSmokeKw(u) && !isStratOn(u, 'smk', ctx);
+      }).forEach(function (u) {
+        var entries = listCombatStratsForUnit(u, 'def', 'shoot', null, state, ctx).filter(function (e) { return e.def.code === 'smk' && e.ok; });
+        if (entries.length) {
+          blocks.push(html`<button key=${'smk_' + u.id} className="u sg" style=${{ fontWeight: 700 }}
+            onClick=${function () { activateCombatStrat(entries[0], state, ctx, actions); }}>
+            \u26a1 Smokescreen (${entries[0].cost} CP, 15.10): Pop Smoke on ${u.label} (-1 BS Cover)
+          </button>`);
+        }
+      });
+    }
+
+    return blocks.length ? html`<div style=${{ margin: '5px 0' }}>${blocks}</div>` : null;
+  }
+
+  function installPanelOverrides() {
+    var Panels = WH.ui && WH.ui.panels;
+    var Shared = WH.ui && WH.ui.shared;
+    if (!Panels || !Shared || Panels._combatStratsInstalled) return;
+    Panels._combatStratsInstalled = true;
+
+    var origLeftCp = Panels.leftCpPanel;
+    var origRightActions = Panels.rightActionsPanel;
+    var origRightAi = Panels.rightAiSummary;
+
+    Panels.leftCpPanel = function (params) {
+      var p = Shared.unpack(params);
+      var state = p.state, ctx = p.ctx, actions = p.actions;
+      var units = ctx.units || state.units || [];
+      var ap = state.ap != null ? state.ap : ctx.ap;
+      var phase = state.phase || ctx.phase || 'Command';
+      var cp = ctx.cp || state.cp || [0, 0];
+      var ai = !!state.ai;
+      var selU = state.mu ? units.find(function (z) { return z.id === state.mu; }) : null;
+
+      // Insane Bravery (15.04) in Command Phase
+      var ibBtns = [];
+      if (phase === 'Command' && !(ai && ap === 1) && !sideOf(ap, ctx).insaneBraveryUsed) {
+        units.filter(function (u) {
+          var needs = R.needsBattleshock11e ? R.needsBattleshock11e(u, ctx) : (u.p === ap && u.status === 'placed' && !u.tested && R.half(u));
+          return needs && !u.bs;
+        }).forEach(function (u) {
+          var cost = R.stratCost11e ? R.stratCost11e(ap, u.id, 1, ctx, 'ib') : 1;
+          if (cp[ap] >= cost && (!R.canS || R.canS(ap, 'ib', u.id, ctx, true))) {
+            ibBtns.push(html`<button key=${'ib_' + u.id} className="u sg" style=${{ fontWeight: 700 }}
+              onClick=${function () { execInsaneBravery(u, cost, state, ctx, actions); }}>
+              \u26a1 Insane Bravery (${cost} CP, 1/battle): Auto-pass ${u.label} Battle-shock
+            </button>`);
+          }
+        });
+      }
+
+      // Pre-attack Stratagems on selected unit in Shooting / Fight
+      var selStrats = null;
+      if (selU && selU.status === 'placed' && !(ai && selU.p === 1) && (phase === 'Shooting' || phase === 'Fight')) {
+        var kind = phase === 'Shooting' ? 'shoot' : 'melee';
+        var atkEntries = listCombatStratsForUnit(selU, 'atk', kind, null, state, ctx);
+        selStrats = renderStratButtons(atkEntries, state, ctx, actions, false);
+      }
+
+      return html`<div>
+        ${ibBtns}
+        ${renderReactiveWindowBox(params)}
+        ${selStrats}
+        ${origLeftCp ? origLeftCp(params) : null}
+      </div>`;
+    };
+
+    Panels.rightActionsPanel = function (params) {
+      var p = Shared.unpack(params);
+      var state = p.state, ctx = p.ctx, actions = p.actions;
+      var units = ctx.units || state.units || [];
+      var phase = state.phase || ctx.phase || 'Command';
+      var ap = state.ap != null ? state.ap : ctx.ap;
+      var cp = ctx.cp || state.cp || [0, 0];
+      var ai = !!state.ai;
+      var topBox = null;
+
+      if (!state.over && !state.al && !state.aiTurn) {
+        if (phase === 'Command' && !sideOf(ap, ctx).insaneBraveryUsed) {
+          var ibUnits = units.filter(function (u) {
+            var needs = R.needsBattleshock11e ? R.needsBattleshock11e(u, ctx) : (u.p === ap && u.status === 'placed' && !u.tested && R.half(u));
+            if (!needs || u.bs) return false;
+            var c0 = R.stratCost11e ? R.stratCost11e(ap, u.id, 1, ctx, 'ib') : 1;
+            return cp[ap] >= c0 && (!R.canS || R.canS(ap, 'ib', u.id, ctx, true));
+          });
+          if (ibUnits.length) {
+            topBox = html`<div className="step" style=${{ borderLeft: '3px solid var(--ok)', marginBottom: '8px' }}>
+              <b>\u26a1 Insane Bravery (15.04, once per battle)</b>
+              ${ibUnits.map(function (u) {
+                var c0 = R.stratCost11e ? R.stratCost11e(ap, u.id, 1, ctx, 'ib') : 1;
+                return html`<button key=${'rib_' + u.id} className="u sg" style=${{ fontWeight: 700 }}
+                  onClick=${function () { execInsaneBravery(u, c0, state, ctx, actions); }}>
+                  \u26a1 Auto-Pass Battle-shock (${c0} CP): ${u.label}
+                </button>`;
+              })}
+            </div>`;
+          }
+        } else if ((phase === 'Shooting' || phase === 'Fight') && state.mu && !state.cn) {
+          var selU = units.find(function (z) { return z.id === state.mu; });
+          if (selU && selU.status === 'placed' && !(ai && selU.p === 1)) {
+            var kind = phase === 'Shooting' ? 'shoot' : 'melee';
+            var entries = listCombatStratsForUnit(selU, 'atk', kind, null, state, ctx);
+            var activeB = activeStratBadgesFor(selU, ctx);
+            if (entries.length || activeB.length) {
+              topBox = html`<div className="step" style=${{ borderLeft: '3px solid var(--ok)', marginBottom: '8px' }}>
+                <b>\u26a1 Combat Stratagems (${selU.label})</b>
+                ${activeB.length ? html`<div className="ok sans" style=${{ fontSize: '11.5px', margin: '2px 0' }}>\u2714 Active: ${activeB.join(' \u00b7 ')}</div>` : null}
+                ${renderStratButtons(entries, state, ctx, actions, true)}
+              </div>`;
+            }
+          }
+        }
+      }
+
+      return html`<div>
+        ${topBox}
+        ${origRightActions ? origRightActions(params) : null}
+      </div>`;
+    };
+
+    Panels.rightAiSummary = function (params) {
+      var p = Shared.unpack(params);
+      var state = p.state;
+      var phase = state && state.phase;
+      var showPauseWindow = !!(state && state.ai && state.aiRep && (phase === 'Movement' || phase === 'Shooting' || phase === 'Charge'));
+      return html`<div>
+        ${origRightAi ? origRightAi(params) : null}
+        ${showPauseWindow ? renderReactiveWindowBox(params) : null}
+      </div>`;
+    };
+  }
+
+  installModalOverrides();
+  installPanelOverrides();
+
+  WH.combatStrats = {
+    COMBAT_STRATS: COMBAT_STRATS,
+    isStratOn: isStratOn,
+    listCombatStratsForUnit: listCombatStratsForUnit,
+    activateCombatStrat: activateCombatStrat
+  };
+})(typeof globalThis !== 'undefined' ? globalThis : window);

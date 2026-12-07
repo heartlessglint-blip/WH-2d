@@ -479,9 +479,15 @@
             R.isInSynapse11e && R.isInSynapse11e(unit, ctx)) {
           effInv = Math.min(effInv, 5);
         }
+        var isLdRow = att && nm === unit.ldr;
+        var fnpAll = !def && R.fnpOf ? R.fnpOf(unit, false, ctx, { forLeader: isLdRow }) : ((F[A.f] && F[A.f].fnp && F[A.f].fnp[nm]) || null);
+        var fnpMw = !def && R.fnpOf ? R.fnpOf(unit, true, ctx, { forLeader: isLdRow }) : ((F[A.f] && F[A.f].fnpMW && F[A.f].fnpMW[nm]) || null);
+        var fnpLabel = fnpAll
+          ? (fnpAll + '+' + (fnpMw && fnpMw < fnpAll ? ('/' + fnpMw + '+MW') : ''))
+          : (fnpMw ? (fnpMw + '+MW') : '-');
         rows.push({
           n: nn, M: g(/M(\d+|-)/), T: g(/T(\d+)/), Sv: g(/Sv(\d)\+/) + '+',
-          I: effInv < 9 ? effInv + '+' : '-', W: g(/W(\d+)/), Ld: g(/Ld(\d)\+/) + '+', OC: oc ? oc[1] : ocKwFn(kw)
+          I: effInv < 9 ? effInv + '+' : '-', FNP: fnpLabel, W: g(/W(\d+)/), Ld: g(/Ld(\d)\+/) + '+', OC: oc ? oc[1] : ocKwFn(kw)
         });
       });
     });
@@ -570,12 +576,12 @@
       <div className="mute">${unit.kw} \u00b7 ${def ? unit.n + ' model' + (unit.n > 1 ? 's' : '') : strengthFn(unit)}</div>
       <table>
         <thead>
-          <tr><th></th>${['M', 'T', 'Sv', 'Inv', 'W', 'Ld', 'OC'].map(function (h) { return html`<th key=${h}>${h}</th>`; })}</tr>
+          <tr><th></th>${['M', 'T', 'Sv', 'Inv', 'FNP', 'W', 'Ld', 'OC'].map(function (h) { return html`<th key=${h}>${h}</th>`; })}</tr>
         </thead>
         <tbody>
           ${rows.map(function (r, i) {
             return html`<tr key=${i}>
-              <td>${r.n}</td><td>${r.M}</td><td>${r.T}</td><td>${r.Sv}</td><td>${r.I}</td><td>${r.W}</td><td>${r.Ld}</td><td>${r.OC}</td>
+              <td>${r.n}</td><td>${r.M}</td><td>${r.T}</td><td>${r.Sv}</td><td>${r.I}</td><td>${r.FNP}</td><td>${r.W}</td><td>${r.Ld}</td><td>${r.OC}</td>
             </tr>`;
           })}
         </tbody>
@@ -789,10 +795,23 @@
         ${a.mk ? ' Makari is alive, so saves are rolled one by one at his 2+ Invulnerable Save. The first failed save destroys Makari; every remaining wound then uses Ghazghkull: needs a ' + nd(a.snG) + ' (better of armour ' + (a.sv + a.ap) + '+ or his 4+ Invulnerable Save).' : ''}
       </div>
 
-      <div className="step">
-        <b>Step D: Damage</b><br/>
-        ${w.D}${a.dm ? ' +1' : ''}${a.dmgMod ? (a.dmgMod > 0 ? ' +' + a.dmgMod : ' ' + a.dmgMod) + ' (min 1)' : ''} Wounds lost per failed save.${a.dw ? ' Devastating Wounds packets are resolved per attack (1-model max cap per packet, 24.10).' : ''}${a.mtX ? ' Melta ' + a.mtX + ': a failed save from a model within half range (' + (w.R / 2) + ' Units) adds +' + a.mtX + ' Damage (' + a.mtn + ' of ' + a.models.length + ' attacking model' + (a.models.length === 1 ? ' is' : 's are') + ' in half range).' : ''}${a.hz ? ' Hazard Roll (06.03 / 24.15): on a ' + (a.hzt > 1 ? '1 or 2' : '1') + ' the firing unit suffers ' + a.hz + ' Mortal Wound' + (a.hz > 1 ? 's' : '') + ' per failed roll.' : ''}
-      </div>
+      ${(function () {
+        var isPsyW = /\b(?:PSY|Psychic)\b/i.test((w && w.kw) || '');
+        var fnpNorm = R.fnpOf ? R.fnpOf(t, false, ctx, { forLeader: !!c.ld, isPsychic: isPsyW }) : null;
+        var fnpMw = R.fnpOf ? R.fnpOf(t, true, ctx, { forLeader: !!c.ld, isPsychic: isPsyW }) : null;
+        var fnpNote = '';
+        if (fnpNorm) {
+          fnpNote = 'Defender Feel No Pain ' + fnpNorm + '+ (24.12): rolled per point of damage during casualty allocation' +
+            (fnpMw && fnpMw < fnpNorm ? (' (' + fnpMw + '+ vs Mortal/Devastating Wounds)') : '') + '.';
+        } else if (fnpMw && (a.dw || /Plagueburst Mortar/i.test(w.n || ''))) {
+          fnpNote = 'Defender Feel No Pain ' + fnpMw + '+ vs Mortal/Devastating Wounds (24.12): rolled per Mortal Wound during casualty allocation.';
+        }
+        return html`<div className="step">
+          <b>Step D: Damage</b><br/>
+          ${w.D}${a.dm ? ' +1' : ''}${a.dmgMod ? (a.dmgMod > 0 ? ' +' + a.dmgMod : ' ' + a.dmgMod) + ' (min 1)' : ''} Wounds lost per failed save.${a.dw ? ' Devastating Wounds packets are resolved per attack (1-model max cap per packet, 24.10).' : ''}${a.mtX ? ' Melta ' + a.mtX + ': a failed save from a model within half range (' + (w.R / 2) + ' Units) adds +' + a.mtX + ' Damage (' + a.mtn + ' of ' + a.models.length + ' attacking model' + (a.models.length === 1 ? ' is' : 's are') + ' in half range).' : ''}${a.hz ? ' Hazard Roll (06.03 / 24.15): on a ' + (a.hzt > 1 ? '1 or 2' : '1') + ' the firing unit suffers ' + a.hz + ' Mortal Wound' + (a.hz > 1 ? 's' : '') + ' per failed roll.' : ''}
+          ${fnpNote ? html`<br/><span className="ok"><b>${fnpNote}</b></span>` : null}
+        </div>`;
+      })()}
 
       ${!rs || rs.st < 4
         ? stageView(params, a)

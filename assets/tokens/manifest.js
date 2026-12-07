@@ -4,6 +4,14 @@
   var WH = (global.WH = global.WH || {});
   WH.tokenManifest = {
   "large": {
+    "chaosknights": {
+      "knight-abominant": "chaosknights/knight-abominant.webp",
+      "knight-desecrator": "chaosknights/knight-desecrator.webp",
+      "knight-despoiler": "chaosknights/knight-despoiler.webp",
+      "knight-rampager": "chaosknights/knight-rampager.webp",
+      "knight-ruinator": "chaosknights/knight-ruinator.webp",
+      "knight-tyrant": "chaosknights/knight-tyrant.webp"
+    },
     "deathguard": {
       "death-guard-cultists": "deathguard/death-guard-cultists.webp",
       "foetid-bloat-drone": "deathguard/foetid-bloat-drone.webp",
@@ -11,9 +19,37 @@
       "myphitic-blight-hauler": "deathguard/myphitic-blight-hauler.webp",
       "nurglings": "deathguard/nurglings.webp",
       "typhus": "deathguard/typhus.webp"
+    },
+    "imperialknights": {
+      "canis-rex": "imperialknights/canis-rex.webp",
+      "knight-castellan": "imperialknights/knight-castellan.webp",
+      "knight-crusader": "imperialknights/knight-crusader.webp",
+      "knight-defender": "imperialknights/knight-defender.webp",
+      "knight-destrier": "imperialknights/knight-destrier.webp",
+      "knight-errant": "imperialknights/knight-errant.webp",
+      "knight-gallant": "imperialknights/knight-gallant.webp",
+      "knight-paladin": "imperialknights/knight-paladin.webp",
+      "knight-preceptor": "imperialknights/knight-preceptor.webp",
+      "knight-warden": "imperialknights/knight-warden.webp"
     }
   },
   "small": {
+    "chaosknights": {
+      "_character": "chaosknights/_character.webp",
+      "_walker": "chaosknights/_walker.webp",
+      "knight-abominant": "chaosknights/knight-abominant.webp",
+      "knight-desecrator": "chaosknights/knight-desecrator.webp",
+      "knight-despoiler": "chaosknights/knight-despoiler.webp",
+      "knight-rampager": "chaosknights/knight-rampager.webp",
+      "knight-ruinator": "chaosknights/knight-ruinator.webp",
+      "knight-tyrant": "chaosknights/knight-tyrant.webp",
+      "war-dog-brigand": "chaosknights/war-dog-brigand.webp",
+      "war-dog-executioner": "chaosknights/war-dog-executioner.webp",
+      "war-dog-huntsman": "chaosknights/war-dog-huntsman.webp",
+      "war-dog-karnivore": "chaosknights/war-dog-karnivore.webp",
+      "war-dog-stalker-alt": "chaosknights/war-dog-stalker-alt.webp",
+      "war-dog-stalker": "chaosknights/war-dog-stalker.webp"
+    },
     "custodes": {
       "_character": "custodes/_character.webp",
       "_elite": "custodes/_elite.webp",
@@ -74,6 +110,23 @@
       "_transport": "ig/_transport.webp",
       "_walker": "ig/_walker.webp",
       "commissar": "ig/commissar.webp"
+    },
+    "imperialknights": {
+      "_character": "imperialknights/_character.webp",
+      "_walker": "imperialknights/_walker.webp",
+      "armiger-helverin": "imperialknights/armiger-helverin.webp",
+      "armiger-warglaive-alt": "imperialknights/armiger-warglaive-alt.webp",
+      "armiger-warglaive": "imperialknights/armiger-warglaive.webp",
+      "canis-rex": "imperialknights/canis-rex.webp",
+      "knight-castellan": "imperialknights/knight-castellan.webp",
+      "knight-crusader": "imperialknights/knight-crusader.webp",
+      "knight-defender": "imperialknights/knight-defender.webp",
+      "knight-destrier": "imperialknights/knight-destrier.webp",
+      "knight-errant": "imperialknights/knight-errant.webp",
+      "knight-gallant": "imperialknights/knight-gallant.webp",
+      "knight-paladin": "imperialknights/knight-paladin.webp",
+      "knight-preceptor": "imperialknights/knight-preceptor.webp",
+      "knight-warden": "imperialknights/knight-warden.webp"
     },
     "orcs": {
       "_character": "orcs/_character.webp",

@@ -1,27 +1,27 @@
 #!/usr/bin/env python3
 """
-Slices 3x3 top-down sprite sheets in assets/tokens/sheets/<faction>.(jpg|png|webp)
-into transparent small/ tokens and automatically rebuilds assets/tokens/manifest.js.
+Slices 3x3 top-down sprite sheets in assets/tokens/sheets/<name>.(jpg|png|webp)
+into transparent small/ tokens, processes standalone character sprites placed in
+assets/tokens/large/<faction>/*.{png,jpg,jpeg} into transparent large/ (256px)
+and small/ (128px) WebP tokens, and automatically rebuilds assets/tokens/manifest.js.
+
+Performance & Cleanup:
+    - By default, sheets and raw large/ images whose .webp outputs are already
+      up-to-date are skipped automatically (pass --force to re-process all).
+    - You can safely delete/archive sliced files from sheets/ and raw
+      .png/.jpg/.jpeg files from large/<faction>/ once their .webp tokens exist.
+      NEVER delete the generated .webp files in large/<faction>/ or small/<faction>/.
 
 Usage:
-    1. Save generated 3x3 sprite sheets into assets/tokens/sheets/:
-         assets/tokens/sheets/custodes.jpg
-         assets/tokens/sheets/deathguard.jpg
-         assets/tokens/sheets/drukhari.jpg
-         assets/tokens/sheets/greyknights.jpg
-         assets/tokens/sheets/ig.jpg
-         assets/tokens/sheets/orcs.jpg
-         assets/tokens/sheets/tau.jpg
-         assets/tokens/sheets/tyranids.jpg
-         assets/tokens/sheets/worldeaters.jpg
-    2. Run:
-         python3 assets/tokens/slice_sheets.py
-       (Requires Pillow: pip install pillow)
+    python3 assets/tokens/slice_sheets.py
+    python3 assets/tokens/slice_sheets.py --force
+    python3 assets/tokens/slice_sheets.py --prune-raw-large
 """
 import argparse
 import collections
 import json
 import os
+import shutil
 import sys
 
 try:
@@ -39,6 +39,11 @@ DEFAULT_SLOTS = [
 
 # Faction-specific 3x3 slot maps (alphabetical; matches every generated 3x3 sheet cell-for-cell)
 FACTION_SLOTS = {
+    "chaosknights": [
+        "war-dog-brigand", "_walker", "war-dog-executioner",
+        "knight-abominant", "_character", "knight-rampager",
+        "knight-ruinator", "knight-despoiler", "knight-tyrant",
+    ],
     "custodes": [
         "_infantry", "custodian-guard", "vexilus-praetor",
         "_mounted", "_character", "_elite",
@@ -64,6 +69,11 @@ FACTION_SLOTS = {
         "_mounted", "_monster", "_walker",
         "_tank", "_transport", "commissar",
     ],
+    "imperialknights": [
+        "armiger-helverin", "_walker", "canis-rex",
+        "_character", "knight-crusader", "knight-gallant",
+        "knight-defender", "knight-castellan", "knight-valiant",
+    ],
     "orcs": [
         "_infantry", "_elite", "_character",
         "_mounted", "meganobz", "_walker",
@@ -79,6 +89,11 @@ FACTION_SLOTS = {
         "_beast", "zoanthropes", "lictor",
         "_monster", "_character", "trygon",
     ],
+    "votann": [
+        "_infantry", "hernkyn-yaegirs", "_character",
+        "_elite", "cthonian-beserks", "ironkin-steeljacks",
+        "_mounted", "_transport", "_tank",
+    ],
     "worldeaters": [
         "_infantry", "jakhals", "_character",
         "eightbound", "_elite", "_monster",
@@ -86,12 +101,71 @@ FACTION_SLOTS = {
     ],
 }
 
+# Combined multi-faction 3x3 sheets: each cell is (faction, primary_slug, [extra_alias_slugs])
+MULTI_FACTION_SHEETS = {
+    "knights_walkers": [
+        # Row 1: Imperial Knights Armigers
+        ("imperialknights", "armiger-helverin", []),
+        ("imperialknights", "armiger-warglaive", ["_walker"]),
+        ("imperialknights", "armiger-warglaive-alt", []),
+        # Row 2: Chaos Knights War Dogs (Part 1)
+        ("chaosknights", "war-dog-brigand", []),
+        ("chaosknights", "war-dog-karnivore", ["_walker"]),
+        ("chaosknights", "war-dog-stalker", []),
+        # Row 3: Chaos Knights War Dogs (Part 2)
+        ("chaosknights", "war-dog-huntsman", []),
+        ("chaosknights", "war-dog-executioner", []),
+        ("chaosknights", "war-dog-stalker-alt", []),
+    ],
+}
+
+# Exact unit-slug aliases duplicated from generic fallback cells on single-faction sheets
+FACTION_EXTRA_COPIES = {
+    "chaosknights": {
+        "_walker": ["war-dog-karnivore"],
+        "_character": ["knight-desecrator"],
+    },
+    "imperialknights": {
+        "_walker": ["armiger-warglaive"],
+        "_character": ["knight-paladin"],
+    },
+    "votann": {
+        "ironkin-steeljacks": [
+            "ironkin-steeljacks-with-heavy-volkanite-disintegrators",
+            "ironkin-steeljacks-with-melee-weapons",
+        ],
+        "_transport": ["sagitaur", "kapricus-carrier", "kapricus-defenders"],
+        "_tank": ["hekaton-land-fortress"],
+        "_elite": ["einhyr-hearthguard", "brokhyr-thunderkyn"],
+    },
+}
+
+# Fallback generic _character slug source when individual large/ sprites exist
+LARGE_CHARACTER_FALLBACK = {
+    "imperialknights": "knight-paladin",
+    "chaosknights": "knight-desecrator",
+}
+
 FACTION_ALIASES = {
     "orks": "orcs",
+    "chaos-knights": "chaosknights",
+    "chaos_knights": "chaosknights",
+    "ck": "chaosknights",
     "death-guard": "deathguard",
     "death_guard": "deathguard",
     "grey-knights": "greyknights",
     "grey_knights": "greyknights",
+    "imperial-knights": "imperialknights",
+    "imperial_knights": "imperialknights",
+    "ik": "imperialknights",
+    "knights": "imperialknights",
+    "knights-walkers": "knights_walkers",
+    "armigers-wardogs": "knights_walkers",
+    "armigers_wardogs": "knights_walkers",
+    "walkers": "knights_walkers",
+    "leagues-of-votann": "votann",
+    "leagues_of_votann": "votann",
+    "lov": "votann",
     "world-eaters": "worldeaters",
     "world_eaters": "worldeaters",
 }
@@ -185,7 +259,6 @@ def keep_main_subject(rgba):
     comps.sort(key=lambda c: c[0], reverse=True)
     largest = comps[0][0]
     for size, minx, miny, maxx, maxy, pts in comps[1:]:
-        # Drop small disconnected specks stuck on outer corners (e.g., <8% of subject & touching edge)
         at_corner = (maxx >= w - 6 and maxy >= h - 6) or (minx <= 5 and miny <= 5)
         if size < max(35, largest * 0.08) and (at_corner or size < largest * 0.015):
             for cx, cy in pts:
@@ -207,6 +280,19 @@ def crop_and_fit(rgba, out_size, pad_frac=0.06):
     canvas = Image.new("RGBA", (out_size, out_size), (0, 0, 0, 0))
     canvas.paste(resized, ((out_size - nw) // 2, (out_size - nh) // 2), resized)
     return canvas
+
+
+def process_single_sprite(im, out_size, thresh=232):
+    cleaned = flood_remove_white(im, thresh=thresh)
+    cleaned = keep_main_subject(cleaned)
+    return crop_and_fit(cleaned, out_size=out_size)
+
+
+def outputs_up_to_date(src_path, dst_paths):
+    if not dst_paths:
+        return False
+    src_m = os.path.getmtime(src_path)
+    return all(os.path.isfile(p) and os.path.getmtime(p) >= src_m for p in dst_paths)
 
 
 def scan_bucket(bucket_dir):
@@ -259,8 +345,18 @@ def rebuild_manifest(base_dir):
     print(f"Updated {out_path} ({n_l} large, {n_s} small tokens).")
 
 
-def slice_sheet(sheet_path, faction, out_dir, out_size=128, thresh=232):
+def slice_sheet(sheet_path, faction, out_dir, out_size=128, thresh=232, force=False):
     slots = FACTION_SLOTS.get(faction, DEFAULT_SLOTS)
+    extra_copies = FACTION_EXTRA_COPIES.get(faction, {})
+    expected = []
+    for slot in slots:
+        expected.append(os.path.join(out_dir, f"{slot}.webp"))
+        for alias_slug in extra_copies.get(slot, ()):
+            expected.append(os.path.join(out_dir, f"{alias_slug}.webp"))
+    if not force and outputs_up_to_date(sheet_path, expected):
+        print(f"Skipped {faction} (up to date; use --force to re-slice).")
+        return
+
     with Image.open(sheet_path) as im:
         im = im.convert("RGBA")
         w, h = im.size
@@ -274,26 +370,121 @@ def slice_sheet(sheet_path, faction, out_dir, out_size=128, thresh=232):
                 int(round((col + 1) * cw)),
                 int(round((row + 1) * ch)),
             )
-            cell = im.crop(box)
-            cell = flood_remove_white(cell, thresh=thresh)
-            cell = keep_main_subject(cell)
-            token = crop_and_fit(cell, out_size=out_size)
+            token = process_single_sprite(im.crop(box), out_size=out_size, thresh=thresh)
             dst = os.path.join(out_dir, f"{slot}.webp")
             token.save(dst, "WEBP", quality=86, method=6)
-        print(f"Sliced {faction}: {len(slots)} tokens -> {out_dir}")
+            for alias_slug in extra_copies.get(slot, ()):
+                shutil.copyfile(dst, os.path.join(out_dir, f"{alias_slug}.webp"))
+        print(f"Sliced {faction}: {len(slots)} cells (+{sum(len(v) for v in extra_copies.values())} aliases) -> {out_dir}")
+
+
+def slice_multi_faction_sheet(sheet_path, sheet_key, small_dir, out_size=128, thresh=232, force=False):
+    cells = MULTI_FACTION_SHEETS[sheet_key]
+    expected = []
+    for fac, slug, aliases in cells:
+        fac_dir = os.path.join(small_dir, fac)
+        expected.append(os.path.join(fac_dir, f"{slug}.webp"))
+        for alias_slug in aliases:
+            expected.append(os.path.join(fac_dir, f"{alias_slug}.webp"))
+    if not force and outputs_up_to_date(sheet_path, expected):
+        print(f"Skipped multi-faction sheet {sheet_key} (up to date; use --force to re-slice).")
+        return
+
+    counts = {}
+    with Image.open(sheet_path) as im:
+        im = im.convert("RGBA")
+        w, h = im.size
+        cw, ch = w / 3.0, h / 3.0
+        for idx, (fac, slug, aliases) in enumerate(cells):
+            row, col = divmod(idx, 3)
+            box = (
+                int(round(col * cw)),
+                int(round(row * ch)),
+                int(round((col + 1) * cw)),
+                int(round((row + 1) * ch)),
+            )
+            fac_dir = os.path.join(small_dir, fac)
+            os.makedirs(fac_dir, exist_ok=True)
+            token = process_single_sprite(im.crop(box), out_size=out_size, thresh=thresh)
+            dst = os.path.join(fac_dir, f"{slug}.webp")
+            token.save(dst, "WEBP", quality=86, method=6)
+            for alias_slug in aliases:
+                shutil.copyfile(dst, os.path.join(fac_dir, f"{alias_slug}.webp"))
+            counts[fac] = counts.get(fac, 0) + 1 + len(aliases)
+    summary = ", ".join(f"{k}={v}" for k, v in sorted(counts.items()))
+    print(f"Sliced multi-faction sheet {sheet_key}: {summary}")
+
+
+def process_large_singles(large_dir, small_dir, large_size=256, small_size=128, thresh=232, force=False, prune_raw=False):
+    """Converts raw .png/.jpg/.jpeg individual sprites in assets/tokens/large/<faction>/ to transparent WebP."""
+    if not os.path.isdir(large_dir):
+        return 0
+    total = 0
+    for fac in sorted(os.listdir(large_dir)):
+        fac_large = os.path.join(large_dir, fac)
+        if not os.path.isdir(fac_large) or fac.startswith("."):
+            continue
+        fac_key = FACTION_ALIASES.get(fac.lower(), fac.lower())
+        fac_small = os.path.join(small_dir, fac_key)
+        os.makedirs(fac_small, exist_ok=True)
+        done = 0
+        skipped = 0
+        pruned = 0
+        for fn in sorted(os.listdir(fac_large)):
+            if fn.startswith("."):
+                continue
+            stem, ext = os.path.splitext(fn)
+            if ext.lower() not in (".png", ".jpg", ".jpeg"):
+                continue
+            src = os.path.join(fac_large, fn)
+            if not os.path.isfile(src):
+                continue
+            slug = stem.lower().replace("_", "-")
+            dst_l = os.path.join(fac_large, f"{slug}.webp")
+            dst_s = os.path.join(fac_small, f"{slug}.webp")
+            if not force and outputs_up_to_date(src, [dst_l, dst_s]):
+                skipped += 1
+            else:
+                with Image.open(src) as im:
+                    cleaned = flood_remove_white(im.convert("RGBA"), thresh=thresh)
+                    cleaned = keep_main_subject(cleaned)
+                    tok_large = crop_and_fit(cleaned, out_size=large_size)
+                    tok_small = crop_and_fit(cleaned, out_size=small_size)
+                tok_large.save(dst_l, "WEBP", quality=88, method=6)
+                tok_small.save(dst_s, "WEBP", quality=86, method=6)
+                done += 1
+                total += 1
+            if prune_raw and os.path.isfile(dst_l) and os.path.isfile(dst_s):
+                os.remove(src)
+                pruned += 1
+        # Ensure _character fallback exists in small/<faction>/ when large/ characters exist
+        fb_slug = LARGE_CHARACTER_FALLBACK.get(fac_key)
+        if fb_slug:
+            fb_src = os.path.join(fac_small, f"{fb_slug}.webp")
+            fb_dst = os.path.join(fac_small, "_character.webp")
+            if os.path.isfile(fb_src) and not os.path.isfile(fb_dst):
+                shutil.copyfile(fb_src, fb_dst)
+        if done or skipped or pruned:
+            print(f"Large singles ({fac_key}): {done} converted, {skipped} skipped" + (f", {pruned} raw removed" if pruned else ""))
+    return total
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Slice 3x3 sprite sheets into assets/tokens/small/<faction>/")
-    ap.add_argument("--size", type=int, default=128, help="Output token size in px (default: 128)")
+    ap = argparse.ArgumentParser(description="Slice 3x3 sprite sheets & process large/ single sprites")
+    ap.add_argument("--size", type=int, default=128, help="Output small token size in px (default: 128)")
+    ap.add_argument("--large-size", type=int, default=256, help="Output large token size in px (default: 256)")
     ap.add_argument("--thresh", type=int, default=232, help="White background threshold 0-255 (default: 232)")
+    ap.add_argument("--force", action="store_true", help="Re-process even when .webp outputs are newer than source")
+    ap.add_argument("--prune-raw-large", action="store_true", help="Delete raw .png/.jpg/.jpeg files in large/ after creating .webp tokens")
     args = ap.parse_args()
 
     base_dir = os.path.dirname(os.path.abspath(__file__))
     sheets_dir = os.path.join(base_dir, "sheets")
     small_dir = os.path.join(base_dir, "small")
+    large_dir = os.path.join(base_dir, "large")
     os.makedirs(sheets_dir, exist_ok=True)
     os.makedirs(small_dir, exist_ok=True)
+    os.makedirs(large_dir, exist_ok=True)
 
     found = 0
     for fn in sorted(os.listdir(sheets_dir)):
@@ -302,19 +493,33 @@ def main():
         stem, ext = os.path.splitext(fn)
         if ext.lower() not in (".jpg", ".jpeg", ".png", ".webp"):
             continue
-        faction = stem.lower()
-        faction = FACTION_ALIASES.get(faction, faction)
-        slice_sheet(
-            os.path.join(sheets_dir, fn),
-            faction,
-            os.path.join(small_dir, faction),
-            out_size=args.size,
-            thresh=args.thresh,
-        )
+        key = FACTION_ALIASES.get(stem.lower(), stem.lower())
+        sheet_path = os.path.join(sheets_dir, fn)
+        if key in MULTI_FACTION_SHEETS:
+            slice_multi_faction_sheet(sheet_path, key, small_dir, out_size=args.size, thresh=args.thresh, force=args.force)
+        else:
+            slice_sheet(
+                sheet_path,
+                key,
+                os.path.join(small_dir, key),
+                out_size=args.size,
+                thresh=args.thresh,
+                force=args.force,
+            )
         found += 1
 
-    if found == 0:
-        print(f"No sprite sheets found in {sheets_dir}. Save e.g. custodes.jpg there and re-run.")
+    large_cnt = process_large_singles(
+        large_dir,
+        small_dir,
+        large_size=args.large_size,
+        small_size=args.size,
+        thresh=args.thresh,
+        force=args.force,
+        prune_raw=args.prune_raw_large,
+    )
+
+    if found == 0 and large_cnt == 0:
+        print(f"No new sheets in {sheets_dir} or raw singles in {large_dir}. Rebuilding manifest from existing tokens...")
     rebuild_manifest(base_dir)
 
 
