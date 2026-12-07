@@ -1,5 +1,5 @@
 // js/combat-strats.js
-// 11th Edition In-Combat & Reactive Stratagem Engine (Core 15.02-15.12 + All 12 Factions)
+// 11th Edition In-Combat, Reactive & AI Stratagem Engine (Core 15.01-15.12 + All 12 Factions)
 (function (global) {
   'use strict';
 
@@ -10,9 +10,12 @@
   var html = global.htm.bind(React.createElement);
   var R = WH.rules;
 
-  /* ---- Helpers & Phase-Scoped Activation Storage ---- */
+  /* ============================================================================
+   * 1. HELPERS & PHASE-SCOPED STRATAGEM STORAGE
+   * ============================================================================ */
 
   function geo() { return WH.geometry || {}; }
+  function maps() { return WH.mapsAPI || {}; }
 
   function eKeyOf(ctxOrState) {
     var bt = (ctxOrState && ctxOrState.bt) || { round: 1, idx: 0, ph: 0 };
@@ -25,12 +28,6 @@
     return !!(u.activeStrats[ek] && u.activeStrats[ek][code]);
   }
 
-  function stratPayload(u, code, ctx) {
-    if (!u || !u.activeStrats) return null;
-    var ek = eKeyOf(ctx);
-    return (u.activeStrats[ek] && u.activeStrats[ek][code]) || null;
-  }
-
   function factionOf(u, ctx) {
     var arm = (ctx && ctx.arm) || [];
     return (u && arm[u.p] && arm[u.p].f) || '';
@@ -41,14 +38,27 @@
     return arm[pIdx] || { f: '', dets: [] };
   }
 
+  function hasDetSide(side, detName) {
+    if (!side || !detName) return false;
+    var want = String(detName).trim().toLowerCase();
+    if (Array.isArray(side.dets)) {
+      return side.dets.some(function (d) { return String(d || '').trim().toLowerCase() === want; });
+    }
+    return typeof side.det === 'string' && side.det.trim().toLowerCase() === want;
+  }
+
   function hasSmokeKw(u) {
     if (!u) return false;
     if (/\bSmoke\b/i.test(u.kw || '')) return true;
     return /^(Rhino|Chaos Rhino|Chimera|Leman Russ|Rogal Dorn|Hellhound|Basilisk|Manticore|Hydra|Wyvern|Land Raider|Sagitaur|Hekaton Land Fortress|Kapricus|Devilfish|Hammerhead|Sky Ray|Impulsor)/i.test(u.name || '');
   }
 
-  // 15.10 Smokescreen second clause: friendly SMOKE unit partially screening line of sight to target
-  function isScreenedBySmokeUnit(attacker, target, smokeUnit, ctx) {
+  function hasExplosivesKw(u) {
+    if (!u) return false;
+    return /\b(?:Explosives|Grenades|Infantry)\b/i.test(u.kw || '');
+  }
+
+  function isScreenedBySmokeUnit(attacker, target, smokeUnit) {
     if (!attacker || !target || !smokeUnit || smokeUnit.status !== 'placed') return false;
     if (smokeUnit.id === target.id) return true;
     var G = geo();
@@ -59,8 +69,7 @@
     for (var ai = 0; ai < aMs.length; ai++) {
       for (var ti = 0; ti < tMs.length; ti++) {
         for (var si = 0; si < sMs.length; si++) {
-          var sm = sMs[si];
-          if (G.blkSeg && G.blkSeg(aMs[ai], tMs[ti], { r: 0.05 }, sm)) return true;
+          if (G.blkSeg && G.blkSeg(aMs[ai], tMs[ti], { r: 0.05 }, sMs[si])) return true;
         }
       }
     }
@@ -76,17 +85,41 @@
     return false;
   }
 
-  function isTargetOnObj(t, ctx) {
-    if (!t || !WH.mapsAPI || !WH.mapsAPI.objIn) return false;
+  function isUnitOnObj(u, ctx) {
+    var M = maps();
+    if (!u || !M.objIn) return false;
     var terrain = (ctx && ctx.terrain) || { obj: [] };
-    return (t.models || []).some(function (m) {
+    return (u.models || []).some(function (m) {
       return m.placed !== false && (terrain.obj || []).some(function (o) {
-        return WH.mapsAPI.objIn(m, o, terrain);
+        return M.objIn(m, o, terrain);
       });
     });
   }
 
-  /* ---- Verified 11th Edition Core & Faction Combat Stratagems ---- */
+  function unitRemWounds(u) {
+    if (!u || !(u.models && u.models.length)) return 0;
+    return u.models.reduce(function (s, m) {
+      var mx = m.mx != null ? m.mx : (R.Wof ? R.Wof(u, m.j) : 1);
+      return s + (m.w != null ? m.w : mx);
+    }, 0);
+  }
+
+  function unitMaxWounds(u) {
+    if (!u) return 1;
+    var n = u.initN || u.n || 1;
+    var w0 = R.Wof ? R.Wof(u, 0) : 1;
+    var ldAdd = u.ldr && u.lst && /W(\d+)/.exec(u.lst) ? +(/W(\d+)/.exec(u.lst)[1]) : 0;
+    var bgCnt = Math.max(1, n - (u.ln || 0));
+    return Math.max(1, bgCnt * w0 + ldAdd);
+  }
+
+  function ptsPerWound(u) {
+    return Math.max(4, ((u && u.cost) || 60) / unitMaxWounds(u));
+  }
+
+  /* ============================================================================
+   * 2. VERIFIED 11TH EDITION CORE & FACTION COMBAT STRATAGEMS
+   * ============================================================================ */
 
   var COMBAT_STRATS = [
     // Core Defensive Shooting Stratagems
@@ -475,9 +508,6 @@
     }
   ];
 
-  var STRAT_BY_CODE = {};
-  COMBAT_STRATS.forEach(function (s) { STRAT_BY_CODE[s.code] = s; });
-
   function activeStratBadgesFor(u, ctx) {
     if (!u) return [];
     var out = [];
@@ -502,8 +532,7 @@
       if (s.role !== role) return false;
       if (s.kinds.indexOf(kind) < 0) return false;
       if (s.factions && s.factions.indexOf(fid) < 0) return false;
-      // Go to Ground & Rotate Ion Shields / defensive shooting strats only in opponent's Shooting phase (not Overwatch)
-      if (role === 'def' && kind === 'shoot' && (ctx.ap === u.p)) return false;
+      if (role === 'def' && kind === 'shoot' && ctx.ap === u.p) return false;
       if (!s.eligible(u, opp, ctx)) return false;
       return true;
     }).map(function (s) {
@@ -587,40 +616,51 @@
     }
   }
 
-  function notifyAndRefresh(note, state, actions) {
+  function notifyAndRefresh(note, state, actions, aiBanner) {
     if (actions && typeof actions.say === 'function' && note) actions.say(note);
     if (state && state.cb && actions && typeof actions.setCb === 'function') {
-      actions.setCb(Object.assign({}, state.cb));
+      var nextNotes = (state.cb.aiNotes || []).slice();
+      if (aiBanner) nextNotes.push(aiBanner);
+      actions.setCb(Object.assign({}, state.cb, aiBanner ? { aiNotes: nextNotes } : {}));
     }
-    if (actions && typeof actions.setMsg === 'function') {
+    if (actions && typeof actions.setMsg === 'function' && !aiBanner) {
       var cur = (state && state.msg) || '';
       actions.setMsg(note ? (cur === note ? note + '\u200b' : note) : (cur.endsWith('\u200b') ? cur.slice(0, -1) : cur + '\u200b'));
     }
   }
 
-  function activateCombatStrat(entry, state, ctx, actions) {
+  function activateCombatStrat(entry, state, ctx, actions, isAi) {
     if (!entry || !entry.ok || !entry.def || !entry.unit) return false;
     var s = entry.def, u = entry.unit, opp = entry.opp, cost = entry.cost;
-    var plName = 'Player ' + (u.p ? 'B' : 'A');
+    var plName = 'Player ' + (u.p ? 'B' : 'A') + (isAi ? ' (AI)' : '');
+    var aiBanner = isAi ? ('\u26a1 AI Stratagem (' + cost + ' CP): ' + s.name + ' on ' + u.label + ' \u2014 ' + s.badge + '!') : null;
 
-    if (s.code === 'gg' && actions && typeof actions.goToGround === 'function') {
-      consumeDiscountSource(u, 'gg', state, ctx, actions);
-      actions.goToGround(u);
-      if (state && state.cb && actions.setCb) actions.setCb(Object.assign({}, state.cb));
+    if (s.code === 'gg') {
+      u.gg = true;
+      if (actions && actions.patchU) actions.patchU(u.id, function (x) { return Object.assign({}, x, { gg: true }); });
+      recordStratSpend(u.p, 'gg', u, cost, state, ctx, actions);
+      notifyAndRefresh(plName + ' spends ' + cost + ' CP: Go to Ground on ' + u.label + ' (' + s.badge + ')!', state, actions, aiBanner);
       return true;
     }
-    if (s.code === 'ec' && actions && typeof actions.useEpicChallenge === 'function') {
-      consumeDiscountSource(u, 'ec', state, ctx, actions);
-      actions.useEpicChallenge(u, cost);
-      if (state && state.cb && state.cb.uid === u.id && state.cb.kind === 'melee') {
+
+    if (s.code === 'ec') {
+      u.ec = true;
+      if (actions && actions.patchU) actions.patchU(u.id, function (x) { return Object.assign({}, x, { ec: true }); });
+      recordStratSpend(u.p, 'ec', u, cost, state, ctx, actions);
+      if (state && state.cb && state.cb.uid === u.id && state.cb.kind === 'melee' && actions && actions.setCb) {
         var wNow = state.cb.w || {};
         var addP = u.ldr ? (wNow.own === 'ld' && /Character/i.test(u.ldk || '')) : /Character/i.test(u.kw || '');
-        if (addP && !/\bPREC\b/.test(wNow.kw || '') && actions.setCb) {
-          actions.setCb(Object.assign({}, state.cb, { w: Object.assign({}, wNow, { kw: ((wNow.kw || '') + ' PREC').trim() }) }));
-          return true;
-        }
+        var nextNotes = (state.cb.aiNotes || []).concat(aiBanner ? [aiBanner] : []);
+        actions.setCb(Object.assign({}, state.cb, {
+          aiNotes: nextNotes,
+          w: (addP && !/\bPREC\b/.test(wNow.kw || ''))
+            ? Object.assign({}, wNow, { kw: ((wNow.kw || '') + ' PREC').trim() })
+            : wNow
+        }));
+        if (actions.say) actions.say(plName + ' spends ' + cost + ' CP: Epic Challenge on ' + u.label + ' ([PRECISION])!');
+        return true;
       }
-      if (state && state.cb && actions.setCb) actions.setCb(Object.assign({}, state.cb));
+      notifyAndRefresh(plName + ' spends ' + cost + ' CP: Epic Challenge on ' + u.label + ' ([PRECISION])!', state, actions, aiBanner);
       return true;
     }
 
@@ -641,11 +681,13 @@
     }
 
     recordStratSpend(u.p, s.code, u, cost, state, ctx, actions);
-    notifyAndRefresh(plName + ' spends ' + cost + ' CP: ' + s.name + ' on ' + u.label + ' (' + s.badge + ')!', state, actions);
+    notifyAndRefresh(plName + ' spends ' + cost + ' CP: ' + s.name + ' on ' + u.label + ' (' + s.badge + ')!', state, actions, aiBanner);
     return true;
   }
 
-  /* ---- Wrap WH.rules.calcAtk & WH.rules.fnpOf ---- */
+  /* ============================================================================
+   * 3. WRAP WH.rules.calcAtk & WH.rules.fnpOf FOR ALL 27 COMBAT STRATAGEMS
+   * ============================================================================ */
 
   var origCalcAtk = R.calcAtk;
   var origFnpOf = R.fnpOf;
@@ -681,7 +723,6 @@
     var wMod = w;
     var preNotesW = [], preNotesH = [], preNotesS = [];
 
-    // Pre-adjust weapon Strength / Keywords where needed before base calcAtk
     if (isStratOn(u, 'sqd', C)) {
       var ikSide = sideOf(u.p, C);
       wMod = Object.assign({}, wMod, {
@@ -710,7 +751,7 @@
       cs: (res.cs || []).slice().concat(preNotesS)
     });
 
-    /* ---- Attacker Combat Stratagem Modifiers ---- */
+    // Attacker Stratagem Modifiers
     if (isStratOn(u, 'sqd', C) && sideOf(u.p, C).ikHonoured) {
       res.dmgMod = (res.dmgMod || 0) + 1;
     }
@@ -724,7 +765,7 @@
       res.ch.push(['ok', 'Beasthide Manifestation (1 CP): re-roll Hit rolls of 1 & Wound rolls of 1.']);
     }
     if (isShoot && isStratOn(u, 'asen', C)) {
-      var shVal = isTargetOnObj(t, C) ? 2 : 1;
+      var shVal = isUnitOnObj(t, C) ? 2 : 1;
       res.sh = Math.max(res.sh || 0, shVal);
       res.ch.push(['ok', 'Ancestral Sentence (1 CP): ranged attacks gain [SUSTAINED HITS ' + shVal + '].']);
     }
@@ -755,12 +796,12 @@
       res.ch.push(['ok', 'Unbridled Carnage (1 CP): Critical Hits on unmodified 5+.']);
     }
     if (isShoot && (isStratOn(u, 'fof', C) || (factionOf(u, C) === 'ig' && t.fofKey === ek))) {
-      t.fofKey = ek;
+      if (!ctx._simDryRun) t.fofKey = ek;
       res.ap = (res.ap || 0) + 1;
       res.cs.push(['bad', 'Fields of Fire (2 CP): +1 AP for Astra Militarum ranged attacks.']);
     }
     if (isShoot && isStratOn(u, 'supf', C) && !/Monster|Vehicle/i.test(t.kw || '')) {
-      t.suppressedUntil = C.tNo + 1;
+      if (!ctx._simDryRun) t.suppressedUntil = C.tNo + 1;
       res.ch.push(['ok', 'Suppression Fire (1 CP): target suffers -1 to Hit until end of opponent\u2019s next turn.']);
     }
     if (u.suppressedUntil != null && C.tNo <= u.suppressedUntil) {
@@ -781,11 +822,11 @@
       }
     }
 
-    /* ---- Defender Combat Stratagem Modifiers ---- */
+    // Defender Stratagem Modifiers
     if (isShoot) {
       var smokedDirect = isStratOn(t, 'smk', C);
       var smokeScreener = !smokedDirect && units.find(function (su) {
-        return su.p === t.p && su.status === 'placed' && isStratOn(su, 'smk', C) && isScreenedBySmokeUnit(u, t, su, C);
+        return su.p === t.p && su.status === 'placed' && isStratOn(su, 'smk', C) && isScreenedBySmokeUnit(u, t, su);
       });
       if ((smokedDirect || smokeScreener) && !res.ignoresCover) {
         res.cv = 1;
@@ -840,7 +881,731 @@
     return R.clampA ? R.clampA(res, cMod, wMod, lb, res.indMode) : res;
   };
 
-  /* ---- UI Helper: Render Unit Combat Stratagem Strip ---- */
+  /* ============================================================================
+   * 4. AI COMMAND POINT & STRATAGEM TACTICAL ENGINE (WH.aiStrats)
+   * ============================================================================ */
+
+  function expectedSalvoDmgWithFnp(salvoList, target, ctx) {
+    var simCtx = Object.assign({}, ctx, { _simDryRun: true, cb: salvoList[0] || null });
+    var total = 0;
+    for (var i = 0; i < salvoList.length; i++) {
+      var item = salvoList[i];
+      if (!item || item.tid !== target.id) continue;
+      var atk = R.calcAtk(item, simCtx);
+      if (!atk || !atk.models || !atk.models.length) continue;
+      var raw = R.expA(atk, item.w);
+      var isPsy = /\b(?:PSY|Psychic)\b/i.test((atk.kx || item.w.kw || ''));
+      var fnpNorm = R.fnpOf ? R.fnpOf(target, false, simCtx, { isPsychic: isPsy }) : null;
+      var fnpMw = R.fnpOf ? R.fnpOf(target, true, simCtx, { isPsychic: isPsy }) : null;
+      var fnpEff = atk.dw && fnpMw ? (fnpNorm ? Math.min(fnpNorm, fnpMw) : (fnpMw + 1)) : fnpNorm;
+      if (fnpEff && fnpEff >= 2 && fnpEff <= 6) raw *= (fnpEff - 1) / 6;
+      total += raw;
+    }
+    return total;
+  }
+
+  function collectSalvoChain(cb, qa) {
+    var list = [];
+    if (cb) list.push(cb);
+    var cur = qa;
+    var guard = 0;
+    while (cur && guard++ < 16) {
+      list.push(cur);
+      cur = cur.nx || null;
+    }
+    return list;
+  }
+
+  function hasImminentMeleeBrawl(pIdx, ctx) {
+    var units = (ctx && ctx.units) || [];
+    var phase = (ctx && ctx.phase) || '';
+    if (ctx.ap === pIdx) return false; // On AI's own turn, it regenerates 1 CP next Command phase anyway
+    if (phase !== 'Charge' && phase !== 'Fight') return false;
+    var myHammers = units.filter(function (u) {
+      return u.p === pIdx && u.status === 'placed' && !u.fought && !u.bs && (u.cost >= 105) && R.hasM && R.hasM(u, ctx);
+    });
+    if (!myHammers.length) return false;
+    var enemyThreats = units.filter(function (e) {
+      return e.p !== pIdx && e.status === 'placed' && !e.fought && (e.cost >= 90) && R.hasM && R.hasM(e, ctx);
+    });
+    return myHammers.some(function (mu) {
+      return enemyThreats.some(function (eu) { return R.edU && R.edU(mu, eu, ctx) <= 10.5; });
+    });
+  }
+
+  function aiCanAffordCp(cost, priority, ctx) {
+    var cpNow = ((ctx && ctx.cp) && ctx.cp[1]) || 0;
+    if (cost <= 0) return true;
+    if (cpNow < cost) return false;
+    if (priority === 'critical') return true;
+    var reserve = hasImminentMeleeBrawl(1, ctx) ? 2 : (priority === 'opportunistic' ? 1 : 0);
+    return cpNow >= cost + reserve;
+  }
+
+  // A) Combat Modal Open (st === 0): AI Defensive & Offensive Combat Stratagems
+  function onCombatModalOpen(cb, qa, state, ctx, actions) {
+    if (!state || !state.ai || !cb || cb.ow || (cb.res && cb.res.st > 0)) return false;
+    var units = (ctx && ctx.units) || (state && state.units) || [];
+    var attacker = units.find(function (z) { return z.id === cb.uid; });
+    var target = units.find(function (z) { return z.id === cb.tid; });
+    if (!attacker || !target) return false;
+
+    var salvo = collectSalvoChain(cb, qa);
+    var ctxCb = Object.assign({}, ctx, { cb: cb });
+    var didAct = false;
+
+    // 1. AI is Defender (target.p === 1)
+    if (target.p === 1) {
+      var baseDmg = expectedSalvoDmgWithFnp(salvo, target, ctxCb);
+      if (baseDmg >= 0.65) {
+        var defCandidates = listCombatStratsForUnit(target, 'def', cb.kind, attacker, state, ctxCb)
+          .filter(function (e) { return e.ok; });
+
+        // Also check friendly screening SMOKE unit in front of target (15.10 clause 2)
+        if (cb.kind === 'shoot' && !isStratOn(target, 'smk', ctxCb)) {
+          units.forEach(function (su) {
+            if (su.p === 1 && su.id !== target.id && su.status === 'placed' && hasSmokeKw(su) &&
+                !isStratOn(su, 'smk', ctxCb) && isScreenedBySmokeUnit(attacker, target, su)) {
+              listCombatStratsForUnit(su, 'def', 'shoot', attacker, state, ctxCb)
+                .filter(function (e) { return e.def.code === 'smk' && e.ok; })
+                .forEach(function (e) { defCandidates.push(e); });
+            }
+          });
+        }
+
+        var remW = Math.max(1, unitRemWounds(target));
+        var ppw = ptsPerWound(target);
+        var onObj = isUnitOnObj(target, ctxCb);
+        var bestDef = null;
+
+        defCandidates.forEach(function (entry) {
+          var ek = eKeyOf(ctxCb);
+          var uRef = entry.unit;
+          var prevGg = uRef.gg;
+          var prevMap = uRef.activeStrats;
+          if (entry.def.code === 'gg') {
+            uRef.gg = true;
+          } else {
+            var tmp = Object.assign({}, prevMap || {});
+            tmp[ek] = Object.assign({}, (prevMap && prevMap[ek]) || {});
+            tmp[ek][entry.def.code] = { sim: true };
+            uRef.activeStrats = tmp;
+          }
+          var afterDmg = expectedSalvoDmgWithFnp(salvo, target, ctxCb);
+          uRef.gg = prevGg;
+          uRef.activeStrats = prevMap;
+
+          var savedW = Math.max(0, baseDmg - afterDmg);
+          if (savedW <= 0.15) return;
+          var preventsKill = baseDmg >= remW * 0.85 && afterDmg < remW * 0.78;
+          var scorePts = savedW * ppw * (onObj ? 1.25 : 1.0) + (preventsKill ? 25 : 0);
+          var prio = (entry.cost === 0 || preventsKill || scorePts >= 42) ? 'critical'
+            : (scorePts >= 24 ? 'high' : 'opportunistic');
+          if (!aiCanAffordCp(entry.cost, prio, ctxCb)) return;
+          var minReq = entry.cost === 0 ? 4 : (17 * entry.cost);
+          if (scorePts >= minReq && (!bestDef || (scorePts / Math.max(0.5, entry.cost)) > bestDef.eff)) {
+            bestDef = { entry: entry, eff: scorePts / Math.max(0.5, entry.cost), savedW: savedW };
+          }
+        });
+
+        if (bestDef) {
+          didAct = activateCombatStrat(bestDef.entry, state, ctxCb, actions, true) || didAct;
+        }
+      }
+    }
+
+    // 2. AI is Attacker (attacker.p === 1)
+    if (attacker.p === 1) {
+      var atkCandidates = listCombatStratsForUnit(attacker, 'atk', cb.kind, target, state, ctxCb)
+        .filter(function (e) { return e.ok; });
+      if (atkCandidates.length) {
+        var baseOutDmg = expectedSalvoDmgWithFnp(salvo, target, ctxCb);
+        var tRemW = Math.max(1, unitRemWounds(target));
+        var tPpw = ptsPerWound(target);
+        var tOnObj = isUnitOnObj(target, ctxCb);
+        var bestAtk = null;
+
+        atkCandidates.forEach(function (entry) {
+          var code = entry.def.code;
+          var scorePts = 0;
+
+          if (code === 'ec') {
+            // Epic Challenge: high value when target has an attached Character Leader!
+            if (target.ldr && (target.models || []).some(function (m) { return m.ld; }) && baseOutDmg >= 2.0) {
+              scorePts = 32;
+            }
+          } else {
+            var ek = eKeyOf(ctxCb);
+            var prevMap = attacker.activeStrats;
+            var tmp = Object.assign({}, prevMap || {});
+            tmp[ek] = Object.assign({}, (prevMap && prevMap[ek]) || {});
+            tmp[ek][code] = { sim: true };
+            attacker.activeStrats = tmp;
+            var afterOut = expectedSalvoDmgWithFnp(salvo, target, ctxCb);
+            attacker.activeStrats = prevMap;
+
+            var gainW = Math.max(0, afterOut - baseOutDmg);
+            var securesKill = baseOutDmg < tRemW && afterOut >= tRemW * 0.95;
+            scorePts = gainW * tPpw * (tOnObj ? 1.25 : 1.0) + (securesKill ? 22 : 0);
+            if (code === 'supf' && !/Monster|Vehicle/i.test(target.kw || '') && (target.cost || 0) >= 110) {
+              scorePts += 16;
+            }
+            if (code === 'fof') {
+              // Fields of Fire buffs other friendly IG shooters too
+              var otherIgShooters = units.filter(function (z) {
+                return z.p === 1 && z.id !== attacker.id && z.status === 'placed' && !z.selectedToShoot && !(z.shot && z.shot.length);
+              }).length;
+              scorePts += otherIgShooters * 9;
+            }
+          }
+
+          if (scorePts <= 0) return;
+          var prio = (entry.cost === 0 || scorePts >= 42) ? 'high' : 'opportunistic';
+          if (!aiCanAffordCp(entry.cost, prio, ctxCb)) return;
+          var minReq = entry.cost === 0 ? 5 : (19 * entry.cost);
+          if (scorePts >= minReq && (!bestAtk || (scorePts / Math.max(0.5, entry.cost)) > bestAtk.eff)) {
+            bestAtk = { entry: entry, eff: scorePts / Math.max(0.5, entry.cost) };
+          }
+        });
+
+        if (bestAtk) {
+          didAct = activateCombatStrat(bestAtk.entry, state, ctxCb, actions, true) || didAct;
+        }
+      }
+    }
+
+    return didAct;
+  }
+
+  // B) Mid-Combat AI Command Re-Roll (15.02) inside rollStep
+  function maybeAiRerollStep(stageJustRolled, resObj, c, a, w, logArr, state, ctx, actions) {
+    if (!state || !state.ai || !resObj || !c || !a || !w) return resObj;
+    var pOwner = stageJustRolled === 3 ? (1 - c.by) : c.by;
+    if (pOwner !== 1) return resObj; // Only AI (Player B)
+
+    var uid = stageJustRolled === 3 ? c.tid : c.uid;
+    var units = (ctx && ctx.units) || (state && state.units) || [];
+    var u = units.find(function (z) { return z.id === uid; });
+    var tgt = units.find(function (z) { return z.id === c.tid; });
+    if (!u || u.bs) return resObj;
+
+    var cost = R.stratCost11e ? R.stratCost11e(1, uid, 1, ctx, 'rr') : 1;
+    if (R.canS && !R.canS(1, 'rr', uid, ctx)) return resObj;
+    var avgDmg = Math.max(1, R.avg(w.D) + (a.dm ? 1 : 0) + (a.dmgMod || 0));
+
+    // Stage 1: Hit roll (or random Attacks roll) on single/low-shot high-damage guns/melee
+    if (stageJustRolled === 1 && !a.ow && !a.indBlind && !a.tor) {
+      if ((resObj.total || 0) <= 4 && avgDmg >= 3.5) {
+        var effBS = a.effBS != null ? a.effBS : ((w.k || 4) + (a.trueCv || 0));
+        var hitNeed = Math.min(6, Math.max(2, effBS - (a.hm || 0)));
+        var failIdx = (resObj.hr || []).findIndex(function (x) { return !x.ok && !x.rr; });
+        if (failIdx >= 0 && hitNeed <= 4 && aiCanAffordCp(cost, avgDmg >= 5 ? 'high' : 'opportunistic', ctx)) {
+          var oldH = resObj.hr[failIdx].v;
+          var newH = R.r6();
+          var okH = R.hitOk(newH, a, w);
+          resObj.hr = resObj.hr.map(function (x, j) { return j === failIdx ? Object.assign({}, x, { v: newH, ok: okH, rr: true }) : x; });
+          recordStratSpend(1, 'rr', u, cost, state, ctx, actions);
+          var msgH = '\u26a1 AI Command Re-Roll (' + cost + ' CP): Hit die ' + oldH + ' \u2192 ' + newH + (okH ? ' (Hit!)' : ' (Miss)');
+          logArr.push(msgH);
+          if (actions && actions.say) actions.say('Player B (AI) ' + msgH);
+        }
+      }
+      return resObj;
+    }
+
+    // Stage 2: Wound roll on high-damage attacks
+    if (stageJustRolled === 2) {
+      var wndNeed = a.anti > 0 ? Math.min(a.anti, Math.max(2, a.wn[0] - (a.wm || 0))) : Math.min(6, Math.max(2, a.wn[0] - (a.wm || 0)));
+      var failWIdx = (resObj.wr || []).findIndex(function (x) { return !x.ok && !x.rr; });
+      if (failWIdx >= 0 && (resObj.wr || []).length <= 4 && avgDmg >= 3.5 && wndNeed <= 4 &&
+          aiCanAffordCp(cost, avgDmg >= 5 ? 'high' : 'opportunistic', ctx)) {
+        var oldW = resObj.wr[failWIdx].v;
+        var newW = R.r6();
+        var okW = R.wndOk(newW, a);
+        resObj.wr = resObj.wr.map(function (x, j) { return j === failWIdx ? Object.assign({}, x, { v: newW, ok: okW, rr: true }) : x; });
+        recordStratSpend(1, 'rr', u, cost, state, ctx, actions);
+        var msgW = '\u26a1 AI Command Re-Roll (' + cost + ' CP): Wound die ' + oldW + ' \u2192 ' + newW + (okW ? ' (Wound!)' : ' (Fail)');
+        logArr.push(msgW);
+        if (actions && actions.say) actions.say('Player B (AI) ' + msgW);
+      }
+      return resObj;
+    }
+
+    // Stage 3: Save roll (AI Defender saving against high-damage hit!)
+    if (stageJustRolled === 3) {
+      var saveNeed = a.sn || 7;
+      var failSIdx = (resObj.sr || []).findIndex(function (x) { return !x.ok && !x.rr; });
+      var ppwDef = ptsPerWound(u);
+      var saveValPts = ((7 - Math.min(6, saveNeed)) / 6) * Math.min(unitRemWounds(u), avgDmg) * ppwDef;
+      if (failSIdx >= 0 && saveNeed <= 5 && (avgDmg >= 3 || saveValPts >= 18) &&
+          aiCanAffordCp(cost, (avgDmg >= 4 || saveValPts >= 28) ? 'critical' : 'high', ctx)) {
+        var oldS = resObj.sr[failSIdx].v;
+        var newS = R.r6();
+        var updSr = resObj.sr.map(function (x, j) { return j === failSIdx ? Object.assign({}, x, { v: newS, rr: true }) : x; });
+        resObj.sr = R.seq(updSr, a);
+        var nowSaved = resObj.sr[failSIdx].ok;
+        recordStratSpend(1, 'rr', u, cost, state, ctx, actions);
+        var msgS = '\u26a1 AI Command Re-Roll (' + cost + ' CP): Save die ' + oldS + ' \u2192 ' + newS + (nowSaved ? ' (Saved!)' : ' (Failed)');
+        logArr.push(msgS);
+        if (actions && actions.say) actions.say('Player B (AI) ' + msgS);
+      }
+      return resObj;
+    }
+
+    // Stage 4: Variable D6 Damage roll OR lethal failed Hazard roll
+    if (stageJustRolled === 4) {
+      // Check lethal/3-MW failed Hazard roll first
+      var hz = resObj.hz;
+      if (hz && !hz.rr && hz.fails > 0 && hz.mw >= 3 && aiCanAffordCp(cost, 'high', ctx)) {
+        var rolls = (hz.rolls || [hz.v]).slice();
+        var fHzIdx = rolls.findIndex(function (v) { return v <= (hz.t || 2); });
+        if (fHzIdx >= 0) {
+          var oldHz = rolls[fHzIdx];
+          var newHz = R.r6();
+          rolls[fHzIdx] = newHz;
+          var perF = Math.max(1, Math.round(hz.mw / Math.max(1, hz.fails)));
+          var nextFails = rolls.filter(function (v) { return v <= (hz.t || 2); }).length;
+          resObj.hz = Object.assign({}, hz, { v: rolls[0], rolls: rolls, fails: nextFails, mw: nextFails * perF, rr: true });
+          recordStratSpend(1, 'rr', u, cost, state, ctx, actions);
+          var msgHz = '\u26a1 AI Command Re-Roll (' + cost + ' CP): Hazard die ' + oldHz + ' \u2192 ' + newHz;
+          logArr.push(msgHz);
+          if (actions && actions.say) actions.say('Player B (AI) ' + msgHz);
+          return resObj;
+        }
+      }
+
+      // Check low variable Damage roll (e.g. rolled 1 or 2 on D6 / D6+X when target still has more wounds left)
+      if (/D6/i.test(String(w.D)) && (resObj.dmg || []).length > 0 && tgt) {
+        var tW = unitRemWounds(tgt);
+        var curSum = resObj.dmg.reduce(function (s, v) { return s + v; }, 0) + (resObj.mw || 0);
+        var minBonus = /\+(\d+)/.exec(String(w.D)) ? +(/\+(\d+)/.exec(String(w.D))[1]) : 0;
+        var lowIdx = resObj.dmg.findIndex(function (v) { return v <= minBonus + 2; });
+        if (lowIdx >= 0 && curSum < tW && aiCanAffordCp(cost, 'opportunistic', ctx)) {
+          var oldD = resObj.dmg[lowIdx];
+          var failedSaves = (resObj.sr || []).filter(function (x) { return !x.ok; });
+          var newD = Math.max(1, R.rx(w.D).t + (a.dm ? 1 : 0) + (a.dmgMod || 0) + ((failedSaves[lowIdx] && failedSaves[lowIdx].mt) || 0));
+          resObj.dmg = resObj.dmg.map(function (v, j) { return j === lowIdx ? newD : v; });
+          resObj.dr = (resObj.dr || []).concat([lowIdx]);
+          recordStratSpend(1, 'rr', u, cost, state, ctx, actions);
+          var msgD = '\u26a1 AI Command Re-Roll (' + cost + ' CP): Damage roll ' + oldD + ' \u2192 ' + newD;
+          logArr.push(msgD);
+          if (actions && actions.say) actions.say('Player B (AI) ' + msgD);
+        }
+      }
+    }
+
+    return resObj;
+  }
+
+  // C) Command Phase: AI Insane Bravery (15.04) & Battle-shock Command Re-Roll (15.02)
+  function tryAiInsaneBravery(u, state, ctx, actions) {
+    if (!state || !state.ai || !u || u.p !== 1 || u.bs || u.tested) return null;
+    var side = sideOf(1, ctx);
+    if (side.insaneBraveryUsed) return null;
+    var bt = (ctx && ctx.bt) || { round: 1 };
+    if (bt.round < 2) return null; // Save once/battle Insane Bravery for scoring rounds!
+
+    var cost = R.stratCost11e ? R.stratCost11e(1, u.id, 1, ctx, 'ib') : 1;
+    if (R.canS && !R.canS(1, 'ib', u.id, ctx, true)) return null;
+    var onObj = isUnitOnObj(u, ctx);
+    if (!onObj && (u.cost || 0) < 180) return null;
+    if (!aiCanAffordCp(cost, onObj ? 'critical' : 'high', ctx)) return null;
+
+    side.insaneBraveryUsed = true;
+    if (actions && actions.upd) actions.upd(1, function (x) { return Object.assign({}, x, { insaneBraveryUsed: true }); });
+    var trRec = { a: 6, b: 6, c: null, dice: [6, 6], mod: 0, tot: 12, pass: true, insaneBravery: true };
+    if (actions && actions.patchU) {
+      actions.patchU(u.id, function (x) { return Object.assign({}, x, { tested: true, bs: false, tr: trRec }); });
+    }
+    recordStratSpend(1, 'ib', u, cost, state, ctx, actions);
+    if (actions && actions.say) {
+      actions.say('Player B (AI) spends ' + cost + ' CP: Insane Bravery (15.04) \u2014 ' + u.label + ' automatically passes Battle-shock!');
+    }
+    return trRec;
+  }
+
+  function tryAiBattleshockReroll(u, trRec, state, ctx, actions) {
+    if (!state || !state.ai || !u || u.p !== 1 || !trRec || trRec.pass || trRec.rr) return trRec;
+    var cost = R.stratCost11e ? R.stratCost11e(1, u.id, 1, ctx, 'rr') : 1;
+    if (R.canS && !R.canS(1, 'rr', u.id, ctx, true)) return trRec;
+    var onObj = isUnitOnObj(u, ctx);
+    if (!onObj && (u.cost || 0) < 160) return trRec;
+    if (!aiCanAffordCp(cost, onObj ? 'high' : 'opportunistic', ctx)) return trRec;
+
+    var ld = R.Ldn ? R.Ldn(u, ctx) : 7;
+    var dice = (trRec.dice || [trRec.a, trRec.b]).slice();
+    var minIdx = 0;
+    dice.forEach(function (v, i) { if (v < dice[minIdx]) minIdx = i; });
+    var minVal = dice[minIdx];
+    // Re-roll only if a 4+ on the re-rolled die is enough to pass (>= 50% chance)
+    if (minVal > 2 || (trRec.tot - minVal + 4) < ld) return trRec;
+
+    var newDie = R.r6();
+    dice[minIdx] = newDie;
+    var newTot = dice.reduce(function (s, v) { return s + v; }, 0) + (trRec.mod || 0);
+    var newPass = newTot >= ld;
+    var nextTr = {
+      a: dice[0], b: dice[1], c: dice.length >= 3 ? dice[2] : null,
+      dice: dice, mod: trRec.mod || 0, tot: newTot, rr: true, pass: newPass
+    };
+    if (actions && actions.patchU) {
+      actions.patchU(u.id, function (x) { return Object.assign({}, x, { tr: nextTr, bs: !newPass }); });
+    }
+    recordStratSpend(1, 'rr', u, cost, state, ctx, actions);
+    if (actions && actions.say) {
+      actions.say('Player B (AI) spends ' + cost + ' CP: Command Re-Roll on ' + u.label + ' Battle-shock die (' + minVal + ' \u2192 ' + newDie + ', total ' + newTot + ': ' + (newPass ? 'PASSED!' : 'failed') + ').');
+    }
+    return nextTr;
+  }
+
+  // D) End of Opponent's Movement Phase: AI Rapid Ingress (15.07) & Fire Overwatch (15.08)
+  function tryEndOfOpponentMovement(state, ctx, actions) {
+    if (!state || !state.ai || (ctx.ap !== 0)) return false;
+    var G = geo();
+    var units = (ctx && ctx.units) || (state && state.units) || [];
+    var bt = (ctx && ctx.bt) || { round: 1 };
+    var terrain = (ctx && ctx.terrain) || { obj: [] };
+    var board = (ctx && ctx.board) || { W: 44, H: 44 };
+
+    // 1. Rapid Ingress (15.07, 1 CP, Round 2+)
+    if (bt.round >= 2 && (!R.canS || R.canS(1, 'ri', null, ctx, true))) {
+      var resCands = units.filter(function (u) {
+        return u.p === 1 && u.status === 'reserves' && !/Aircraft/i.test(u.kw || '') && (u.models && u.models.length);
+      }).sort(function (a, b) {
+        var aM = (R.hasM && R.hasM(a, ctx) ? 40 : 0) + (R.hasDeepStrike11e && R.hasDeepStrike11e(a, ctx) ? 30 : 0) + (a.cost || 0);
+        var bM = (R.hasM && R.hasM(b, ctx) ? 40 : 0) + (R.hasDeepStrike11e && R.hasDeepStrike11e(b, ctx) ? 30 : 0) + (b.cost || 0);
+        return bM - aM;
+      });
+
+      var riUnit = resCands[0];
+      if (riUnit) {
+        var riCost = R.stratCost11e ? R.stratCost11e(1, riUnit.id, 1, ctx, 'ri') : 1;
+        if (aiCanAffordCp(riCost, (riUnit.cost >= 130 || bt.round === 3) ? 'high' : 'opportunistic', ctx)) {
+          var enemies = units.filter(function (e) { return e.p === 0 && e.status === 'placed' && (e.models || []).length; });
+          var anchor = enemies.length
+            ? G.cen(enemies.slice().sort(function (a, b) { return (b.cost || 0) - (a.cost || 0); })[0])
+            : ((terrain.obj && terrain.obj[0]) || { x: board.W / 2, y: board.H / 2 });
+          var layout = G.autoLayout && G.autoLayout(
+            null, 1, riUnit.models.length, ctx.all || [],
+            {
+              rect: [0, 0, board.W, board.H],
+              pm: function (q) { return !R.resOk(q.x, q.y, riUnit, ctx); },
+              ok: function (pts) { return !R.formationResOk11e || R.formationResOk11e(pts, riUnit, ctx); }
+            },
+            riUnit.models[0].r, riUnit.kw, anchor, riUnit.models[0], board, terrain
+          );
+          if (layout && actions && typeof actions.arrive === 'function') {
+            recordStratSpend(1, 'ri', riUnit, riCost, state, ctx, actions);
+            var placedMs = riUnit.models.map(function (m, i) { return Object.assign({}, m, { placed: true, x: layout[i].x, y: layout[i].y }); });
+            actions.arrive(riUnit, placedMs);
+            if (actions.say) {
+              actions.say('\u26a1 AI Reactive Stratagem (' + riCost + ' CP): Rapid Ingress (15.07) \u2014 ' + riUnit.label + ' deploys from Reserves at the end of your Movement phase!');
+            }
+          }
+        }
+      }
+    }
+
+    // 2. Fire Overwatch (15.08, 1 CP) — Returns true if Combat Modal opened so nextPhase pauses!
+    if (!R.canS || R.canS(1, 'ow', null, ctx)) {
+      var p0Targets = units.filter(function (e) {
+        return e.p === 0 && e.status === 'placed' && (e.models || []).length && !(R.eng && R.eng(e, ctx));
+      });
+      var aiShooters = units.filter(function (u) {
+        return u.p === 1 && u.status === 'placed' && (u.models || []).length &&
+          !/Titanic/i.test(u.kw || '') && !u.bs && !(R.eng && R.eng(u, ctx)) &&
+          (!R.canS || R.canS(1, 'ow', u.id, ctx));
+      });
+
+      var bestOw = null;
+      aiShooters.forEach(function (sh) {
+        var owCost = R.stratCost11e ? R.stratCost11e(1, sh.id, 1, ctx, 'ow') : 1;
+        var rWs = (R.WPof ? R.WPof(sh, ctx) : []).filter(function (w) {
+          return w.t === 'r' && R.usable(w) && (sh.shot || []).indexOf(w.n) < 0;
+        });
+        if (!rWs.length) return;
+
+        p0Targets.forEach(function (tgt) {
+          if ((R.edU ? R.edU(sh, tgt, ctx) : 99) > 24 + 1e-9) return;
+          if (G.los && !G.los(sh, tgt, R.tNo(ctx), terrain)) return;
+          var validWs = rWs.filter(function (w) {
+            return (R.tgts ? R.tgts(sh, w, ctx) : []).some(function (z) { return z.t.id === tgt.id && z.d <= 24 + 1e-9; });
+          });
+          if (!validWs.length) return;
+
+          var owChain = validWs.map(function (w, idx) {
+            return { kind: 'shoot', uid: sh.id, w: w, tid: tgt.id, by: 1, ow: true, owSub: idx > 0, salvoIdx: idx, salvoTotal: validWs.length };
+          });
+          var expW = expectedSalvoDmgWithFnp(owChain, tgt, ctx);
+          var tRem = Math.max(1, unitRemWounds(tgt));
+          var movedClose = !!(tgt.mv && tgt.mv.moved);
+          var onObj = isUnitOnObj(tgt, ctx);
+          var scorePts = expW * ptsPerWound(tgt) * (movedClose ? 1.15 : 0.9) * (onObj ? 1.2 : 1.0) + (expW >= tRem * 0.9 ? 18 : 0);
+
+          var prio = (owCost === 0 || expW >= 2.5 || scorePts >= 32) ? 'high' : 'opportunistic';
+          if (!aiCanAffordCp(owCost, prio, ctx)) return;
+          var minPts = owCost === 0 ? 8 : 20;
+          if ((scorePts >= minPts || expW >= 1.8) && (!bestOw || scorePts > bestOw.scorePts)) {
+            bestOw = { shooter: sh, target: tgt, chain: owChain, cost: owCost, scorePts: scorePts, expW: expW };
+          }
+        });
+      });
+
+      if (bestOw && actions && actions.setCb) {
+        var banner = '\u26a1 AI Reactive Stratagem (' + bestOw.cost + ' CP): Fire Overwatch (15.08) \u2014 ' +
+          bestOw.shooter.label + ' fires Snap Shots at ' + bestOw.target.label + '!';
+        var chained = R.chain(bestOw.chain);
+        chained[0] = Object.assign({}, chained[0], { aiNotes: [banner] });
+        if (actions.say) actions.say(banner);
+        if (actions.setQa) actions.setQa(chained[1] || null);
+        actions.setCb(chained[0]);
+        return true; // Pause nextPhase until Overwatch resolves!
+      }
+    }
+
+    return false;
+  }
+
+  // E) End of Opponent's Charge Phase: AI Heroic Intervention (15.11, 1 CP / 2 CP)
+  function tryEndOfOpponentCharge(state, ctx, actions) {
+    if (!state || !state.ai || ctx.ap !== 0) return false;
+    if (R.canS && !R.canS(1, 'hi', null, ctx)) return false;
+
+    var units = (ctx && ctx.units) || (state && state.units) || [];
+    var candidates = units.filter(function (u) {
+      if (u.p !== 1 || u.status !== 'placed' || !(u.models || []).length || u.bs) return false;
+      if (/Vehicle/i.test(u.kw || '') && !/Character|Walker/i.test(u.kw || '')) return false;
+      if (/Aircraft/i.test(u.kw || '') || (R.eng && R.eng(u, ctx))) return false;
+      if (!R.hasM || !R.hasM(u, ctx)) return false;
+      return !R.canS || R.canS(1, 'hi', u.id, ctx);
+    });
+
+    var bestHi = null;
+    candidates.forEach(function (u) {
+      ['leap', 'fray'].forEach(function (mode) {
+        var baseCost = mode === 'fray' ? 2 : 1;
+        var hiCost = R.stratCost11e ? R.stratCost11e(1, u.id, baseCost, ctx, 'hi') : baseCost;
+        if (!aiCanAffordCp(hiCost, mode === 'leap' ? 'high' : 'opportunistic', ctx)) return;
+
+        var maxRange = mode === 'fray' ? 5.5 : 7.5; // High probability 2D6 range!
+        var eligTargets = units.filter(function (e) {
+          if (e.p !== 0 || e.status !== 'placed' || !(e.models || []).length) return false;
+          if (/Aircraft/i.test(e.kw || '') && !/Fly/i.test(u.kw || '')) return false;
+          if (mode === 'leap' && !e.chg) return false;
+          var d = R.edU ? R.edU(u, e, ctx) : 99;
+          return d <= maxRange + 1e-6;
+        });
+        if (!eligTargets.length) return;
+
+        var mWs = (R.WPof ? R.WPof(u, ctx) : []).filter(function (w) { return w.t === 'm' && R.usable(w); });
+        var roughMeleeOutput = mWs.reduce(function (s, w) {
+          return s + (u.models.length * R.avg(w.A) * 0.5 * 0.5 * R.avg(w.D));
+        }, 0);
+        if (roughMeleeOutput < 2.2 && (u.cost || 0) < 95) return;
+
+        eligTargets.forEach(function (tgt) {
+          var d = R.edU ? R.edU(u, tgt, ctx) : 7;
+          var score = roughMeleeOutput * ptsPerWound(tgt) - d * 2.5 - hiCost * 10;
+          if (score >= 14 && (!bestHi || score > bestHi.score)) {
+            bestHi = { unit: u, target: tgt, mode: mode, cost: hiCost, dist: d, score: score };
+          }
+        });
+      });
+    });
+
+    if (!bestHi || !actions || !actions.setCg) return false;
+
+    recordStratSpend(1, 'hi', bestHi.unit, bestHi.cost, state, ctx, actions);
+    var modeName = bestHi.mode === 'fray' ? 'Into the Fray (max 6")' : 'Leap to Defend';
+    if (actions.say) {
+      actions.say('\u26a1 AI Reactive Stratagem (' + bestHi.cost + ' CP): Heroic Intervention (' + modeName + ') \u2014 ' +
+        bestHi.unit.label + ' counter-charges ' + bestHi.target.label + ' (' + bestHi.dist.toFixed(1) + '")!');
+    }
+    actions.setCg({
+      uid: bestHi.unit.id,
+      p: 1,
+      tids: [bestHi.target.id],
+      tid: bestHi.target.id,
+      d: bestHi.dist,
+      e: 0,
+      heroicMode: bestHi.mode,
+      res: null
+    });
+    return true; // Pause nextPhase so Charge Modal resolves!
+  }
+
+  // F) Opponent's Fight Phase: AI Counter-Offensive Interrupt (15.12, 2 CP)
+  function tryAiCounterOffensiveInterrupt(state, ctx, actions) {
+    if (!state || !state.ai || state.step !== 'battle' || state.over) return false;
+    if ((state.phase || ctx.phase) !== 'Fight' || ctx.ap !== 0 || state.lf !== 0) return false;
+    if (state.cb || state.al || state.cn || state.ex || state.fx) return false;
+
+    var units = (ctx && ctx.units) || (state && state.units) || [];
+    if (units.some(function (z) { return z.cof && !z.fought; })) return false;
+    if (R.canS && !R.canS(1, 'co', null, ctx)) return false;
+
+    // Only interrupt when Player A STILL has another unfought Fights First unit about to swing!
+    var p0RemainingFF = units.filter(function (e) {
+      return e.p === 0 && e.status === 'placed' && !e.fought && (R.fst && R.fst(e, ctx)) &&
+        R.hasM && R.hasM(e, ctx) && R.engU && R.engU(e, ctx).length > 0;
+    });
+    if (!p0RemainingFF.length) return false;
+
+    var aiEligible = units.filter(function (u) {
+      if (u.p !== 1 || u.status !== 'placed' || u.fought || u.bs) return false;
+      if (R.fst && R.fst(u, ctx)) return false; // Already Fights First; will alternate naturally!
+      if (!R.hasM || !R.hasM(u, ctx) || !R.engU || !R.engU(u, ctx).length) return false;
+      return !R.canS || R.canS(1, 'co', u.id, ctx);
+    });
+
+    var bestCo = null;
+    aiEligible.forEach(function (u) {
+      var cost = R.stratCost11e ? R.stratCost11e(1, u.id, 2, ctx, 'co') : 2;
+      if (!aiCanAffordCp(cost, 'critical', ctx)) return;
+      var threatenedByFF = p0RemainingFF.some(function (e) {
+        return (R.engU(e, ctx) || []).some(function (t) { return t.id === u.id; });
+      });
+      var mWs = (R.WPof ? R.WPof(u, ctx) : []).filter(function (w) { return w.t === 'm' && R.usable(w); });
+      var roughDmg = mWs.reduce(function (s, w) { return s + u.models.length * R.avg(w.A) * 0.5 * R.avg(w.D); }, 0);
+      var val = (u.cost || 0) + roughDmg * 14 + (threatenedByFF ? 45 : 0);
+      if ((val >= 135 || (threatenedByFF && (u.cost || 0) >= 90)) && (!bestCo || val > bestCo.val)) {
+        bestCo = { unit: u, cost: cost, val: val };
+      }
+    });
+
+    if (!bestCo || !actions || !actions.useCounterOffensive) return false;
+    actions.useCounterOffensive(1, bestCo.unit, bestCo.cost);
+    return true;
+  }
+
+  // G) AI Charge Command Re-Roll (15.02) & Post-Charge Crushing Impact (15.06)
+  function shouldAiRerollCharge(u, needDist, shPen, mbBonus, state, ctx) {
+    if (!state || !state.ai || !u || u.p !== 1 || u.bs) return false;
+    var cost = R.stratCost11e ? R.stratCost11e(1, u.id, 1, ctx, 'rr') : 1;
+    if (R.canS && !R.canS(1, 'rr', u.id, ctx)) return false;
+    var req2d6 = Math.max(2, Math.ceil(needDist + (shPen || 0) - (mbBonus || 0)));
+    var maxAccept = (cost === 0 || (u.cost || 0) >= 140) ? 9 : 8;
+    if (req2d6 > maxAccept) return false;
+    return aiCanAffordCp(cost, (u.cost || 0) >= 130 ? 'high' : 'opportunistic', ctx);
+  }
+
+  function tryAiCrushingImpact(u, state, ctx, actions) {
+    if (!state || !state.ai || !u || u.p !== 1 || u.status !== 'placed' || u.bs || !u.chg) return false;
+    if (!/Monster|Vehicle/i.test(u.kw || '')) return false;
+    var cost = R.stratCost11e ? R.stratCost11e(1, u.id, 1, ctx, 'ci') : 1;
+    if (R.canS && !R.canS(1, 'ci', u.id, ctx)) return false;
+    if (unitRemWounds(u) <= 2) return false; // Avoid self-destructing on 1s!
+    if (!aiCanAffordCp(cost, cost === 0 ? 'high' : 'opportunistic', ctx)) return false;
+
+    var engaged = R.engU ? R.engU(u, ctx) : [];
+    if (!engaged.length) return false;
+    var bestTgt = engaged.slice().sort(function (a, b) {
+      return ptsPerWound(b) - ptsPerWound(a);
+    })[0];
+    var tVal = R.Tn ? R.Tn(u, ctx) : 8;
+    var expMw = Math.min(6, tVal / 3);
+    if (cost > 0 && expMw * ptsPerWound(bestTgt) < 16 && unitRemWounds(bestTgt) > 3) return false;
+
+    if (actions && typeof actions.runCrush === 'function') {
+      actions.runCrush(u, bestTgt);
+      return true;
+    }
+    return false;
+  }
+
+  // H) Wrap WH.ai.aiStep for Proactive AI Turn Stratagems (Command Heals & Shooting Explosives 15.05)
+  function installAiStepWrapper() {
+    var AI = WH.ai;
+    if (!AI || typeof AI.aiStep !== 'function' || AI._cpStratsWrapped) return;
+    AI._cpStratsWrapped = true;
+    var origAiStep = AI.aiStep;
+
+    AI.aiStep = function (C, A) {
+      if (C && A && C.ap === 1 && !C.over) {
+        var side1 = sideOf(1, C);
+
+        // 1. Command Phase: Automated Repair Drones (T'au) & Vigil Unending (Custodes)
+        if (C.phase === 'Command') {
+          var cp1 = (C.cp && C.cp[1]) || 0;
+          if (cp1 >= 2 && side1.f === 'tau' && hasDetSide(side1, 'Experimental Prototype Cadre') && !side1._dronesTurn && A.dronesAct) {
+            var hurtSuit = (C.units || []).filter(function (x) {
+              return x.p === 1 && x.status === 'placed' && /Vehicle|Battlesuit/i.test(x.kw || '') &&
+                (unitMaxWounds(x) - unitRemWounds(x)) >= 3;
+            }).sort(function (a, b) { return (b.cost || 0) - (a.cost || 0); })[0];
+            if (hurtSuit) {
+              side1._dronesTurn = C.tNo;
+              var healed = A.dronesAct(hurtSuit);
+              if (A.aiR) {
+                A.aiR('Command \u2014 AI Stratagem (1 CP)', [
+                  'Automated Repair Drones on ' + hurtSuit.label + ': repaired ' + healed + ' wound(s).'
+                ], []);
+                return;
+              }
+            }
+          }
+          if (cp1 >= 2 && side1.f === 'custodes' && A.vigilAct) {
+            var depCust = (C.units || []).find(function (x) {
+              var bgStart = (x.n || 1) - (x.ln || 0);
+              var bgAlive = (x.models || []).filter(function (m) { return !m.ld; }).length;
+              return x.p === 1 && x.status === 'placed' && !x.vu && bgAlive < bgStart &&
+                /^(Custodian Guard|Sentinel Guard|Custodian Wardens|Allarus Custodians)$/.test(x.name || '');
+            });
+            if (depCust) {
+              var rev = A.vigilAct(depCust);
+              if (rev && A.aiR) {
+                A.aiR('Command \u2014 AI Stratagem (1 CP)', [
+                  'Vigil Unending on ' + depCust.label + ': 1 destroyed Custodian model returns to battle!'
+                ], []);
+                return;
+              }
+            }
+          }
+        }
+
+        // 2. Shooting Phase: Proactive Explosives (15.05, 1 CP, 8", 6D6 4+ = 1 MW)
+        if (C.phase === 'Shooting' && A.runExplosives && (!R.canS || R.canS(1, 'exp', null, C))) {
+          var G = geo();
+          var throwers = (C.units || []).filter(function (u) {
+            return u.p === 1 && u.status === 'placed' && (u.models || []).length &&
+              hasExplosivesKw(u) && !u.bs && !u.selectedToShoot && !(u.shot && u.shot.length) && !u.cl && !u.plundered &&
+              !(u.mv && (u.mv.type === 'Advance' || u.mv.type === 'Fall Back')) &&
+              !(R.eng && R.eng(u, C)) && (!R.canS || R.canS(1, 'exp', u.id, C));
+          });
+          var p0Uneng = (C.units || []).filter(function (e) {
+            return e.p === 0 && e.status === 'placed' && (e.models || []).length && !(R.eng && R.eng(e, C));
+          });
+
+          var bestExp = null;
+          throwers.forEach(function (u) {
+            var expCost = R.stratCost11e ? R.stratCost11e(1, u.id, 1, C, 'exp') : 1;
+            if (!aiCanAffordCp(expCost, expCost === 0 ? 'high' : 'opportunistic', C)) return;
+            p0Uneng.forEach(function (t) {
+              if ((R.edU ? R.edU(u, t, C) : 99) > 8 + 1e-9) return;
+              if (G.los && !G.los(u, t, R.tNo(C), C.terrain)) return;
+              var ppw = ptsPerWound(t);
+              var remW = unitRemWounds(t);
+              var expMw = Math.min(remW, 3.0);
+              var score = expMw * ppw + (remW <= 3 ? 16 : 0);
+              if ((expCost === 0 || score >= 24) && (!bestExp || score > bestExp.score)) {
+                bestExp = { u: u, t: t, cost: expCost, score: score };
+              }
+            });
+          });
+
+          if (bestExp) {
+            A.runExplosives(bestExp.u, bestExp.t);
+            return;
+          }
+        }
+      }
+
+      return origAiStep(C, A);
+    };
+  }
+
+  /* ============================================================================
+   * 5. HUMAN & AI UI ENHANCEMENTS (In-Modal Stratagems, Attacks/Hazard Re-Rolls)
+   * ============================================================================ */
 
   function renderStratButtons(entries, state, ctx, actions, showLocked) {
     if (!entries || !entries.length) return null;
@@ -853,7 +1618,7 @@
         return html`<button key=${'cs_' + e.def.code + '_' + e.unit.id}
           className="u sg"
           style=${{ fontWeight: 700, margin: '3px 0' }}
-          onClick=${function () { activateCombatStrat(e, state, ctx, actions); }}>
+          onClick=${function () { activateCombatStrat(e, state, ctx, actions, false); }}>
           \u26a1 ${e.def.name} (${e.cost} CP) \u2014 <small>${e.def.desc}</small>
         </button>`;
       })}
@@ -869,8 +1634,6 @@
       })}
     </div>`;
   }
-
-  /* ---- Command Re-Roll Extensions: Attacks Count (st=1) & Hazard Rolls (st=4) ---- */
 
   function rerollAttacksDie11e(modelIdx, state, ctx, actions) {
     var c = state.cb, r = c && c.res;
@@ -932,11 +1695,7 @@
     var perFail = failThresh > 1 ? (allMV ? 3 : 1) : (hz.mw || 1);
     var fails = rolls.filter(function (v) { return v <= failThresh; }).length;
     var nextHz = Object.assign({}, hz, {
-      v: rolls[0],
-      rolls: rolls,
-      fails: fails,
-      mw: fails * perFail,
-      rr: true
+      v: rolls[0], rolls: rolls, fails: fails, mw: fails * perFail, rr: true
     });
 
     recordStratSpend(c.by, 'rr', u, cost, state, ctx, actions);
@@ -947,8 +1706,6 @@
       actions.say('Player ' + (c.by ? 'B' : 'A') + ' spends ' + cost + ' CP: Command Re-Roll on Hazard roll (' + oldV + ' \u2192 ' + newV + ').');
     }
   }
-
-  /* ---- Enhanced Combat Modal (Replaces WH.ui.modals.combatModal & activeModal cb branch) ---- */
 
   function installModalOverrides() {
     var Modals = WH.ui && WH.ui.modals;
@@ -999,11 +1756,10 @@
 
       var defList = defHuman && !c.ow ? listCombatStratsForUnit(t, 'def', c.kind, attacker, state, ctxCb) : [];
 
-      // Also check friendly screening SMOKE unit in front of target (15.10 clause 2)
       if (defHuman && c.kind === 'shoot' && !c.ow && !isStratOn(t, 'smk', ctxCb)) {
         units.forEach(function (su) {
           if (su.p === t.p && su.id !== t.id && su.status === 'placed' && hasSmokeKw(su) && !isStratOn(su, 'smk', ctxCb) &&
-              isScreenedBySmokeUnit(attacker, t, su, ctxCb)) {
+              isScreenedBySmokeUnit(attacker, t, su)) {
             var smkEntries = listCombatStratsForUnit(su, 'def', 'shoot', attacker, state, ctxCb)
               .filter(function (e) { return e.def.code === 'smk'; })
               .map(function (e) {
@@ -1028,8 +1784,8 @@
         <div className="row" style=${{ alignItems: 'center', marginBottom: '4px' }}>
           <b>\u26a1 Command Points &amp; Stratagems (Before Rolling)</b>
           <span>
-            ${atkHuman ? html`<span className="chip y" style=${{ marginRight: '4px', fontWeight: 700 }}>Attacker CP: ${cpArr[attacker.p]}</span>` : null}
-            ${defHuman && defenderDiffers(attacker, t) ? html`<span className="chip y" style=${{ fontWeight: 700 }}>Defender CP: ${cpArr[t.p]}</span>` : null}
+            <span className="chip y" style=${{ marginRight: '4px', fontWeight: 700 }}>P${attacker.p ? 'B' : 'A'} CP: ${cpArr[attacker.p]}</span>
+            ${attacker.p !== t.p ? html`<span className="chip y" style=${{ fontWeight: 700 }}>P${t.p ? 'B' : 'A'} CP: ${cpArr[t.p]}</span>` : null}
           </span>
         </div>
 
@@ -1057,8 +1813,6 @@
       </div>`;
     }
 
-    function defenderDiffers(a, b) { return !a || !b || a.p !== b.p; }
-
     function enhancedCombatModal(params) {
       var u = Shared.unpack(params);
       var state = u.state, ctx = u.ctx, actions = u.actions;
@@ -1083,7 +1837,8 @@
       var nd = function (n) { return n > 6 ? 'impossible (' + n + '+)' : n + '+'; };
       var chips = function (arr) {
         return (arr || []).map(function (x, i) {
-          return html`<span key=${i} className=${'chip ' + (x.ok ? 'y' : 'n')}>${x.auto ? '\u2713' : x.v}</span>`;
+          return html`<span key=${i} className=${'chip ' + (x.ok ? 'y' : 'n')}
+            style=${x.rr ? { outline: '2px solid var(--ink)' } : undefined}>${x.auto ? '\u2713' : x.v}</span>`;
         });
       };
 
@@ -1137,6 +1892,7 @@
       var rollUid = st === 3 ? c.tid : c.uid;
       var rrCost = R.stratCost11e ? R.stratCost11e(rollP, rollUid, 1, ctxCb, 'rr') : 1;
       var canStageRr = R.canS ? R.canS(rollP, 'rr', rollUid, ctxCb) : true;
+      var aiNotes = Array.isArray(c.aiNotes) ? c.aiNotes : [];
 
       var onAdvance = function () {
         if (hasDice(c, rs, ctxCb, a) && actions.spin && actions.rollStep) actions.spin(actions.rollStep, ro(c, st));
@@ -1145,10 +1901,17 @@
 
       return html`<div className="modal"><div className="mbox">
         <h2>
-          ${c.kind === 'shoot' ? 'Shooting' : 'Melee'}: ${attacker.label} \u2192 ${t.label}
+          ${c.ow ? 'Fire Overwatch' : (c.kind === 'shoot' ? 'Shooting' : 'Melee')}: ${attacker.label} \u2192 ${t.label}
           ${c.salvoTotal > 1 ? html` <small className="mute">(Weapon ${(c.salvoIdx || 0) + 1} of ${c.salvoTotal})</small>` : null}
         </h2>
         ${ownerBar(c, t, ai)}
+
+        ${aiNotes.map(function (nt, idx) {
+          return html`<div key=${'ain_' + idx} className="badge b1" style=${{ display: 'block', margin: '4px 0', padding: '5px 8px', fontSize: '12.5px' }}>
+            ${nt}
+          </div>`;
+        })}
+
         <p className="mute">
           ${w.n}. ${a.models.length} model${a.models.length > 1 ? 's' : ''} attacking${c.kind === 'melee'
             ? ' (within 2" Engagement Range; ' + armedCount + ' armed in unit)'
@@ -1203,7 +1966,7 @@
 
         ${!rs || st < 4
           ? html`<div>
-              ${rs ? (rs.log || []).map(function (l, i) { return html`<div key=${i} className="mute">${l}</div>`; }) : null}
+              ${rs ? (rs.log || []).map(function (l, i) { return html`<div key=${i} className=${/AI Command Re-Roll/.test(l) ? 'ok sans' : 'mute'} style=${/AI Command Re-Roll/.test(l) ? { fontWeight: 700 } : undefined}>${l}</div>`; }) : null}
               ${st === 1 && /D/i.test(String(w.A)) && !rs.atkRr && canAttRr ? html`<div className="step" style=${{ margin: '5px 0' }}>
                 <b>Command Re-Roll \u2014 Number of Attacks (15.02, ${rrDmgCost} CP):</b>${' '}
                 ${(rs.ats || []).map(function (cnt, mIdx) {
@@ -1249,16 +2012,19 @@
             </div>`
           : html`<div>
               <h3>${attacker.label} ${c.kind === 'shoot' ? 'shot' : 'fought'} ${t.label}</h3>
+              ${(rs.log || []).filter(function (l) { return /AI Command Re-Roll/.test(l); }).map(function (l, idx) {
+                return html`<div key=${'airr_' + idx} className="ok sans" style=${{ fontWeight: 700, marginBottom: '4px' }}>${l}</div>`;
+              })}
               ${rs.fail ? html`<p className="bad" style=${{ fontWeight: 700 }}>${rs.fail}</p>` : null}
               <p>Attacks: ${(rs.ats || []).join(' + ')} = ${rs.total}</p>
               <p>Hit rolls (${hn}+): ${chips(rs.hr)} \u2192 ${rs.hits} hit${rs.hits === 1 ? '' : 's'}${rs.lh ? ' (' + rs.lh + ' Lethal)' : ''}${rs.sus ? ' (+' + rs.sus + ' Sustained)' : ''}</p>
               <p>Wound rolls (${woundNeed}+): ${chips(rs.wr)} \u2192 ${rs.nw} wound${rs.nw === 1 ? '' : 's'}${rs.dw ? ' (' + rs.dw + ' Devastating: [' + (rs.dwPkts || []).map(function (p) { return p.dmg; }).join(', ') + '])' : ''}</p>
               <p>Save rolls (${nd(sn)}): ${chips(rs.sr)} \u2192 ${(rs.dmg || []).length} failed${(rs.dmg || []).length ? '. Damage: ' : ''}${(rs.dmg || []).map(function (v, i) {
                 var alreadyRr = (rs.dr || []).indexOf(i) >= 0;
-                var canRr = /D/.test(String(w.D)) && !alreadyRr;
+                var canRr = /D/.test(String(w.D)) && !alreadyRr && !(ai && c.by === 1);
                 return html`<span key=${i} className="chip"
                   style=${{ cursor: canRr ? 'pointer' : 'default', outline: alreadyRr ? '2px solid var(--ink)' : 'none', padding: '0 4px' }}
-                  onClick=${function () { if (actions.rerollDmg) actions.rerollDmg(i); }}>${v}</span>`;
+                  onClick=${function () { if (canRr && actions.rerollDmg) actions.rerollDmg(i); }}>${v}</span>`;
               })}${(rs.dmg || []).length && /D/.test(String(w.D)) && canAttRr ? ' (click damage die to Command Re-Roll, ' + rrDmgCost + ' CP)' : ''}</p>
               ${rs.sporeNote ? html`<p className="ok">${rs.sporeNote}</p>` : null}
               ${rs.shakenNote ? html`<p className="ok">${rs.shakenNote}</p>` : null}
@@ -1269,7 +2035,7 @@
                   var clickable = failed && !rs.hz.rr && canAttRr;
                   return html`<span key=${'hz_' + hIdx} className=${'chip ' + (failed ? 'n' : 'y')}
                     title=${clickable ? ('Click to Command Re-Roll Hazard die (' + rrDmgCost + ' CP)') : ''}
-                    style=${{ cursor: clickable ? 'pointer' : 'default' }}
+                    style=${{ cursor: clickable ? 'pointer' : 'default', outline: rs.hz.rr ? '2px solid var(--ink)' : undefined }}
                     onClick=${function () { if (clickable) rerollHazardDie11e(hIdx, state, ctxCb, actions); }}>${hv}</span>`;
                 })}
                 ${' '}${rs.hz.mw > 0 && hzTriggered(rs.hz)
@@ -1292,8 +2058,6 @@
       return origActiveModal(params);
     };
   }
-
-  /* ---- Panel Wrappers: Pre-Attack Sidebar, Insane Bravery, Rapid Ingress & AI Pause Windows ---- */
 
   function execInsaneBravery(u, cost, state, ctx, actions) {
     if (!u || u.bs || u.tested) return;
@@ -1330,11 +2094,10 @@
     var dp = 1 - ap;
     var phase = state.phase || ctx.phase || 'Command';
     var ai = !!state.ai;
-    if (ai && dp === 1) return null; // Only render reactive defender prompts for human defender
+    if (ai && dp === 1) return null;
 
     var blocks = [];
 
-    // 1. Rapid Ingress (15.07) — Opponent's Movement Phase (Round 2+)
     if (phase === 'Movement' && bt.round >= 2) {
       var activeRsU = state.rs ? units.find(function (z) { return z.id === state.rs && z.status === 'reserves' && z.p === dp; }) : null;
       if (activeRsU) {
@@ -1347,12 +2110,11 @@
           </div>
         </div>`);
       } else {
-        var reservesElig = units.filter(function (u) {
+        units.filter(function (u) {
           if (u.p !== dp || u.status !== 'reserves' || /Aircraft/i.test(u.kw || '')) return false;
           var c0 = R.stratCost11e ? R.stratCost11e(dp, u.id, 1, ctx, 'ri') : 1;
           return cp[dp] >= c0 && (!R.canS || R.canS(dp, 'ri', u.id, ctx, true));
-        });
-        reservesElig.forEach(function (u) {
+        }).forEach(function (u) {
           var c0 = R.stratCost11e ? R.stratCost11e(dp, u.id, 1, ctx, 'ri') : 1;
           blocks.push(html`<button key=${'ri_' + u.id} className="u sg" style=${{ fontWeight: 700 }}
             onClick=${function () { startRapidIngress(u, c0, state, ctx, actions); }}>
@@ -1362,7 +2124,6 @@
       }
     }
 
-    // 2. Smokescreen (15.10) — Opponent's Shooting Phase
     if (phase === 'Shooting') {
       units.filter(function (u) {
         return u.p === dp && u.status === 'placed' && (u.models || []).length && hasSmokeKw(u) && !isStratOn(u, 'smk', ctx);
@@ -1370,7 +2131,7 @@
         var entries = listCombatStratsForUnit(u, 'def', 'shoot', null, state, ctx).filter(function (e) { return e.def.code === 'smk' && e.ok; });
         if (entries.length) {
           blocks.push(html`<button key=${'smk_' + u.id} className="u sg" style=${{ fontWeight: 700 }}
-            onClick=${function () { activateCombatStrat(entries[0], state, ctx, actions); }}>
+            onClick=${function () { activateCombatStrat(entries[0], state, ctx, actions, false); }}>
             \u26a1 Smokescreen (${entries[0].cost} CP, 15.10): Pop Smoke on ${u.label} (-1 BS Cover)
           </button>`);
         }
@@ -1400,7 +2161,6 @@
       var ai = !!state.ai;
       var selU = state.mu ? units.find(function (z) { return z.id === state.mu; }) : null;
 
-      // Insane Bravery (15.04) in Command Phase
       var ibBtns = [];
       if (phase === 'Command' && !(ai && ap === 1) && !sideOf(ap, ctx).insaneBraveryUsed) {
         units.filter(function (u) {
@@ -1417,7 +2177,6 @@
         });
       }
 
-      // Pre-attack Stratagems on selected unit in Shooting / Fight
       var selStrats = null;
       if (selU && selU.status === 'placed' && !(ai && selU.p === 1) && (phase === 'Shooting' || phase === 'Fight')) {
         var kind = phase === 'Shooting' ? 'shoot' : 'melee';
@@ -1500,11 +2259,24 @@
 
   installModalOverrides();
   installPanelOverrides();
+  installAiStepWrapper();
 
   WH.combatStrats = {
     COMBAT_STRATS: COMBAT_STRATS,
     isStratOn: isStratOn,
     listCombatStratsForUnit: listCombatStratsForUnit,
     activateCombatStrat: activateCombatStrat
+  };
+
+  WH.aiStrats = {
+    onCombatModalOpen: onCombatModalOpen,
+    maybeAiRerollStep: maybeAiRerollStep,
+    tryAiInsaneBravery: tryAiInsaneBravery,
+    tryAiBattleshockReroll: tryAiBattleshockReroll,
+    tryEndOfOpponentMovement: tryEndOfOpponentMovement,
+    tryEndOfOpponentCharge: tryEndOfOpponentCharge,
+    tryAiCounterOffensiveInterrupt: tryAiCounterOffensiveInterrupt,
+    shouldAiRerollCharge: shouldAiRerollCharge,
+    tryAiCrushingImpact: tryAiCrushingImpact
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

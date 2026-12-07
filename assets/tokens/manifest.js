@@ -128,6 +128,17 @@
       "knight-preceptor": "imperialknights/knight-preceptor.webp",
       "knight-warden": "imperialknights/knight-warden.webp"
     },
+    "necron": {
+      "_artillery": "necron/_artillery.webp",
+      "_beast": "necron/_beast.webp",
+      "_character": "necron/_character.webp",
+      "_elite": "necron/_elite.webp",
+      "_infantry": "necron/_infantry.webp",
+      "_monster": "necron/_monster.webp",
+      "_tank": "necron/_tank.webp",
+      "_transport": "necron/_transport.webp",
+      "_walker": "necron/_walker.webp"
+    },
     "orcs": {
       "_character": "orcs/_character.webp",
       "_elite": "orcs/_elite.webp",
@@ -160,6 +171,25 @@
       "lictor": "tyranids/lictor.webp",
       "trygon": "tyranids/trygon.webp",
       "zoanthropes": "tyranids/zoanthropes.webp"
+    },
+    "votann": {
+      "_character": "votann/_character.webp",
+      "_elite": "votann/_elite.webp",
+      "_infantry": "votann/_infantry.webp",
+      "_mounted": "votann/_mounted.webp",
+      "_tank": "votann/_tank.webp",
+      "_transport": "votann/_transport.webp",
+      "brokhyr-thunderkyn": "votann/brokhyr-thunderkyn.webp",
+      "cthonian-beserks": "votann/cthonian-beserks.webp",
+      "einhyr-hearthguard": "votann/einhyr-hearthguard.webp",
+      "hekaton-land-fortress": "votann/hekaton-land-fortress.webp",
+      "hernkyn-yaegirs": "votann/hernkyn-yaegirs.webp",
+      "ironkin-steeljacks-with-heavy-volkanite-disintegrators": "votann/ironkin-steeljacks-with-heavy-volkanite-disintegrators.webp",
+      "ironkin-steeljacks-with-melee-weapons": "votann/ironkin-steeljacks-with-melee-weapons.webp",
+      "ironkin-steeljacks": "votann/ironkin-steeljacks.webp",
+      "kapricus-carrier": "votann/kapricus-carrier.webp",
+      "kapricus-defenders": "votann/kapricus-defenders.webp",
+      "sagitaur": "votann/sagitaur.webp"
     },
     "worldeaters": {
       "_character": "worldeaters/_character.webp",

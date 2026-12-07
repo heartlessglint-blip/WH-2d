@@ -74,6 +74,23 @@ FACTION_SLOTS = {
         "_character", "knight-crusader", "knight-gallant",
         "knight-defender", "knight-castellan", "knight-valiant",
     ],
+    # In FACTION_SLOTS (between "imperialknights" and "orcs"):
+     "necrons": [
+        "_infantry", "immortals", "_character",
+        "lychguard", "skorpekh-destroyers", "canoptek-wraiths",
+        "_mounted", "_walker", "_tank",
+     ],
+    
+        # In FACTION_EXTRA_COPIES:
+    "necrons": {
+        "_infantry": ["necron-warriors", "flayed-ones", "deathmarks"],
+        "_character": ["overlord", "imotekh-the-stormlord", "royal-warden", "technomancer", "chronomancer", "plasmancer"],
+        "skorpekh-destroyers": ["ophydian-destroyers", "skorpekh-lord", "nekrosor-ammentar", "hexmark-destroyer"],
+        "canoptek-wraiths": ["canoptek-scarab-swarms"],
+        "_mounted": ["tomb-blades", "lokhust-destroyers", "lokhust-heavy-destroyers", "lokhust-lord"],
+        "_walker": ["canoptek-doomstalker", "canoptek-reanimator"],
+        "_tank": ["doomsday-ark", "ghost-ark", "monolith"],
+    },
     "orcs": [
         "_infantry", "_elite", "_character",
         "_mounted", "meganobz", "_walker",
