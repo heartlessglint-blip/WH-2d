@@ -538,48 +538,161 @@
     return out;
   }
 
+  /* ---- 11e Cover-Shadow & Enemy Sightline Evaluators for Tactical AI Deployment ---- */
+
+  function deployThreatPointsOf(C, p) {
+    var opp = 1 - p;
+    var ozf = zoneFrameOf(C, opp);
+    var frontPool = ozf.pts.filter(function (q) { return q.depth01 >= 0.72; });
+    if (!frontPool.length) frontPool = ozf.pts;
+
+    var laneTargets = [0.08, 0.22, 0.36, 0.50, 0.64, 0.78, 0.92];
+    var threats = [];
+    var usedKeys = {};
+    laneTargets.forEach(function (lt) {
+      var pick = frontPool.reduce(function (best, q) {
+        var sc = Math.abs(q.lat01 - lt) * 2.0 + (1.0 - q.depth01);
+        return !best || sc < best.sc ? { q: q, sc: sc } : best;
+      }, null);
+      if (pick) {
+        var k = pick.q.x + ',' + pick.q.y;
+        if (!usedKeys[k]) {
+          usedKeys[k] = true;
+          threats.push({ x: pick.q.x, y: pick.q.y, w: 1.0 });
+        }
+      }
+    });
+
+    // Also hide from any enemy units already deployed on the table (extra weight on enemy shooters)
+    (C.units || []).forEach(function (eu) {
+      if (!eu || eu.p !== opp || eu.status !== 'placed') return;
+      var ms = (eu.models || []).filter(function (m) { return m.placed !== false; });
+      if (!ms.length) return;
+      var ec = G.cen({ models: ms });
+      var uRole = unitRole11e(eu, C);
+      var w = (uRole === 'gunline' || uRole === 'artillery') ? 1.8 : 1.25;
+      threats.push({ x: ec.x, y: ec.y, w: w });
+    });
+
+    if (!threats.length) {
+      threats.push({ x: ozf.cx, y: ozf.cy, w: 1.0 });
+    }
+    return threats;
+  }
+
+  function makeDeployExposureFn(C, p, threatsArg) {
+    var threats = threatsArg || deployThreatPointsOf(C, p);
+    var totalW = threats.reduce(function (s, t) { return s + (t.w || 1); }, 0) || 1;
+    var cache = {};
+    var canCheckLos = typeof G.ptLos === 'function';
+
+    var ptExp = function (x, y) {
+      if (!canCheckLos) return 0;
+      var qx = Math.round(x * 4) / 4;
+      var qy = Math.round(y * 4) / 4;
+      var key = qx + ',' + qy;
+      if (cache[key] !== undefined) return cache[key];
+      var pt = { x: qx, y: qy };
+      var seenW = 0;
+      for (var i = 0; i < threats.length; i++) {
+        var th = threats[i];
+        if (G.ptLos(pt, th, pt, th, C.terrain)) seenW += (th.w || 1);
+      }
+      var frac = seenW / totalW;
+      cache[key] = frac;
+      return frac;
+    };
+
+    var modelExp = function (m, zf) {
+      if (!canCheckLos || !m) return 0;
+      var samplePts;
+      if (G.isR && G.isR(m) && typeof G.corners === 'function') {
+        samplePts = G.corners(m).concat([{ x: m.x, y: m.y }]);
+      } else if ((m.r || 0) >= 0.9 && zf) {
+        var off = (m.r || 1.0) * 0.72;
+        samplePts = [
+          { x: m.x, y: m.y },
+          { x: m.x + zf.lx * off, y: m.y + zf.ly * off },
+          { x: m.x - zf.lx * off, y: m.y - zf.ly * off }
+        ];
+      } else {
+        return ptExp(m.x, m.y);
+      }
+      var seenW = 0;
+      for (var i = 0; i < threats.length; i++) {
+        var th = threats[i];
+        var anyVis = false;
+        for (var j = 0; j < samplePts.length; j++) {
+          var sp = samplePts[j];
+          if (G.ptLos(sp, th, sp, th, C.terrain)) { anyVis = true; break; }
+        }
+        if (anyVis) seenW += (th.w || 1);
+      }
+      return seenW / totalW;
+    };
+
+    return { ptExp: ptExp, modelExp: modelExp, threats: threats };
+  }
+
   function pickDeployPointInZone(u, C, opts) {
     var o = opts || {};
     var p = u && u.p != null ? u.p : C.p;
     var zf = zoneFrameOf(C, p);
     var placedCens = placedFriendlyCentroids(C, p, u && u.id);
+    var expFn = o.expFn || makeDeployExposureFn(C, p);
     var wantDepth = o.depth01 != null ? o.depth01 : 0.85;
     var wantLat = o.lat01 != null ? o.lat01 : 0.50;
     var targetPt = o.targetPt || null;
     var preferRuin = !!o.preferRuin;
-    var avoidWalls = !!(u && /Vehicle|Monster|Mounted/i.test(u.kw || '') && !/Walker|Fly/i.test(u.kw || ''));
+    var isLargeHull = !!(u && /Vehicle|Monster/i.test(u.kw || '') && !/Fly/i.test(u.kw || ''));
+    var m0 = u && u.models && u.models[0];
+    var minWallClear = isLargeHull
+      ? (m0 && G.isR && G.isR(m0) ? Math.min(m0.l || 2.5, m0.bw || 2.5) * 0.48 : Math.max(0.85, (m0 && m0.r) || 1.1))
+      : 0.45;
     var ruins = (C.terrain && C.terrain.ruin) || [];
+    var craters = (C.terrain && C.terrain.crater) || [];
     var walls = (C.terrain && C.terrain.wall) || [];
+    var coverWeight = o.coverWeight != null ? o.coverWeight : 20.0;
 
     var best = null, bestSc = 1e9;
     for (var i = 0; i < zf.pts.length; i++) {
       var q = zf.pts[i];
+
+      // Skip points physically inside a wall for the unit's base/narrowest hull dimension
+      if (walls.length) {
+        var insideW = walls.some(function (w) {
+          var dxW = Math.max(w.x0 - q.x, 0, q.x - w.x1);
+          var dyW = Math.max(w.y0 - q.y, 0, q.y - w.y1);
+          return Math.hypot(dxW, dyW) < minWallClear;
+        });
+        if (insideW) continue;
+      }
+
+      var exp = expFn.ptExp(q.x, q.y);
       var dDepth = Math.abs(q.depth01 - wantDepth) * Math.min(18, zf.dSpan);
       var dLat = Math.abs(q.lat01 - wantLat) * zf.lSpan;
-      var sc = dDepth * 1.35 + dLat * 0.90;
+      // Primary priority: hide behind LoS-blocking cover shadows; secondary: hold assigned depth & flank lane
+      var sc = exp * coverWeight + dDepth * 0.95 + dLat * 0.65;
 
       if (targetPt) {
-        sc += Math.hypot(q.x - targetPt.x, q.y - targetPt.y) * (o.targetWeight != null ? o.targetWeight : 0.32);
+        sc += Math.hypot(q.x - targetPt.x, q.y - targetPt.y) * (o.targetWeight != null ? o.targetWeight : 0.24);
       }
 
-      if (preferRuin && ruins.length) {
+      if (preferRuin) {
         var inR = ruins.some(function (r) {
-          return q.x >= r.x0 - 0.4 && q.x <= r.x1 + 0.4 && q.y >= r.y0 - 0.4 && q.y <= r.y1 + 0.4;
+          return q.x >= r.x0 - 0.3 && q.x <= r.x1 + 0.3 && q.y >= r.y0 - 0.3 && q.y <= r.y1 + 0.3;
         });
-        if (inR && (!o.ruinFilter || o.ruinFilter(q))) sc -= 4.25;
-      }
-
-      if (avoidWalls && walls.length) {
-        var nearW = walls.some(function (w) {
-          return q.x >= w.x0 - 1.6 && q.x <= w.x1 + 1.6 && q.y >= w.y0 - 1.6 && q.y <= w.y1 + 1.6;
+        var inC = !inR && craters.some(function (c) {
+          return q.x >= c.x0 && q.x <= c.x1 && q.y >= c.y0 && q.y <= c.y1;
         });
-        if (nearW) sc += 5.5;
+        if (inR && (!o.ruinFilter || o.ruinFilter(q))) sc -= 3.5;
+        else if (inC) sc -= 1.4;
       }
 
       for (var j = 0; j < placedCens.length; j++) {
         var df = Math.hypot(q.x - placedCens[j].x, q.y - placedCens[j].y);
-        if (df < 11.5) sc += (11.5 - df) * 2.35;
-        if (df < 6.0) sc += (6.0 - df) * 5.25;
+        if (df < 10.5) sc += (10.5 - df) * 2.15;
+        if (df < 5.5) sc += (5.5 - df) * 5.0;
       }
 
       if (sc < bestSc) {
@@ -590,9 +703,9 @@
     return best ? { x: best.x, y: best.y } : { x: zf.cx, y: zf.cy };
   }
 
-  var BACKLINE_LANES_01 = [0.26, 0.74, 0.12, 0.88, 0.42, 0.58];
-  var FORWARD_LANES_01 = [0.20, 0.80, 0.50, 0.10, 0.90, 0.35, 0.65];
-  var SCREEN_LANES_01 = [0.08, 0.92, 0.22, 0.78, 0.50];
+  var BACKLINE_LANES_01 = [0.26, 0.74, 0.14, 0.86, 0.42, 0.58];
+  var FORWARD_LANES_01 = [0.22, 0.78, 0.50, 0.14, 0.86, 0.36, 0.64];
+  var SCREEN_LANES_01 = [0.18, 0.82, 0.34, 0.66, 0.50];
 
   function backlineSlotAnchor(u, rect, C, matchFn, opts) {
     var o = opts || {};
@@ -1297,29 +1410,227 @@
     }
     if (!wantsRuin) return null;
 
-    var B = C.board || { W: 44, H: 60 };
-    var mapId = (C.cfg && C.cfg.map) || 'dow';
-    var placedCens = placedFriendlyCentroids(C, u.p, u.id);
-    // Only consider ruins whose center actually sits inside our deployment zone and isn't already crowded
-    var inZoneRuins = ruins
-      .map(function (z) { return { x: (z.x0 + z.x1) / 2, y: (z.y0 + z.y1) / 2 }; })
-      .filter(function (pt) {
-        if (!ptInDeployZone(mapId, u.p, pt.x, pt.y, B, 0.75)) return false;
-        return placedCens.every(function (pc) { return G.dist(pt, pc) >= 5.5; });
-      });
-    if (!inZoneRuins.length) return null;
-
     var gunCnt = (C.units || []).filter(function (z) {
       return z.p === u.p && z.status === 'placed' && unitRole11e(z, C) === 'gunline';
     }).length;
-    var zf = zoneFrameOf(C, u.p);
     var wantLat = BACKLINE_LANES_01[gunCnt % BACKLINE_LANES_01.length];
-    var bestR = inZoneRuins.reduce(function (best, pt) {
-      var ptLat = ((pt.x - zf.cx) * zf.lx + (pt.y - zf.cy) * zf.ly - zf.lMin) / zf.lSpan;
-      var sc = Math.abs(ptLat - wantLat) * zf.lSpan - pt.x * 0;
-      return !best || sc < best.sc ? { pt: pt, sc: sc } : best;
-    }, null);
-    return bestR ? clampZ(bestR.pt, x0, y0, x1, y1, C, u.p) : null;
+    return pickDeployPointInZone(u, C, {
+      depth01: 0.65,
+      lat01: wantLat,
+      preferRuin: true,
+      coverWeight: 24.0
+    });
+  }
+
+  /* ---- Cover-Hugging Column & Shadow Cluster Formation Placer (Replaces Rigid 5x2 Lines) ---- */
+
+  var CLUSTER_RING_DIRS = (function () {
+    var arr = [];
+    for (var k = 0; k < 12; k++) {
+      var th = (k * Math.PI) / 6.0;
+      arr.push({ ux: Math.cos(th), uy: Math.sin(th) });
+    }
+    return arr;
+  })();
+
+  function layoutUnitInCover11e(u, anchor, C, oth, opts) {
+    var o = opts || {};
+    var models = u && u.models;
+    var n = models ? models.length : 0;
+    if (!n) return null;
+
+    var p = u.p != null ? u.p : C.p;
+    var B = C.board || { W: 44, H: 60 };
+    var T = C.terrain || {};
+    var mapId = (C.cfg && C.cfg.map) || 'dow';
+    var customX = o.customX || null;
+    var isHomeAnc = !!o.isHomeAnc;
+    var homeTarget = isHomeAnc ? homeObj(C) : null;
+    var zf = zoneFrameOf(C, p);
+    var expFn = o.expFn || makeDeployExposureFn(C, p);
+    var placedCens = placedFriendlyCentroids(C, p, u.id);
+    var isCoverInf = /Infantry|Beast|Swarm/i.test(u.kw || '');
+    var anc = anchor || { x: zf.cx, y: zf.cy };
+
+    var legalAt = function (mTpl, x, y, ang) {
+      var rad = mTpl.r != null ? mTpl.r : (G.baseR ? G.baseR(u.kw || '') : 0.55);
+      var rectM = G.isR && G.isR(mTpl);
+      var S = rectM
+        ? { x: x, y: y, r: rad, l: mTpl.l, bw: mTpl.bw, a: ang != null ? ang : (mTpl.a || 0) }
+        : { x: x, y: y, r: rad };
+      if (customX && typeof customX.pm === 'function') {
+        if (!customX.pm(S)) return null;
+      } else if (G.okPos && G.okPos(mapId, p, x, y, oth, undefined, rad, u.kw || '', rectM ? S : mTpl, B, T)) {
+        return null;
+      }
+      return S;
+    };
+
+    // 1. Single-model units (Vehicles, Monsters, Walkers, Solo Characters):
+    //    Scan deployment zone (or infiltration box) & test 0° and 90° hull orientations to tuck behind L-walls!
+    if (n === 1) {
+      var m0 = models[0];
+      var rect0 = G.isR && G.isR(m0);
+      var angles = rect0 ? [m0.a || 0, ((m0.a || 0) + 90) % 360] : [m0.a || 0];
+      var bounds = customX ? customX.rect : (M.zoneRect ? M.zoneRect(mapId, p, B) : [0, 0, B.W, B.H]);
+      var step1 = customX ? 1.0 : 0.5;
+      var best1 = null, bestSc1 = 1e9;
+
+      for (var sx = Math.ceil(bounds[0] * 2) / 2; sx <= bounds[2] + 1e-6; sx += step1) {
+        for (var sy = Math.ceil(bounds[1] * 2) / 2; sy <= bounds[3] + 1e-6; sy += step1) {
+          if (!customX && !ptInDeployZone(mapId, p, sx, sy, B, 0.4)) continue;
+          for (var ai0 = 0; ai0 < angles.length; ai0++) {
+            var cand1 = legalAt(m0, sx, sy, angles[ai0]);
+            if (!cand1) continue;
+            if (isHomeAnc && homeTarget && M.objIn && !M.objIn(cand1, homeTarget, T)) continue;
+            var exp1 = expFn.modelExp(cand1, zf);
+            var dAnc1 = Math.hypot(sx - anc.x, sy - anc.y);
+            var inR1 = isCoverInf && G.inRuin && G.inRuin(cand1, T);
+            var sc1 = exp1 * 28.0 + dAnc1 * (customX ? 0.65 : 0.34) - (inR1 ? 2.2 : 0);
+            for (var cj = 0; cj < placedCens.length; cj++) {
+              var df1 = Math.hypot(sx - placedCens[cj].x, sy - placedCens[cj].y);
+              if (df1 < 6.5) sc1 += (6.5 - df1) * 1.35;
+            }
+            if (sc1 < bestSc1) {
+              bestSc1 = sc1;
+              best1 = [cand1];
+            }
+          }
+        }
+      }
+      if (best1 && (!customX || !customX.ok || customX.ok(best1))) return best1;
+    }
+
+    // 2. Multi-model squads (Infantry, Mounted, Beasts, Walkers, Attached Leaders):
+    //    Grow organic cover-shadow columns/clusters model-by-model so squads snake behind L-walls instead of 5x2 lines!
+    if (n >= 2) {
+      var boundsM = customX ? customX.rect : (M.zoneRect ? M.zoneRect(mapId, p, B) : [0, 0, B.W, B.H]);
+      var seedStep = customX ? 1.5 : 1.0;
+      var seeds = [];
+      for (var gx = Math.ceil(boundsM[0]); gx <= boundsM[2] + 1e-6; gx += seedStep) {
+        for (var gy = Math.ceil(boundsM[1]); gy <= boundsM[3] + 1e-6; gy += seedStep) {
+          if (!customX && !ptInDeployZone(mapId, p, gx, gy, B, 0.5)) continue;
+          var s0 = legalAt(models[0], gx, gy, models[0].a || 0);
+          if (!s0) continue;
+          if (isHomeAnc && homeTarget && M.objIn && !M.objIn(s0, homeTarget, T)) continue;
+          var e0 = expFn.ptExp(gx, gy);
+          var dA0 = Math.hypot(gx - anc.x, gy - anc.y);
+          var inR0 = isCoverInf && G.inRuin && G.inRuin(s0, T);
+          var rep0 = 0;
+          for (var rj = 0; rj < placedCens.length; rj++) {
+            var dFr0 = Math.hypot(gx - placedCens[rj].x, gy - placedCens[rj].y);
+            if (dFr0 < 8.0) rep0 += (8.0 - dFr0) * 1.5;
+          }
+          seeds.push({ x: gx, y: gy, s0: s0, sc: e0 * 24.0 + dA0 * (customX ? 0.70 : 0.40) - (inR0 ? 2.4 : 0) + rep0 });
+        }
+      }
+      seeds.sort(function (a, b) { return a.sc - b.sc; });
+
+      var needNb = n >= 7 ? 2 : 1;
+      var maxSeeds = Math.min(14, seeds.length);
+      var bestCluster = null, bestClusterSc = 1e9;
+
+      for (var si = 0; si < maxSeeds; si++) {
+        var cluster = [seeds[si].s0];
+        var failed = false;
+
+        for (var mi = 1; mi < n; mi++) {
+          var mCur = models[mi];
+          var rCur = mCur.r != null ? mCur.r : 0.55;
+          var rectCur = G.isR && G.isR(mCur);
+          var bestCand = null, bestCandSc = 1e9;
+          var tried = {};
+
+          for (var pi = 0; pi < cluster.length; pi++) {
+            var pm = cluster[pi];
+            var baseStep = rectCur
+              ? (Math.max(mCur.l || 2, mCur.bw || 1.5) + (pm.r || 0.7) + 0.2)
+              : (rCur + (pm.r || 0.55) + 0.12);
+            var mults = [1.0, 1.35];
+            for (var rmi = 0; rmi < mults.length; rmi++) {
+              var dr = baseStep * mults[rmi];
+              for (var di = 0; di < CLUSTER_RING_DIRS.length; di++) {
+                var dir = CLUSTER_RING_DIRS[di];
+                var cx = Math.round((pm.x + dir.ux * dr) * 2) / 2;
+                var cy = Math.round((pm.y + dir.uy * dr) * 2) / 2;
+                var cKey = cx + ',' + cy;
+                if (tried[cKey]) continue;
+                tried[cKey] = true;
+
+                var candM = legalAt(mCur, cx, cy, mCur.a || 0);
+                if (!candM) continue;
+
+                // Check no overlap with placed squadmates, 11e <=9" max span, and 2" coherency links
+                var overlapsOwn = false;
+                var spanBad = false;
+                var nbs = 0;
+                for (var ci = 0; ci < cluster.length; ci++) {
+                  var cm = cluster[ci];
+                  if (G.ovl ? G.ovl(candM, cm) : (Math.hypot(cx - cm.x, cy - cm.y) < rCur + (cm.r || 0.55) + 0.03)) {
+                    overlapsOwn = true;
+                    break;
+                  }
+                  var edOwn = G.ed ? G.ed(candM, cm) : (Math.hypot(cx - cm.x, cy - cm.y) - rCur - (cm.r || 0.55));
+                  if (edOwn > 8.95) { spanBad = true; break; }
+                  if (edOwn <= 1.95) nbs++;
+                }
+                if (overlapsOwn || spanBad || nbs < Math.min(needNb, cluster.length)) continue;
+
+                var expM = expFn.modelExp(candM, zf);
+                var inRM = isCoverInf && G.inRuin && G.inRuin(candM, T);
+                var inCM = !inRM && isCoverInf && G.inCr && G.inCr(candM, T);
+                var dAncM = Math.hypot(cx - anc.x, cy - anc.y);
+                // Slight bias for growing deeper behind cover (column) rather than spilling sideways past cover edges
+                var relFwd = (cx - seeds[si].x) * zf.fx + (cy - seeds[si].y) * zf.fy;
+                var relLat = Math.abs((cx - seeds[si].x) * zf.lx + (cy - seeds[si].y) * zf.ly);
+                var columnBias = relLat * 0.22 + Math.max(0, relFwd) * 0.15;
+
+                var cSc = expM * 24.0
+                  - (inRM ? 2.4 : (inCM ? 1.0 : 0))
+                  - Math.min(3, nbs) * 0.85
+                  + dAncM * 0.38
+                  + columnBias;
+                if (cSc < bestCandSc) {
+                  bestCandSc = cSc;
+                  bestCand = candM;
+                }
+              }
+            }
+          }
+          if (!bestCand) { failed = true; break; }
+          cluster.push(bestCand);
+        }
+
+        if (failed) continue;
+        if (G.coh && !G.coh(cluster).ok) continue;
+        if (customX && customX.ok && !customX.ok(cluster)) continue;
+
+        var sumExp = 0, sumX = 0, sumY = 0;
+        for (var ei = 0; ei < cluster.length; ei++) {
+          sumExp += expFn.modelExp(cluster[ei], zf);
+          sumX += cluster[ei].x;
+          sumY += cluster[ei].y;
+        }
+        var avgExp = sumExp / n;
+        var cenX = sumX / n, cenY = sumY / n;
+        var totSc = avgExp * 28.0 + Math.hypot(cenX - anc.x, cenY - anc.y) * (customX ? 0.65 : 0.32);
+        for (var pj = 0; pj < placedCens.length; pj++) {
+          var dCl = Math.hypot(cenX - placedCens[pj].x, cenY - placedCens[pj].y);
+          if (dCl < 8.5) totSc += (8.5 - dCl) * 1.45;
+        }
+        if (totSc < bestClusterSc) {
+          bestClusterSc = totSc;
+          bestCluster = cluster;
+          // Early exit if completely hidden (0% exposure) right near target anchor
+          if (avgExp === 0 && Math.hypot(cenX - anc.x, cenY - anc.y) <= 4.5) break;
+        }
+      }
+
+      if (bestCluster) return bestCluster;
+    }
+
+    // Guaranteed fallback to standard rectangular grid autoLayout
+    return G.autoLayout(mapId, p, n, oth, customX || undefined, models[0].r, u.kw, anc, models[0], B, T);
   }
 
   function deployRoleOf(x, C, profile) {
@@ -1417,7 +1728,9 @@
       var t = null;
       var infilDeployed = false;
 
-      // 11e Infiltrators (24.20): scout onto flank No Man's Land objectives / cover (>8" from enemy DZ & models)
+      var expFnStep = makeDeployExposureFn(C, C.p);
+
+      // 11e Infiltrators (24.20): scout onto flank No Man's Land objectives / cover shadows (>8" from enemy DZ & models)
       if (hasInfil && !isHomeAnc && R.okPos11e) {
         var infilCount = C.units.filter(function (x) {
           return x.p === C.p && x.status === 'placed' && R.hasInfiltrators11e && R.hasInfiltrators11e(x);
@@ -1426,9 +1739,12 @@
         var infilTgt = flankMids[infilCount % Math.max(1, flankMids.length)] || { x: C.board.W / 2, y: C.board.H / 2 };
         var infilX = {
           rect: [1, 1, C.board.W - 1, C.board.H - 1],
-          pm: function (q) { return !R.okPos11e(C.cfg.map, C.p, q.x, q.y, otherCtx, undefined, u.models[0].r, u.kw, u.models[0], u); }
+          pm: function (q) {
+            var qRad = q.r != null ? q.r : u.models[0].r;
+            return !R.okPos11e(C.cfg.map, C.p, q.x, q.y, otherCtx, undefined, qRad, u.kw, q, u);
+          }
         };
-        t = G.autoLayout(C.cfg.map, C.p, u.models.length, oth, infilX, u.models[0].r, u.kw, infilTgt, u.models[0], C.board, C.terrain);
+        t = layoutUnitInCover11e(u, infilTgt, C, oth, { customX: infilX, expFn: expFnStep });
         if (t) infilDeployed = true;
       }
 
@@ -1437,9 +1753,10 @@
           ? forwardRuinOrEdgeAnchor(u, rect, C, { edgeInset: 2.0 })
           : rl === 'scr'
             ? pickDeployPointInZone(u, C, {
-                depth01: 0.80,
+                depth01: 0.78,
                 lat01: SCREEN_LANES_01[k % SCREEN_LANES_01.length],
-                preferRuin: inf(u)
+                preferRuin: inf(u),
+                expFn: expFnStep
               })
             : backlineSlotAnchor(u, rect, C, null, {});
 
@@ -1449,13 +1766,23 @@
         var ruinAnchor = !hookAnchor ? aiRuinA(u, zx0, zy0, zx1, zy1, C, profile) : null;
         var anchor = ancAnchor || hookAnchor || ruinAnchor || defaultAnchor;
 
-        t = G.autoLayout(C.cfg.map, C.p, u.models.length, oth, undefined, u.models[0].r, u.kw, anchor, u.models[0], C.board, C.terrain);
+        t = layoutUnitInCover11e(u, anchor, C, oth, { isHomeAnc: isHomeAnc, expFn: expFnStep });
       }
 
       us = C.units.map(function (x) {
         if (x.id !== u.id) return x;
         return t
-          ? Object.assign({}, x, { status: 'placed', models: x.models.map(function (m, i) { return Object.assign({}, m, { placed: true, x: t[i].x, y: t[i].y }); }) })
+          ? Object.assign({}, x, {
+              status: 'placed',
+              models: x.models.map(function (m, i) {
+                return Object.assign({}, m, {
+                  placed: true,
+                  x: t[i].x,
+                  y: t[i].y,
+                  a: t[i].a != null ? t[i].a : m.a
+                });
+              })
+            })
           : Object.assign({}, x, { status: 'reserves', models: x.models.map(function (m) { return Object.assign({}, m, { placed: false }); }) });
       });
       txt = t
@@ -2885,6 +3212,9 @@
     isUnitOnHomeRow: isUnitOnHomeRow,
     zoneFrameOf: zoneFrameOf,
     nmlObjectives: nmlObjectives,
+    deployThreatPointsOf: deployThreatPointsOf,
+    makeDeployExposureFn: makeDeployExposureFn,
+    layoutUnitInCover11e: layoutUnitInCover11e,
     pickDeployPointInZone: pickDeployPointInZone,
     homeObj: homeObj,
     mids: mids,

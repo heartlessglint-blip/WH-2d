@@ -1837,6 +1837,7 @@
   function renderInteractiveStratList(params, filterPlayer) {
     var p = unpack(params);
     var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {};
     var cp = ctx.cp || state.cp || [0, 0];
     var ai = !!state.ai;
     var st = computeStratOptions(state, ctx);
@@ -1923,6 +1924,7 @@
             onClick=${function () {
               markWeDpDiscountIfUsed(o.x, state, ctx);
               var ch = R.chain ? R.chain(o.chain) : o.chain;
+              if (actions.setOpenPop) actions.setOpenPop(null);
               if (actions.say) actions.say('Player ' + (o.x.p ? 'B' : 'A') + ' declares Fire Overwatch (' + o.cost + ' CP): ' + o.x.label + ' (' + o.wSummary + ') \u2192 ' + o.o2.label + '!');
               if (actions.setQa) actions.setQa(ch[1] || null);
               if (actions.setCb) actions.setCb(ch[0]);
@@ -2106,6 +2108,7 @@
   function cpQuickPanel(params) {
     var p = unpack(params);
     var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {};
     var units = ctx.units || state.units || [];
     var cp = ctx.cp || state.cp || [0, 0];
     var ap = getAP(state, ctx);
@@ -2216,6 +2219,7 @@
   function stratPanel0(params) {
     var p = unpack(params);
     var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {};
     var units = ctx.units || state.units || [];
     var cp = ctx.cp || state.cp || [0, 0];
     var st = computeStratOptions(state, ctx);
