@@ -555,8 +555,18 @@
     for (var xi = 10; xi < W; xi += 10) xTicks.push(xi);
     for (var yi = 10; yi < H; yi += 10) yTicks.push(yi);
 
-    var zr = function (r, p) {
+    var zr = function (p) {
       var col = p ? '#c8432b' : '#2b62c9';
+      var dPath = WH.mapsAPI && typeof WH.mapsAPI.zoneSvgPath === 'function'
+        ? WH.mapsAPI.zoneSvgPath(mapId, p, board)
+        : null;
+      if (dPath) {
+        return html`<g key=${'z' + p}>
+          <path d=${dPath} fill=${col} opacity=".11" pointerEvents="none"/>
+          <path d=${dPath} fill="none" stroke=${col} strokeOpacity=".35" strokeWidth=".16" strokeDasharray=".7 .4" pointerEvents="none"/>
+        </g>`;
+      }
+      var r = resolveZoneRect(mapId, p, board);
       return html`<g key=${'z' + p}>
         <rect x=${r[0]} y=${H - r[3]} width=${r[2] - r[0]} height=${r[3] - r[1]}
           fill=${col} opacity=".11" pointerEvents="none"/>
@@ -568,8 +578,8 @@
     return html`<g pointerEvents="none">
       ${SP && SP.renderBoardDefs ? SP.renderBoardDefs() : null}
       <rect x="0" y="0" width=${W} height=${H} fill=${SP ? 'url(#wh-mat-grain)' : 'var(--board)'}/>
-      ${zr(resolveZoneRect(mapId, 0, board), 0)}
-      ${zr(resolveZoneRect(mapId, 1, board), 1)}
+      ${zr(0)}
+      ${zr(1)}
       ${Array.from({ length: W + 1 }, function (_, i) {
         return html`<line key=${'v' + i} x1=${i} y1="0" x2=${i} y2=${H} stroke="var(--grid)" strokeOpacity=${i % 10 ? 0.5 : 0.72} strokeWidth=${i % 10 ? 0.035 : 0.1}/>`;
       })}
@@ -606,7 +616,11 @@
       ${terrain.obj.map(function (o, i) {
         var h = ob && ob[i] ? ob[i].h : null;
         var isTO = isTerrainObj(o, terrain);
+        var toGroup = isTO && WH.mapsAPI && typeof WH.mapsAPI.terrainGroupAt === 'function'
+          ? (WH.mapsAPI.terrainGroupAt(o, terrain.ruin) || WH.mapsAPI.terrainGroupAt(o, terrain.crater))
+          : null;
         var fillCol = h === 0 ? 'var(--p0)' : h === 1 ? 'var(--p1)' : 'var(--mute)';
+        var toBorderCol = h === 0 ? 'var(--p0)' : h === 1 ? 'var(--p1)' : '#f2c94c';
         var markerFill = h === 0 ? 'var(--p0)' : h === 1 ? 'var(--p1)' : 'var(--panel)';
         var secColor = stk[i] === 0 ? 'var(--p0)' : 'var(--p1)';
         return html`<g key=${'o' + i}>
@@ -617,16 +631,30 @@
                 <circle cx=${o.x} cy=${H - o.y} r=${markerR} fill=${markerFill}
                   opacity=".65" stroke="var(--ink)" strokeWidth=".15"/>
               </g>`
-            : html`<circle cx=${o.x} cy=${H - o.y} r="1.1" fill=${markerFill}
-                opacity=".75" stroke="var(--ink)" strokeWidth=".18"/>`}
-          <text x=${o.x} y=${H - o.y + 0.5} fontSize="1.3" textAnchor="middle" fill="var(--ink)">${i + 1}</text>
-          ${ob && ob[i] ? html`<text x=${o.x} y=${H - o.y + 2} fontSize=".8" textAnchor="middle" fill="var(--ink)">
+            : html`<g>
+                ${(toGroup || []).map(function (tr, ti) {
+                  return html`<rect key=${'tof_' + i + '_' + ti}
+                    x=${tr.x0} y=${H - tr.y1} width=${tr.x1 - tr.x0} height=${tr.y1 - tr.y0}
+                    fill=${h == null ? '#f2c94c' : fillCol} fillOpacity=${h == null ? 0.08 : 0.18}
+                    stroke=${toBorderCol} strokeWidth=".22" strokeDasharray=".55 .3"/>`;
+                })}
+                <circle cx=${o.x} cy=${H - o.y} r="1.05" fill=${markerFill}
+                  opacity=".88" stroke=${toBorderCol} strokeWidth=".22"/>
+              </g>`}
+          <text x=${o.x} y=${H - o.y + 0.45} fontSize="1.25" fontWeight="700" textAnchor="middle" fill=${h == null ? 'var(--ink)' : '#fff'}>${i + 1}</text>
+          ${ob && ob[i] ? html`<text x=${o.x} y=${H - o.y + 1.95} fontSize=".8" fontWeight="700" textAnchor="middle" fill="var(--ink)">
             A ${ob[i].oc[0]} | B ${ob[i].oc[1]}
           </text>` : null}
           ${stk[i] != null ? html`<g>
-            <circle cx=${o.x} cy=${H - o.y} r=${isTO ? 1.5 : 3 + markerR + 0.35}
-              fill="none" stroke=${secColor} strokeWidth=".2" strokeDasharray=".6 .35"/>
-            <text x=${o.x} y=${H - o.y + 4.6} fontSize=".9" fontWeight="700" textAnchor="middle" fill=${secColor}>SECURED</text>
+            ${toGroup
+              ? toGroup.map(function (tr, ti) {
+                  return html`<rect key=${'tos_' + i + '_' + ti}
+                    x=${tr.x0 - 0.25} y=${H - tr.y1 - 0.25} width=${tr.x1 - tr.x0 + 0.5} height=${tr.y1 - tr.y0 + 0.5}
+                    fill="none" stroke=${secColor} strokeWidth=".24" strokeDasharray=".6 .35"/>`;
+                })
+              : html`<circle cx=${o.x} cy=${H - o.y} r=${3 + markerR + 0.35}
+                  fill="none" stroke=${secColor} strokeWidth=".2" strokeDasharray=".6 .35"/>`}
+            <text x=${o.x} y=${H - o.y + (isTO ? 3.1 : 4.6)} fontSize=".85" fontWeight="700" textAnchor="middle" fill=${secColor}>SECURED</text>
           </g>` : null}
         </g>`;
       })}

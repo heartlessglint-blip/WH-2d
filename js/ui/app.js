@@ -40,7 +40,7 @@
     var PH = R.PHASES || ['Command', 'Movement', 'Shooting', 'Charge', 'Fight', 'End of Turn'];
 
     var _step = useState('setup'), step = _step[0], setStep = _step[1];
-    var _cfg = useState({ points: 1000, dp: 2, map: 'dow' }), cfg = _cfg[0], setCfg = _cfg[1];
+    var _cfg = useState({ points: 1000, dp: 2, map: 'dow', layout: 'A' }), cfg = _cfg[0], setCfg = _cfg[1];
     var _terrain = useState({ obj: [], ruin: [], crater: [], wall: [] }), terrain = _terrain[0], setTerrain = _terrain[1];
     var _arm = useState([
       { f: initFactions[0], squads: [], dets: [] },
@@ -49,7 +49,9 @@
     var _aiProfile = useState(firstAiProfile(initFactions[1])), aiProfile = _aiProfile[0], setAiProfile = _aiProfile[1];
     var sqn = useRef(0);
     var _gsel = useState({}), gsel = _gsel[0], setGsel = _gsel[1];
-    var _roll = useState({ r: null, win: null, turn: null, note: '' }), roll = _roll[0], setRoll = _roll[1];
+    var _roll = useState({ r: null, win: null, defender: null, note: '' }), roll = _roll[0], setRoll = _roll[1];
+    var _firstRoll = useState({ r: null, win: null, note: '' }), firstRoll = _firstRoll[0], setFirstRoll = _firstRoll[1];
+    var skipDepRef = useRef(null);
     var _units = useState([]), units = _units[0], setUnits = _units[1];
     var _turn = useState(0), turn = _turn[0], setTurn = _turn[1];
     var _active = useState(null), active = _active[0], setActive = _active[1];
@@ -232,7 +234,7 @@
       }
       return mp;
     }, [units]);
-    var first = roll.turn === 1 ? roll.win : 1 - (roll.win || 0);
+    var first = firstRoll.win != null ? firstRoll.win : (roll.win != null ? roll.win : 0);
     var ap = bt.idx === 0 ? first : 1 - first;
     var phase = PH[bt.ph] || 'Command';
     var tNoVal = (bt.round - 1) * 2 + bt.idx;
@@ -242,7 +244,7 @@
             !units.some(function (u) { return u.p === p && (u.models || []).length > 0; });
         })
       : [];
-    var over = bt.round > 5 || wl.length > 0;
+    var over = bt.round > 5;
     var au = units.find(function (u) { return u.id === active; }) || null;
     var mvUnit = units.find(function (u) { return u.id === mu; }) || null;
     var rsU = units.find(function (x) { return x.id === rs && (x.status === 'reserves' || x.js); }) || null;
@@ -601,12 +603,23 @@
     function doRoll() {
       var r = [R.r6(), R.r6()];
       if (r[0] === r[1]) {
-        setRoll({ r: r, win: null, turn: null, note: 'Tie. Roll again.' });
+        setRoll({ r: r, win: null, defender: null, note: 'Tie — roll again.' });
         return;
       }
       var win = r[0] > r[1] ? 0 : 1;
-      setRoll({ r: r, win: win, turn: win === 1 && ai ? 1 : null, note: '' });
-      say('Roll-off: A ' + r[0] + ', B ' + r[1] + '. Player ' + (win ? 'B' : 'A') + ' wins.');
+      setRoll({ r: r, win: win, defender: win === 1 && ai ? 1 : null, note: '' });
+      say('Attacker/Defender Roll-off: A ' + r[0] + ', B ' + r[1] + '. Player ' + (win ? 'B' : 'A') + ' wins.');
+    }
+
+    function doFirstTurnRoll() {
+      var r = [R.r6(), R.r6()];
+      if (r[0] === r[1]) {
+        setFirstRoll({ r: r, win: null, note: 'Tie — roll again.' });
+        return;
+      }
+      var win = r[0] > r[1] ? 0 : 1;
+      setFirstRoll({ r: r, win: win, note: '' });
+      say('First-Turn Roll-off: A ' + r[0] + ', B ' + r[1] + '. Player ' + (win ? 'B' : 'A') + ' wins and goes FIRST!');
     }
 
     function attach(us) {
@@ -733,14 +746,32 @@
         });
       });
       setUnits(attach(us));
-      setRoll({ r: null, win: null, turn: null, note: '' });
-      setStep('roll');
-    }
-
-    function begin() {
-      setTurn(roll.win);
+      setRoll({ r: null, win: null, defender: null, note: '' });
+      setFirstRoll({ r: null, win: null, note: '' });
+      skipDepRef.current = null;
+      var wantLayout = String(cfg.layout || 'A').toUpperCase();
+      var wantKey = cfg.map + '|' + board.W + 'x' + board.H;
+      if (!mb || !(mb.obj && mb.obj.length) || mb.mapKey !== wantKey || mb.layoutId !== wantLayout) {
+        var gen = M.generateDefaultTerrain
+          ? M.generateDefaultTerrain(cfg.map, board, wantLayout)
+          : { obj: [], ruin: [], cra: [], wallx: [], wally: [], lwall: [], gid: 0, last: null };
+        setMb(Object.assign({}, gen, {
+          layoutId: wantLayout,
+          mapKey: wantKey,
+          tool: (mb && mb.tool) || 'obj',
+          L: !!(mb && mb.L),
+          LT: (mb && mb.LT) || 'ruin'
+        }));
+      }
       setStep('map');
       setMsg('');
+    }
+
+    function firstDeployer(usList, defP) {
+      var hasPend = function (q) { return usList.some(function (u) { return u.p === q && u.status === 'pending'; }); };
+      if (hasPend(defP)) return defP;
+      if (hasPend(1 - defP)) return 1 - defP;
+      return null;
     }
 
     function confirmMap() {
@@ -752,29 +783,43 @@
       };
       nextTerrain = Object.assign({ tunnel: [] }, nextTerrain, { tunnel: Array.isArray(nextTerrain.tunnel) ? nextTerrain.tunnel : [] });
       setTerrain(nextTerrain);
+      setRoll({ r: null, win: null, defender: null, note: '' });
+      setFirstRoll({ r: null, win: null, note: '' });
+      skipDepRef.current = null;
+      setStep('roll');
+      setMsg('');
+      say('Table set! Roll off to choose who deploys first or second.');
+    }
+
+    function begin() {
+      var defender = roll.defender != null ? roll.defender : (roll.win || 0);
       var hasT = units.some(function (u) { return /Transport/.test(u.kw || '') && u.status === 'pending'; });
-      setLq(ai && AI.aiAssign ? AI.aiAssign(buildCtx({ terrain: nextTerrain })) : {});
+      setFirstRoll({ r: null, win: null, note: '' });
+      skipDepRef.current = null;
+      setTurn(firstDeployer(units, defender));
+      setLq(ai && AI.aiAssign ? AI.aiAssign(buildCtx({ terrain: terrain })) : {});
       setStep(hasT ? 'load' : 'deploy');
       setMsg('');
-      say('Map built. ' + (hasT ? 'Load Transports first, then deployment begins.' : 'Deployment begins.') +
-        ' Player ' + (roll.win ? 'B' : 'A') + ' places first and takes Turn ' + roll.turn + '.');
+      say((hasT ? 'Load Transports first, then ' : '') +
+        pl(defender) + ' deploys first; Turn 1 is rolled after deployment (winner goes first).');
     }
 
     function confirmLoad() {
+      var defender = roll.defender != null ? roll.defender : (roll.win || 0);
       var ls = units
         .filter(function (u) { return lq[u.id]; })
         .map(function (u) { return u.label + ' in ' + units.find(function (t) { return t.id === lq[u.id]; }).label; });
-      setUnits(function (us) {
-        return us.map(function (x) {
-          return lq[x.id]
-            ? Object.assign({}, x, {
-                status: 'embarked',
-                inT: lq[x.id],
-                models: x.models.map(function (m) { return Object.assign({}, m, { placed: false }); })
-              })
-            : x;
-        });
+      var nextUs = units.map(function (x) {
+        return lq[x.id]
+          ? Object.assign({}, x, {
+              status: 'embarked',
+              inT: lq[x.id],
+              models: x.models.map(function (m) { return Object.assign({}, m, { placed: false }); })
+            })
+          : x;
       });
+      setUnits(nextUs);
+      setTurn(firstDeployer(nextUs, defender));
       say(ls.length ? 'Transports loaded: ' + ls.join('; ') + '.' : 'No units start inside Transports.');
       setStep('deploy');
       setMsg('');
@@ -783,13 +828,32 @@
     /* ---- Deployment Handlers ---- */
 
     function advance(us, p) {
+      var prevUs = unitsRef.current || units;
+      var placedTitanic = us.some(function (u) {
+        if (u.p !== p || u.status !== 'placed' || !/Titanic/i.test(u.kw || '')) return false;
+        var prev = prevUs.find(function (z) { return z.id === u.id; });
+        return !prev || prev.status !== 'placed';
+      });
+      if (placedTitanic) skipDepRef.current = p;
+
       var pend = function (q) { return us.some(function (u) { return u.p === q && u.status === 'pending'; }); };
       setActive(null);
       setSel(null);
       setMsg('');
-      if (pend(1 - p)) setTurn(1 - p);
-      else if (pend(p)) setTurn(p);
-      else setTurn(null);
+      if (pend(1 - p)) {
+        if (skipDepRef.current === 1 - p) {
+          skipDepRef.current = null;
+          say(pl(1 - p) + ' skips this deployment drop (TITANIC unit).');
+          if (pend(p)) { setTurn(p); return; }
+        }
+        setTurn(1 - p);
+      } else if (pend(p)) {
+        skipDepRef.current = null;
+        setTurn(p);
+      } else {
+        skipDepRef.current = null;
+        setTurn(null);
+      }
     }
 
     function pick(u) {
@@ -2966,8 +3030,8 @@
           return c.kind === 'shoot'
             ? Object.assign({}, x, {
                 lastShotTurn: tNoVal,
-                selectedToShoot: c.salvoTotal != null ? true : x.selectedToShoot,
-                shot: (x.shot || []).concat([w.n])
+                selectedToShoot: (!c.ow && c.salvoTotal != null) ? true : x.selectedToShoot,
+                shot: c.ow ? (x.shot || []) : (x.shot || []).concat([w.n])
               })
             : Object.assign({}, x, { fought: true });
         });
@@ -3021,7 +3085,8 @@
           }
         }
         var critMin = a.critHit || 6;
-        var isCritH = function (x) { return x.ok && !x.auto && x.v >= critMin; };
+        var noCritHit = !!(a.ow || a.noCritHit);
+        var isCritH = function (x) { return !noCritHit && x.ok && !x.auto && x.v >= critMin; };
         var applyLH = a.lh && (!a.dw || useLH);
         var hits = r.hr.filter(function (x) { return x.ok; }).length;
         var crit = 0;
@@ -3233,7 +3298,7 @@
           continue;
         }
         if (!tgt || tgt.status !== 'placed' || !(tgt.models && tgt.models.length)) {
-          if (cur.kind === 'shoot') {
+          if (cur.kind === 'shoot' && !cur.ow) {
             var lostWpn = cur.w.n;
             patchU(att.id, function (x) {
               var nextShot = (x.shot || []).indexOf(lostWpn) >= 0 ? x.shot : (x.shot || []).concat([lostWpn]);
@@ -4087,7 +4152,6 @@
               if (candPt.x < mr || candPt.x > board.W - mr || candPt.y < mr || candPt.y > board.H - mr) continue;
               var candM = Object.assign({}, badM, candPt);
               if (G.hitW(candM, candM, G.isR(badM) ? candM : mr, terrain)) continue;
-              if (/Vehicle/.test(u.kw || '') && !curCg.sky && G.inRuin(candM, terrain)) continue;
               var othNow = staticOth.concat(nextModels.filter(function (z) { return z.id !== badM.id; }));
               if (othNow.some(function (z) { return G.ovl(z, candM); })) continue;
               if (nonTgtEnModels.some(function (ne) { return G.inER(candM, ne); })) continue;
@@ -4962,7 +5026,10 @@
     function getAdvanceMeta() {
       if (aiRep) return { label: 'Confirm & Continue \u203a', disabled: false, aiWait: true, kind: 'confirm' };
       if (step === 'deploy') {
-        if (turn === null) return { label: 'Begin Battle \u203a', disabled: false, aiWait: false, kind: 'begin' };
+        if (turn === null) {
+          if (firstRoll.win === null) return { label: 'Roll Off for First Turn \u203a', disabled: false, aiWait: false, kind: 'firstroll' };
+          return { label: 'Begin Battle \u203a', disabled: false, aiWait: false, kind: 'begin' };
+        }
         if (turn === 1 && ai) return { label: 'Run Next AI Deployment \u203a', disabled: false, aiWait: true, kind: 'ai' };
         return { label: 'Deploy Units to Continue', disabled: true, aiWait: false, kind: 'wait' };
       }
@@ -4974,7 +5041,15 @@
     function advancePrimary() {
       if (aiRep) { repOk(); return; }
       if (step === 'deploy') {
-        if (turn === null) { beginBattle(); return; }
+        if (turn === null) {
+          if (firstRoll.win === null) {
+            if (spin) spin(doFirstTurnRoll);
+            else doFirstTurnRoll();
+            return;
+          }
+          beginBattle();
+          return;
+        }
         if (turn === 1 && ai) { aiStep(); return; }
         return;
       }
@@ -5104,7 +5179,7 @@
 
     var uiState = {
       step: step, cfg: cfg, board: board, terrain: terrain, arm: arm, aiProfile: aiProfile,
-      gsel: gsel, roll: roll, units: units, turn: turn, active: active, sel: sel, hov: hov,
+      gsel: gsel, roll: roll, firstRoll: firstRoll, units: units, turn: turn, active: active, sel: sel, hov: hov,
       log: log, msg: msg, svg: svg, cardRef: cardRef, cursorRef: cursorRef, mskip: mskip, mdr: mdr,
       bt: bt, fbk: fbk, cp: cp, pain: pain, mu: mu, ms: ms, pv: pv, badB: badB,
       cb: cb, al: al, lf: lf, ex: ex, rs: rs, ob: ob, vp: vp, sc: sc, ev: ev,
@@ -5122,7 +5197,7 @@
       setTier: setTier, setCfg: setCfg, setAi: setAi, setAiProfile: setAiProfile,
       upd: upd, spendCp: spendCp, useS: useS, patchU: patchU, say: say, arrive: arrive,
       addSq: addSq, delSq: delSq, setSq: setSq, lock: lock,
-      doRoll: doRoll, setRoll: setRoll, begin: begin, setMb: setMb, setMsg: setMsg,
+      doRoll: doRoll, setRoll: setRoll, doFirstTurnRoll: doFirstTurnRoll, begin: begin, setMb: setMb, setMsg: setMsg,
       toPt: toPt, confirmMap: confirmMap, setLq: setLq, confirmLoad: confirmLoad,
       aiAssign: AI.aiAssign, setHoverOn: setHoverOn, setShowHelp: setShowHelp,
       setTestRep: setTestRep, hv: hv, spin: spin, unitOf: unitOf, isSel: isSel,
@@ -5251,7 +5326,7 @@
       var m = /Player ([AB])/i.exec(l);
       return m ? ' lg' + (m[1].toUpperCase() === 'B' ? 1 : 0) : '';
     };
-    var mapTitle = M.mapLabel ? M.mapLabel(cfg.map, board) : cfg.map;
+    var mapTitle = (M.mapLabel ? M.mapLabel(cfg.map, board) : cfg.map) + (cfg.layout ? ' \u00b7 Layout ' + String(cfg.layout).toUpperCase() : '');
     var tag = Modals.tag || function (p) { return html`<span className=${'tag' + p}>Player ${p ? 'B' : 'A'}</span>`; };
 
     var advMeta = uiState.advanceMeta;
@@ -5324,7 +5399,7 @@
                     ${i < PH.length - 1 ? html`<span className="hud-phase-sep">\u25b8</span>` : null}
                   </span>`;
                 })
-              : html`<span className="hud-sub">Map: <b>${mapTitle}</b> \u00b7 Player ${roll.win ? 'B' : 'A'} goes Turn ${roll.turn}</span>`}
+              : html`<span className="hud-sub">Map: <b>${mapTitle}</b> \u00b7 Defender: Player ${(roll.defender != null ? roll.defender : (roll.win || 0)) ? 'B' : 'A'} (deploys 1st)</span>`}
           </div>
           ${step === 'battle' ? html`<div className="hud-sub">1st: Player ${first ? 'B' : 'A'} \u00b7 2nd: Player ${first ? 'A' : 'B'} \u00b7 ${mapTitle}</div>` : null}
         </div>

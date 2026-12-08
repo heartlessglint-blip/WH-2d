@@ -131,6 +131,159 @@
     });
   }
 
+  /* ---- Super-Faction Alliance Grouping & Accordion Picker (Chaos / Imperium / Xenos) ---- */
+
+  var FACTION_ALLIANCES = [
+    { id: 'chaos',    label: 'Chaos',    accent: '#a63232' },
+    { id: 'imperium', label: 'Imperium', accent: '#2b62c9' },
+    { id: 'xenos',    label: 'Xenos',    accent: '#2b8a5a' }
+  ];
+
+  var CHAOS_ID_RE = /^(deathguard|worldeaters|chaosknights|csm|chaosspacemarines|chaos_space_marines|thousandsons|thousand_sons|emperorschildren|emperors_children|chaosdaemons|chaos_daemons|daemons)$/i;
+  var IMPERIUM_ID_RE = /^(ig|astramilitarum|astra_militarum|custodes|adeptuscustodes|greyknights|grey_knights|imperialknights|imperial_knights|sororitas|adeptasororitas|adepta_sororitas|sisters|spacemarines|space_marines|astartes|bloodangels|blood_angels|darkangels|dark_angels|spacewolves|space_wolves|blacktemplars|black_templars|deathwatch|admech|adeptusmechanicus|adeptus_mechanicus|imperialagents|imperial_agents|agents)$/i;
+  var XENOS_ID_RE = /^(orcs|orks|tau|drukhari|tyranids|votann|leaguesofvotann|necrons|aeldari|eldar|harlequins|gsc|genestealercults|genestealer_cults)$/i;
+
+  function classifyFactionAlliance(fObj) {
+    if (!fObj) return 'xenos';
+    var explicit = String(fObj.alliance || fObj.superFaction || '').trim().toLowerCase();
+    if (explicit === 'chaos' || explicit === 'imperium' || explicit === 'xenos') return explicit;
+
+    var id = String(fObj.id || '').trim();
+    var nm = String(fObj.name || '').trim();
+    if (CHAOS_ID_RE.test(id) || /\b(Chaos|Death Guard|World Eaters|Thousand Sons|Emperor\u2019s Children|Emperor's Children|Daemon)/i.test(nm)) {
+      return 'chaos';
+    }
+    if (IMPERIUM_ID_RE.test(id) || /\b(Imperium|Imperial|Astra Militarum|Adeptus|Adepta|Custodes|Grey Knights|Sororitas|Sisters of Battle|Space Marines|Blood Angels|Dark Angels|Space Wolves|Black Templars|Deathwatch|Mechanicus)\b/i.test(nm)) {
+      return 'imperium';
+    }
+    if (XENOS_ID_RE.test(id) || /\b(Ork|Orc|T'au|T\u2019au|Tau|Drukhari|Tyranid|Votann|Necron|Aeldari|Eldar|Genestealer|Harlequin)/i.test(nm)) {
+      return 'xenos';
+    }
+    var units = Array.isArray(fObj.units) ? fObj.units : [];
+    for (var i = 0; i < Math.min(units.length, 5); i++) {
+      var kw = (units[i] && units[i].kw) || '';
+      if (/\bChaos\b/i.test(kw)) return 'chaos';
+      if (/\bImperium\b/i.test(kw)) return 'imperium';
+    }
+    return 'xenos';
+  }
+
+  function groupFactionsByAlliance(factionList) {
+    var buckets = { chaos: [], imperium: [], xenos: [] };
+    (factionList || []).forEach(function (fObj) {
+      var aid = classifyFactionAlliance(fObj);
+      (buckets[aid] = buckets[aid] || []).push(fObj);
+    });
+    return FACTION_ALLIANCES.map(function (al) {
+      var items = (buckets[al.id] || []).slice().sort(function (a, b) {
+        return String(a.name || a.id).localeCompare(String(b.name || b.id));
+      });
+      return { id: al.id, label: al.label, accent: al.accent, items: items };
+    });
+  }
+
+  function FactionPicker(props) {
+    var useState = global.React.useState;
+    var _open = useState(null), openGroup = _open[0], setOpenGroup = _open[1];
+
+    var effF = props.effF;
+    var fac = props.fac || {};
+    var factionList = props.factionList || [];
+    var onSelect = props.onSelect;
+
+    if (!factionList.length) {
+      return html`<div className="step" style=${{ marginTop: '4px' }}>
+        <small className="mute">No factions loaded — check index.html &amp; Console</small>
+      </div>`;
+    }
+
+    var groups = groupFactionsByAlliance(factionList);
+    var activeAllianceId = classifyFactionAlliance(fac);
+    var activeAllianceObj = FACTION_ALLIANCES.find(function (a) { return a.id === activeAllianceId; }) || FACTION_ALLIANCES[0];
+
+    var toggleGroup = function (gid) {
+      setOpenGroup(function (prev) { return prev === gid ? null : gid; });
+    };
+
+    return html`<div style=${{ marginBottom: '8px' }}>
+      <div className="row" style=${{ alignItems: 'center', marginBottom: '4px' }}>
+        <span className="sans" style=${{ fontSize: '12px', fontWeight: 700 }}>Faction</span>
+        <span className="chip" style=${{
+          padding: '1px 8px',
+          fontWeight: 700,
+          fontSize: '12px',
+          borderLeft: '3px solid ' + activeAllianceObj.accent
+        }}>
+          ${fac.name || effF} <small className="mute" style=${{ fontWeight: 400 }}>(${activeAllianceObj.label})</small>
+        </span>
+      </div>
+
+      <div style=${{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+        ${groups.map(function (grp) {
+          var isOpen = openGroup === grp.id;
+          var hasSelected = grp.items.some(function (fObj) { return fObj.id === effF; });
+          var isEmpty = !grp.items.length;
+
+          return html`<div key=${grp.id} style=${{
+            border: '1px solid var(--line)',
+            borderLeft: '3px solid ' + grp.accent,
+            borderRadius: '4px',
+            overflow: 'hidden'
+          }}>
+            <button
+              type="button"
+              disabled=${isEmpty}
+              aria-expanded=${isOpen}
+              onClick=${function () { toggleGroup(grp.id); }}
+              style=${{
+                width: '100%',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                padding: '6px 9px',
+                border: 'none',
+                borderRadius: 0,
+                textAlign: 'left',
+                fontWeight: 700,
+                background: isOpen ? 'rgba(128,128,128,0.14)' : 'transparent',
+                cursor: isEmpty ? 'default' : 'pointer'
+              }}>
+              <span>
+                ${isOpen ? '\u25be' : '\u25b8'} ${grp.label}
+                <small className="mute" style=${{ fontWeight: 400 }}> (${grp.items.length})</small>
+              </span>
+              ${hasSelected && !isOpen
+                ? html`<small className="ok" style=${{ fontWeight: 700 }}>\u2714 ${fac.name}</small>`
+                : (isEmpty ? html`<small className="mute">None loaded</small>` : null)}
+            </button>
+
+            ${isOpen ? html`<div style=${{
+              padding: '5px 7px 6px',
+              borderTop: '1px solid var(--line)',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: '3px'
+            }}>
+              ${grp.items.map(function (fObj) {
+                var isCur = fObj.id === effF;
+                var uCnt = Array.isArray(fObj.units) ? fObj.units.length : 0;
+                return html`<button
+                  key=${fObj.id}
+                  type="button"
+                  className=${'u' + (isCur ? ' go' : '')}
+                  style=${{ margin: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
+                  onClick=${function () { if (onSelect) onSelect(fObj.id); }}>
+                  <span>${isCur ? '\u2714 ' : ''}${fObj.name}</span>
+                  <small className=${isCur ? '' : 'mute'}>${uCnt} unit${uCnt === 1 ? '' : 's'}</small>
+                </button>`;
+              })}
+            </div>` : null}
+          </div>`;
+        })}
+      </div>
+    </div>`;
+  }
+
   /* ---- Automatic Datasheet Categorization ---- */
 
   var UNIT_CATEGORIES = [
@@ -522,8 +675,9 @@
     var sideHasPreset = hasRosterPreset(effF, sideProfileId);
     var hasAnyPicks = (a.squads || []).length > 0 || (a.dets || []).length > 0;
 
-    var onFactionChange = function (e) {
-      var nextF = e.target.value;
+    var onFactionChange = function (eOrId) {
+      var nextF = typeof eOrId === 'string' ? eOrId : (eOrId && eOrId.target ? eOrId.target.value : '');
+      if (!nextF || nextF === effF) return;
       var firstProfileEntries = getFactionAIEntries(nextF);
       var defaultProfileId = firstProfileEntries.length ? firstProfileEntries[0][0] : 'default';
       if (p === 1 && ai && rosterReady) {
@@ -546,13 +700,7 @@
 
     return html`<div className="panel" key=${p}>
       <h2>${tag(p)} army</h2>
-      <label>Faction
-        <select value=${effF} disabled=${!factionList.length} onChange=${onFactionChange}>
-          ${factionList.length
-            ? factionList.map(function (fObj) { return html`<option key=${fObj.id} value=${fObj.id}>${fObj.name}</option>`; })
-            : html`<option value="">No factions loaded — check index.html &amp; Console</option>`}
-        </select>
-      </label>
+      <${FactionPicker} key=${'fp-' + p} p=${p} effF=${effF} fac=${fac} factionList=${factionList} onSelect=${onFactionChange} />
 
       ${!factionList.length ? html`<div className="step" style=${{ borderLeft: '3px solid var(--bad)', marginTop: '6px' }}>
         <b className="bad">No faction packs registered!</b><br/>
@@ -724,6 +872,15 @@
     };
     var tierList = Object.values(tiers).sort(function (a, b) { return a.points - b.points; });
     var mapList = Object.values(WH.maps || {});
+    var layoutList = (WH.mapsAPI && typeof WH.mapsAPI.listTerrainLayouts === 'function')
+      ? WH.mapsAPI.listTerrainLayouts()
+      : [
+          { id: 'A', name: 'Layout A \u2014 Citadel Bastions (Balanced Standard)', desc: 'Balanced 11e Chapter Approved layout with 5 Terrain Objectives and blocked Home-to-Home sniping.' },
+          { id: 'B', name: 'Layout B \u2014 Twin Fortress (Melee & Staging Lanes)', desc: 'Twin No Man\u2019s Land fortress ruins for 15" Hidden melee staging with wide outer vehicle lanes.' },
+          { id: 'C', name: 'Layout C \u2014 Shattered Sector (Combined Arms)', desc: 'Large central monolith ruin paired with Exposed Crater Expansion Objectives and diagonal crossfire.' }
+        ];
+    var activeLayoutId = String(cfg.layout || 'A').toUpperCase();
+    var activeLayoutObj = layoutList.find(function (l) { return l.id === activeLayoutId; }) || layoutList[0];
 
     var F = WH.factions || {};
     var firstLoadedF = Object.keys(F)[0] || '';
@@ -776,7 +933,7 @@
     };
 
     return html`<div>
-      ${renderHeader(html`<b>1 Setup</b> \u203a 2 Roll-off \u203a 3 Deployment`, state, actions)}
+      ${renderHeader(html`<b>1 Setup</b> \u203a 2 Map Builder \u203a 3 Deployment Roll-off \u203a 4 Deployment`, state, actions)}
       ${renderGlobalModals(params, true)}
       <div className="wrap" style=${{ gridTemplateColumns: '1fr' }}>
         <div className="panel">
@@ -821,17 +978,30 @@
                 ${p1HasPreset ? 'Tournament preset ready for this AI playstyle.' : 'Procedural builder active for this faction/playstyle.'}
               </small>` : null}
             </div>
-            <label>Deployment map
-              <select value=${cfg.map} onChange=${function (e) {
-                var val = e.target.value;
-                if (actions.setCfg) actions.setCfg(Object.assign({}, cfg, { map: val }));
-              }}>
-                ${mapList.map(function (mObj) {
-                  var label = typeof mObj.describe === 'function' ? mObj.describe(board) : mObj.name;
-                  return html`<option key=${mObj.id} value=${mObj.id}>${label}</option>`;
-                })}
-              </select>
-            </label>
+            <div>
+              <label>Deployment map
+                <select value=${cfg.map} onChange=${function (e) {
+                  var val = e.target.value;
+                  if (actions.setCfg) actions.setCfg(Object.assign({}, cfg, { map: val }));
+                }}>
+                  ${mapList.map(function (mObj) {
+                    var label = typeof mObj.describe === 'function' ? mObj.describe(board) : mObj.name;
+                    return html`<option key=${mObj.id} value=${mObj.id}>${label}</option>`;
+                  })}
+                </select>
+              </label>
+              <label style=${{ marginTop: '6px' }}>Terrain layout (11e Chapter Approved)
+                <select value=${activeLayoutId} onChange=${function (e) {
+                  var val = e.target.value;
+                  if (actions.setCfg) actions.setCfg(Object.assign({}, cfg, { layout: val }));
+                }}>
+                  ${layoutList.map(function (lObj) {
+                    return html`<option key=${lObj.id} value=${lObj.id}>${lObj.name}</option>`;
+                  })}
+                </select>
+              </label>
+              ${activeLayoutObj && activeLayoutObj.desc ? html`<small className="mute" style=${{ display: 'block', marginTop: '3px' }}>${activeLayoutObj.desc}</small>` : null}
+            </div>
           </div>
           <p className="mute">The board is a 2D grid of ${board.W} \u00d7 ${board.H} Units, sized to fit the deployment zones in the rules.</p>
         </div>
@@ -844,7 +1014,7 @@
         <div>
           <button className="go" disabled=${!(armyOk(arm, cfg, 0) && armyOk(arm, cfg, 1))}
             onClick=${function () { if (actions.lock) actions.lock(); }}>
-            Lock armies and roll for first player
+            Lock armies and build map
           </button>
         </div>
       </div>
@@ -856,7 +1026,7 @@
   function renderRoll(params) {
     var u = unpack(params);
     var state = u.state, actions = u.actions;
-    var roll = state.roll || { r: null, win: null, turn: null, note: '' };
+    var roll = state.roll || { r: null, win: null, defender: null, note: '' };
     var ai = !!state.ai;
     var M = (WH.ui && WH.ui.modals) || {};
 
@@ -865,13 +1035,19 @@
       else if (actions.doRoll) actions.doRoll();
     };
 
+    var defPlayer = roll.defender;
+    var attPlayer = defPlayer != null ? (1 - defPlayer) : null;
+
     return html`<div>
-      ${renderHeader(html`1 Setup \u203a <b>2 Roll-off</b> \u203a 3 Deployment`, state, actions)}
+      ${renderHeader(html`1 Setup \u203a 2 Map Builder \u203a <b>3 Deployment Roll-off</b> \u203a 4 Deployment`, state, actions)}
       ${renderGlobalModals(params, false)}
       <div className="wrap" style=${{ gridTemplateColumns: '1fr' }}>
         <div className="panel">
-          <h2>Determine first player</h2>
-          <p>Both players roll 1D6. Ties are re-rolled. The highest roller chooses Turn 1 or Turn 2.</p>
+          <h2>Roll Off for Deployment</h2>
+          <p>
+            Both players roll 1D6 (ties re-rolled). The winner chooses whether to <b>deploy first</b> or <b>deploy second</b>.
+            Once both armies are deployed, you\u2019ll roll off for Turn 1 — <b>the winner goes first (no choice)</b>.
+          </p>
           <div>${badge(0, '1D6', ai)}${badge(1, '1D6', ai)}</div>
           ${M.fxEl ? M.fxEl(params) : null}
           <div className="btns">
@@ -880,18 +1056,24 @@
           ${roll.r ? html`<div className="dice"><span className="tag0">A: ${roll.r[0]}</span> vs <span className="tag1">B: ${roll.r[1]}</span></div>` : null}
           ${roll.note ? html`<p>${roll.note}</p>` : null}
           ${roll.win !== null && roll.win !== undefined ? html`<div>
-            <p>Player ${roll.win ? 'B' : 'A'} wins the roll-off and chooses:</p>
+            <p>Player ${roll.win ? 'B' : 'A'} wins the roll-off and picks:</p>
             ${ai && roll.win === 1
-              ? html`<p className="ok">Player B (AI) chose Turn 1, so it goes first. Read the dice above, then confirm below.</p>`
+              ? html`<p className="ok">Player B (AI) chose to deploy first; Player A deploys second.</p>`
               : html`<div className="btns">
-                  ${[1, 2].map(function (t) {
-                    return html`<button key=${t} className=${roll.turn === t ? 'go' : ''}
-                      onClick=${function () { if (actions.setRoll) actions.setRoll(Object.assign({}, roll, { turn: t })); }}>Take Turn ${t}</button>`;
-                  })}
+                  <button className=${defPlayer === roll.win ? 'go' : ''}
+                    onClick=${function () { if (actions.setRoll) actions.setRoll(Object.assign({}, roll, { defender: roll.win })); }}>
+                    Deploy First
+                  </button>
+                  <button className=${defPlayer === (1 - roll.win) ? 'go' : ''}
+                    onClick=${function () { if (actions.setRoll) actions.setRoll(Object.assign({}, roll, { defender: 1 - roll.win })); }}>
+                    Deploy Second
+                  </button>
                 </div>`}
-            ${roll.turn ? html`<div>
-              <p className="mute">Assumption: the roll-off winner also places the first unit in deployment.</p>
-              <button className="go" onClick=${function () { if (actions.begin) actions.begin(); }}>Begin deployment</button>
+            ${defPlayer !== null && defPlayer !== undefined ? html`<div>
+              <p className="mute">
+                <b>Deploys 1st:</b> Player ${defPlayer ? 'B' : 'A'} \u00b7 <b>Deploys 2nd:</b> Player ${attPlayer ? 'B' : 'A'}. Placing a TITANIC unit skips your next deployment drop.
+              </p>
+              <button className="go" onClick=${function () { if (actions.begin) actions.begin(); }}>Begin Deployment</button>
             </div>` : null}
           </div>` : null}
         </div>
@@ -977,7 +1159,7 @@
     };
 
     return html`<div>
-      ${renderHeader(html`1 Setup \u203a 2 Roll-off \u203a 3 Map Builder \u203a <b>4 Load Transports</b> \u203a 5 Deployment`, state, actions)}
+      ${renderHeader(html`1 Setup \u203a 2 Map Builder \u203a 3 Deployment Roll-off \u203a <b>4 Load Transports</b> \u203a 5 Deployment`, state, actions)}
       ${renderGlobalModals(params, true)}
       <div className="wrap" style=${{ gridTemplateColumns: '1fr' }}>
         <div className="panel">
@@ -1002,6 +1184,9 @@
   }
 
   WH.ui.prebattle = {
+    FACTION_ALLIANCES: FACTION_ALLIANCES,
+    classifyFactionAlliance: classifyFactionAlliance,
+    groupFactionsByAlliance: groupFactionsByAlliance,
     UNIT_CATEGORIES: UNIT_CATEGORIES,
     classifyUnit: classifyUnit,
     groupUnitsByCategory: groupUnitsByCategory,

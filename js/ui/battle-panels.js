@@ -46,8 +46,8 @@
   function getAP(state, ctx) {
     if (ctx && ctx.ap != null) return ctx.ap;
     if (state && state.ap != null) return state.ap;
-    var bt = getBT(state, ctx), roll = (state && state.roll) || {};
-    var first = roll.turn === 1 ? roll.win : 1 - (roll.win || 0);
+    var bt = getBT(state, ctx), roll = (state && state.roll) || {}, firstRoll = (state && state.firstRoll) || {};
+    var first = firstRoll.win != null ? firstRoll.win : (roll.win || 0);
     return bt.idx === 0 ? first : 1 - first;
   }
   function getTNo(state, ctx) {
@@ -1643,7 +1643,9 @@
     }
 
     var ovL = phase === 'Movement'
-      ? units.filter(function (x) { return x.p === ap && x.status === 'placed' && (x.models || []).length; })
+      ? units.filter(function (x) {
+          return x.p === ap && x.status === 'placed' && (x.models || []).length && !(R.eng && R.eng(x, ctx));
+        })
       : [];
     var owOpts = phase === 'Movement' && !state.cb && !state.al && !(ai && dp === 1)
       ? units
@@ -1656,14 +1658,27 @@
             ovL
               .filter(function (o2) { return R.edU(x, o2, ctx) <= 24 + 1e-9 && G.los(x, o2, ct, terrain); })
               .forEach(function (o2) {
-                (R.WPof ? R.WPof(x, ctx) : [])
-                  .filter(function (w) {
-                    return w.t === 'r' && R.usable(w) && (x.shot || []).indexOf(w.n) < 0 &&
-                      cachedShootTargets(x, w, state, ctx).some(function (z) { return z.t.id === o2.id && z.d <= 24 + 1e-9; });
-                  })
-                  .forEach(function (w) {
-                    acc.push({ x: x, w: w, o2: o2, cost: costOf(dp, x.id, 1, 'ow') });
-                  });
+                var chainList = typeof R.buildOverwatchChain11e === 'function'
+                  ? R.buildOverwatchChain11e(x, o2, ctx)
+                  : (R.WPb ? R.WPb(x) : (R.WPof ? R.WPof(x, ctx) : []))
+                      .filter(function (w) {
+                        return w.t === 'r' && R.usable(w) &&
+                          cachedShootTargets(x, w, state, ctx).some(function (z) { return z.t.id === o2.id && z.d <= 24 + 1e-9; });
+                      })
+                      .map(function (w, idx, arr) {
+                        return { kind: 'shoot', uid: x.id, w: w, tid: o2.id, by: x.p, ow: true, owSub: idx > 0, salvoIdx: idx, salvoTotal: arr.length };
+                      });
+                if (!chainList.length) return;
+                var wNames = chainList.map(function (c0) { return c0.w.n; });
+                acc.push({
+                  x: x,
+                  o2: o2,
+                  chain: chainList,
+                  w: chainList[0].w,
+                  wNames: wNames,
+                  wSummary: wNames.length === 1 ? wNames[0] : (wNames.length + ' weapons'),
+                  cost: costOf(dp, x.id, 1, 'ow')
+                });
               });
             return acc;
           }, [])
@@ -1903,11 +1918,15 @@
         ready: owList.length > 0,
         why: whyUnavailable('ow', 1, 'Movement', ai ? 0 : dp, ap === checkP ? 'Opponent\u2019s Movement phase' : 'No unengaged unit with LoS & range \u226424"'),
         buttons: owList.map(function (o) {
-          return html`<button key=${'iow_' + o.x.id + o.w.n + o.o2.id} className="u sg" style=${{ fontWeight: 700 }}
+          return html`<button key=${'iow_' + o.x.id + '_' + o.o2.id} className="u sg" style=${{ fontWeight: 700 }}
+            title=${'Fires all eligible ranged weapons: ' + o.wNames.join(', ')}
             onClick=${function () {
               markWeDpDiscountIfUsed(o.x, state, ctx);
-              if (actions.setCb) actions.setCb({ kind: 'shoot', uid: o.x.id, w: o.w, tid: o.o2.id, by: o.x.p, ow: true });
-            }}>\u26a1 Fire Overwatch (${o.cost} CP): ${o.x.label} (${o.w.n}) \u2192 ${o.o2.label}</button>`;
+              var ch = R.chain ? R.chain(o.chain) : o.chain;
+              if (actions.say) actions.say('Player ' + (o.x.p ? 'B' : 'A') + ' declares Fire Overwatch (' + o.cost + ' CP): ' + o.x.label + ' (' + o.wSummary + ') \u2192 ' + o.o2.label + '!');
+              if (actions.setQa) actions.setQa(ch[1] || null);
+              if (actions.setCb) actions.setCb(ch[0]);
+            }}>\u26a1 Fire Overwatch (${o.cost} CP): ${o.x.label} (${o.wSummary}) \u2192 ${o.o2.label}</button>`;
         })
       },
       {
@@ -2149,10 +2168,15 @@
       ${stratHeal(params)}
       ${pounceO(params)}
       ${st.owOpts.map(function (o) {
-        return html`<button key=${'qow' + o.x.id + o.w.n + o.o2.id} className="u"
+        return html`<button key=${'qow' + o.x.id + '_' + o.o2.id} className="u"
+          title=${'Fires all eligible ranged weapons: ' + o.wNames.join(', ')}
           onClick=${function () {
-            if (actions.setCb) actions.setCb({ kind: 'shoot', uid: o.x.id, w: o.w, tid: o.o2.id, by: o.x.p, ow: true });
-          }}>Overwatch (${o.cost} CP): ${o.x.label} (${o.w.n}) \u2192 ${o.o2.label}</button>`;
+            markWeDpDiscountIfUsed(o.x, state, ctx);
+            var ch = R.chain ? R.chain(o.chain) : o.chain;
+            if (actions.say) actions.say('Player ' + (o.x.p ? 'B' : 'A') + ' declares Fire Overwatch (' + o.cost + ' CP): ' + o.x.label + ' (' + o.wSummary + ') \u2192 ' + o.o2.label + '!');
+            if (actions.setQa) actions.setQa(ch[1] || null);
+            if (actions.setCb) actions.setCb(ch[0]);
+          }}>Overwatch (${o.cost} CP): ${o.x.label} (${o.wSummary}) \u2192 ${o.o2.label}</button>`;
       })}
       ${st.expOpts.map(function (o) {
         return html`<button key=${'qex' + o.x.id + o.t.id} className="u"
@@ -2232,14 +2256,19 @@
       </p>
       <p>
         <b>Fire Overwatch</b> (15.08\u201315.09, ${tag(dp)}): ${phase === 'Movement'
-          ? 'End of opponent\u2019s Movement Phase \u2014 unengaged non-Titanic units within 24" (Snap Shooting: unmodified 6s only, no re-rolls).'
+          ? 'End of opponent\u2019s Movement Phase \u2014 unengaged non-Titanic units fire all eligible ranged weapons within 24" (Snap Shooting: unmodified 6s only, no Crit Hits, no Hit re-rolls, no Firing Deck).'
           : 'available only at the end of your opponent\u2019s Movement Phase.'}
       </p>
       ${owOpts.map(function (o) {
-        return html`<button key=${o.x.id + o.w.n + o.o2.id} className="u"
+        return html`<button key=${o.x.id + '_' + o.o2.id} className="u"
+          title=${'Fires all eligible ranged weapons: ' + o.wNames.join(', ')}
           onClick=${function () {
-            if (actions.setCb) actions.setCb({ kind: 'shoot', uid: o.x.id, w: o.w, tid: o.o2.id, by: o.x.p, ow: true });
-          }}>${o.x.label}: ${o.w.n} \u2192 ${o.o2.label} (${o.cost} CP)</button>`;
+            markWeDpDiscountIfUsed(o.x, state, ctx);
+            var ch = R.chain ? R.chain(o.chain) : o.chain;
+            if (actions.say) actions.say('Player ' + (o.x.p ? 'B' : 'A') + ' declares Fire Overwatch (' + o.cost + ' CP): ' + o.x.label + ' (' + o.wSummary + ') \u2192 ' + o.o2.label + '!');
+            if (actions.setQa) actions.setQa(ch[1] || null);
+            if (actions.setCb) actions.setCb(ch[0]);
+          }}>${o.x.label} (${o.wSummary}) \u2192 ${o.o2.label} (${o.cost} CP)</button>`;
       })}
 
       ${expOpts.length ? html`<div>
@@ -4918,19 +4947,16 @@
     var phase = getPhase(state, ctx);
 
     if (state.over) {
+      var p0Vp = Math.min(45, vp[0][0]) + Math.min(45, vp[0][1]);
+      var p1Vp = Math.min(45, vp[1][0]) + Math.min(45, vp[1][1]);
       return html`<div>
-        <h2>Game over</h2>
-        ${wl.length
-          ? html`<p>
-              ${wl.length === 2
-                ? 'Both armies have no models left: the game is a draw.'
-                : 'Player ' + (wl[0] ? 'B' : 'A') + ' has no models left, so Player ' + (wl[0] ? 'A' : 'B') + ' wins.'}
-              (VP: A ${tot(0)}, B ${tot(1)}.)
-            </p>`
-          : html`<p>
-              ${tot(0) > tot(1) ? 'Player A wins' : tot(1) > tot(0) ? 'Player B wins' : 'The game is a draw'}:
-              ${tot(0)} VP to ${tot(1)} VP (Battle Round 5 has ended).
-            </p>`}
+        <h2>Game over (5 Rounds)</h2>
+        <p>
+          ${p0Vp > p1Vp ? 'Player A wins' : p1Vp > p0Vp ? 'Player B wins' : 'The game is a draw'}:
+          <b>${p0Vp} VP</b> (Primary ${Math.min(45, vp[0][0])}, Secondary ${Math.min(45, vp[0][1])}) to
+          <b>${p1Vp} VP</b> (Primary ${Math.min(45, vp[1][0])}, Secondary ${Math.min(45, vp[1][1])}).
+        </p>
+        <small className="mute">All 5 battle rounds completed (45 Primary VP + 45 Secondary VP cap).</small>
       </div>`;
     }
     if (state.al) return allocPanel(params);
@@ -5032,13 +5058,32 @@
 
     if (turn === 1 && ai) return aiPanel(params);
     if (turn === null) {
+      var fr = state.firstRoll || { r: null, win: null, note: '' };
       return html`<div>
-        <h2>Deployment complete</h2>
-        <p>All units are deployed or in Reserves.</p>
+        <h2>Roll Off for First Turn</h2>
+        <p className="mute">
+          Both armies are on the table! Roll 1D6 each (ties re-rolled) — <b>the winner always goes first</b>.
+        </p>
         <div className="btns">
-          <button className="go" onClick=${function () { if (actions.beginBattle) actions.beginBattle(); }}>Begin the battle</button>
-          <button onClick=${function () { global.location.reload(); }}>Start over</button>
+          <button className=${fr.win === null ? 'go' : ''} disabled=${fr.win !== null}
+            onClick=${function () {
+              if (actions.spin && actions.doFirstTurnRoll) actions.spin(actions.doFirstTurnRoll);
+              else if (actions.doFirstTurnRoll) actions.doFirstTurnRoll();
+            }}>
+            Roll 1D6 Each for Turn 1
+          </button>
         </div>
+        ${fr.r ? html`<div className="dice"><span className="tag0">A: ${fr.r[0]}</span> vs <span className="tag1">B: ${fr.r[1]}</span></div>` : null}
+        ${fr.note ? html`<p>${fr.note}</p>` : null}
+        ${fr.win !== null && fr.win !== undefined ? html`<div className="step" style=${{ borderLeftColor: 'var(--ok)' }}>
+          <b className="ok">Player ${fr.win ? 'B' : 'A'} wins the roll-off and takes Turn 1!</b>
+          <div className="btns" style=${{ marginTop: '6px' }}>
+            <button className="go" onClick=${function () { if (actions.beginBattle) actions.beginBattle(); }}>
+              Begin the battle
+            </button>
+            <button onClick=${function () { global.location.reload(); }}>Start over</button>
+          </div>
+        </div>` : null}
       </div>`;
     }
 
@@ -5120,8 +5165,9 @@
     var dk = state.dk || [{ deck: [], hand: [], disc: [] }, { deck: [], hand: [], disc: [] }];
     var cfg = ctx.cfg || state.cfg || { map: 'dow', points: 1000 };
     var board = ctx.board || state.board || { W: 44, H: 44 };
-    var roll = state.roll || { win: 0, turn: 1 };
-    var first = roll.turn === 1 ? (roll.win || 0) : 1 - (roll.win || 0);
+    var roll = state.roll || { win: 0, defender: 0 };
+    var firstRoll = state.firstRoll || { win: null };
+    var first = firstRoll.win != null ? firstRoll.win : (roll.win || 0);
     var over = !!state.over;
     var ai = !!state.ai;
     var curT = getTNo(state, ctx);
@@ -5399,7 +5445,7 @@
                   ${i < PHASES.length - 1 ? html`<span className="hud-phase-sep">▸</span>` : null}
                 </span>`;
               })
-            : html`<span className="hud-sub">Map: <b>${mapTitle}</b> · Player ${roll.win ? 'B' : 'A'} takes Turn ${roll.turn}</span>`}
+            : html`<span className="hud-sub">Map: <b>${mapTitle}</b> · Defender: Player ${(roll.defender != null ? roll.defender : (roll.win || 0)) ? 'B' : 'A'} (deploys 1st)</span>`}
         </div>
         ${step === 'battle' ? html`<div className="hud-sub">1st: Player ${first ? 'B' : 'A'} · 2nd: Player ${first ? 'A' : 'B'} · ${mapTitle}</div>` : null}
       </div>

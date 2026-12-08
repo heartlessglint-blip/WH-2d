@@ -1,5 +1,5 @@
 // js/maps.js
-// Warhammer 40,000 (11th Edition) — Official Battlefield Dimensions, Deployment Maps & Chapter Approved Terrain Layouts
+// Warhammer 40,000 (11th Edition) — Official Battlefield Dimensions, 6 Deployment Maps & 3 Chapter Approved Terrain Layouts (A / B / C)
 (function (global) {
   'use strict';
 
@@ -26,15 +26,39 @@
       : ((WH.objectiveTypes = WH.objectiveTypes || {})[id] = Object.assign({ id: id }, def));
   }
 
-  /* ---- 1. Official 11th Edition Battlefield Tiers ---- */
+  /* ---- 1. Official 11th Edition Battlefield Tiers & Selectable Terrain Presets ---- */
 
   var BOARD_TIERS = {
-    500:  { points: 500,  W: 44, H: 30, dp: 1, label: '500 pts — Combat Patrol (44" \u00d7 30", 1 DP)' },
-    1000: { points: 1000, W: 44, H: 60, dp: 2, label: '1000 pts — Incursion (44" \u00d7 60", 2 DP)' },
-    2000: { points: 2000, W: 44, H: 60, dp: 3, label: '2000 pts — Strike Force (44" \u00d7 60", 3 DP)' }
+    500:  { points: 500,  W: 44, H: 30, dp: 1, label: '500 pts \u2014 Combat Patrol (44" \u00d7 30", 1 DP)' },
+    1000: { points: 1000, W: 44, H: 60, dp: 2, label: '1000 pts \u2014 Incursion (44" \u00d7 60", 2 DP)' },
+    2000: { points: 2000, W: 44, H: 60, dp: 3, label: '2000 pts \u2014 Strike Force (44" \u00d7 60", 3 DP)' }
   };
 
-  if (WH.data) WH.data.boardTiers = BOARD_TIERS;
+  var TERRAIN_LAYOUTS = {
+    A: {
+      id: 'A',
+      name: 'Layout A \u2014 Citadel Bastions (Balanced Standard)',
+      shortName: 'Layout A (Balanced)',
+      desc: 'Chapter Approved balanced layout: all 5 objectives are Terrain Objectives, staggered midboard L-ruins block Home-to-Home sniping, and wide flank lanes fit Vehicles & Knights.'
+    },
+    B: {
+      id: 'B',
+      name: 'Layout B \u2014 Twin Fortress (Melee & Staging Lanes)',
+      shortName: 'Layout B (Melee Lanes)',
+      desc: 'Heavy twin No Man\u2019s Land fortress ruins allow melee Infantry to stage under 15" Hidden cover toward the central courtyard while tanks contest the outer wings.'
+    },
+    C: {
+      id: 'C',
+      name: 'Layout C \u2014 Shattered Sector (Combined Arms)',
+      shortName: 'Layout C (Combined Arms)',
+      desc: 'A large central monolith ruin shuts down cross-board sniping while Exposed Crater Expansion Objectives and 4 mid-flank L-ruins reward combined-arms crossfire.'
+    }
+  };
+
+  if (WH.data) {
+    WH.data.boardTiers = BOARD_TIERS;
+    WH.data.terrainLayouts = TERRAIN_LAYOUTS;
+  }
 
   function boardForPoints(points) {
     return Object.assign({}, BOARD_TIERS[+points] || BOARD_TIERS[1000]);
@@ -44,8 +68,13 @@
     if (typeof board === 'number') return boardForPoints(board);
     return {
       W: board && board.W != null ? board.W : BOARD_TIERS[1000].W,
-      H: board && board.H != null ? board.H : BOARD_TIERS[1000].H
+      H: board && board.H != null ? board.H : BOARD_TIERS[1000].H,
+      layout: board && board.layout ? String(board.layout).toUpperCase() : undefined
     };
+  }
+
+  function listTerrainLayouts() {
+    return Object.keys(TERRAIN_LAYOUTS).map(function (id) { return TERRAIN_LAYOUTS[id]; });
   }
 
   function normTerrain(terrain) {
@@ -68,198 +97,571 @@
     return copy;
   }
 
-  function depthShortEdge(board) {
+  /* ---- 2. Orientation-Independent Local Map Frame (Fixes 44x30 vs 44x60 Axis Flip) ---- */
+
+  function r5(v) { return Math.round(v * 2) / 2; }
+  function r4(v) { return Math.round(v * 4) / 4; }
+
+  function getMapFrame(longEdge, board) {
     var B = normBoard(board);
-    return B.H >= 60 ? 18 : Math.max(8, Math.round(B.H * 0.30));
+    // Long-edge maps always deploy along max(W, H); Short-edge maps always deploy along min(W, H)
+    var depthAlongX = longEdge ? (B.H >= B.W) : (B.W > B.H);
+    var Lc = depthAlongX ? B.H : B.W;
+    var Ld = depthAlongX ? B.W : B.H;
+    var compact = Math.min(B.W, B.H) < 40 || Math.max(B.W, B.H) < 50;
+    return { W: B.W, H: B.H, longEdge: !!longEdge, depthAlongX: depthAlongX, Lc: Lc, Ld: Ld, compact: compact };
+  }
+
+  function toBoardPt(pt, F) {
+    return F.depthAlongX ? { x: pt.d, y: pt.a } : { x: pt.a, y: pt.d };
+  }
+
+  function fromBoardPt(x, y, F) {
+    return F.depthAlongX ? { a: y, d: x } : { a: x, d: y };
+  }
+
+  function toBoardRect(rc, F) {
+    if (F.depthAlongX) {
+      return {
+        x0: Math.min(rc.d0, rc.d1), x1: Math.max(rc.d0, rc.d1),
+        y0: Math.min(rc.a0, rc.a1), y1: Math.max(rc.a0, rc.a1)
+      };
+    }
+    return {
+      x0: Math.min(rc.a0, rc.a1), x1: Math.max(rc.a0, rc.a1),
+      y0: Math.min(rc.d0, rc.d1), y1: Math.max(rc.d0, rc.d1)
+    };
+  }
+
+  function rotLocalPt(pt, F) {
+    return { a: r4(F.Lc - pt.a), d: r4(F.Ld - pt.d) };
+  }
+
+  function rotLocalRect(rc, F) {
+    return { a0: r4(F.Lc - rc.a1), a1: r4(F.Lc - rc.a0), d0: r4(F.Ld - rc.d1), d1: r4(F.Ld - rc.d0) };
+  }
+
+  function depthShortEdge(board) {
+    var F = getMapFrame(false, board);
+    return F.compact ? 11 : 18;
   }
 
   function depthLongEdge(board) {
-    var B = normBoard(board);
-    return B.H >= 60 ? 12 : Math.max(9, Math.round(B.W * 0.25));
+    var F = getMapFrame(true, board);
+    return F.compact ? 9 : 12;
   }
 
   function depthForward(board) {
-    var B = normBoard(board);
-    return B.H >= 60 ? 15 : Math.max(8, Math.round(B.H * 0.30));
+    var F = getMapFrame(false, board);
+    return F.compact ? 13 : 15;
   }
 
-  /* ---- 2. Chapter Approved 180-Degree Symmetric Terrain & 5-Objective Generator ---- */
+  /* ---- 3. Exact 11th Edition Zone Shapes, Bounding Rects, Distances & SVG Paths ---- */
+
+  var MAP_SPECS = {
+    dow: {
+      name: 'Dawn of War',
+      longEdge: true,
+      describe: function (F) {
+        var z = F.compact ? 9 : 12;
+        return 'Dawn of War (Long edges, ' + z + '" deep, ' + (F.Ld - 2 * z) + '" gap)';
+      },
+      p1BoundD: function (F) { return F.compact ? 9 : 12; },
+      p1BoundA: function (F) { return [0, F.Lc]; },
+      inP1: function (a, d, F) { return d < (F.compact ? 9 : 12); },
+      svgP1: function (F, toSvg) {
+        var z = F.compact ? 9 : 12;
+        var p0 = toSvg(0, 0), p1 = toSvg(F.Lc, 0), p2 = toSvg(F.Lc, z), p3 = toSvg(0, z);
+        return 'M ' + p0 + ' L ' + p1 + ' L ' + p2 + ' L ' + p3 + ' Z';
+      }
+    },
+    han: {
+      name: 'Hammer and Anvil',
+      longEdge: false,
+      describe: function (F) {
+        var z = F.compact ? 11 : 18;
+        return 'Hammer and Anvil (Short edges, ' + z + '" deep, ' + (F.Ld - 2 * z) + '" gap)';
+      },
+      p1BoundD: function (F) { return F.compact ? 11 : 18; },
+      p1BoundA: function (F) { return [0, F.Lc]; },
+      inP1: function (a, d, F) { return d < (F.compact ? 11 : 18); },
+      svgP1: function (F, toSvg) {
+        var z = F.compact ? 11 : 18;
+        var p0 = toSvg(0, 0), p1 = toSvg(F.Lc, 0), p2 = toSvg(F.Lc, z), p3 = toSvg(0, z);
+        return 'M ' + p0 + ' L ' + p1 + ' L ' + p2 + ' L ' + p3 + ' Z';
+      }
+    },
+    tip: {
+      name: 'Tipping Point',
+      longEdge: false,
+      describe: function (F) {
+        var lo = F.compact ? 9 : 12, hi = F.compact ? 14 : 20;
+        return 'Tipping Point (Short-edge step, ' + lo + '"\u2013' + hi + '" deep, ' + (F.Ld - 2 * hi) + '" centre gap)';
+      },
+      p1BoundD: function (F) { return F.compact ? 14 : 20; },
+      p1BoundA: function (F) { return [0, F.Lc]; },
+      inP1: function (a, d, F) {
+        var lo = F.compact ? 9 : 12, hi = F.compact ? 14 : 20;
+        return d < (a <= F.Lc * 0.5 ? hi : lo);
+      },
+      svgP1: function (F, toSvg) {
+        var lo = F.compact ? 9 : 12, hi = F.compact ? 14 : 20, m = F.Lc * 0.5;
+        return 'M ' + toSvg(0, 0) + ' L ' + toSvg(F.Lc, 0) + ' L ' + toSvg(F.Lc, lo) +
+          ' L ' + toSvg(m, lo) + ' L ' + toSvg(m, hi) + ' L ' + toSvg(0, hi) + ' Z';
+      }
+    },
+    swp: {
+      name: 'Sweeping Engagement',
+      longEdge: true,
+      describe: function (F) {
+        var lo = F.compact ? 6 : 8, hi = F.compact ? 10 : 14;
+        return 'Sweeping Engagement (Long-edge step, ' + lo + '"\u2013' + hi + '" deep, ' + (F.Ld - 2 * hi) + '" centre gap)';
+      },
+      p1BoundD: function (F) { return F.compact ? 10 : 14; },
+      p1BoundA: function (F) { return [0, F.Lc]; },
+      inP1: function (a, d, F) {
+        var lo = F.compact ? 6 : 8, hi = F.compact ? 10 : 14;
+        return d < (a <= F.Lc * 0.5 ? hi : lo);
+      },
+      svgP1: function (F, toSvg) {
+        var lo = F.compact ? 6 : 8, hi = F.compact ? 10 : 14, m = F.Lc * 0.5;
+        return 'M ' + toSvg(0, 0) + ' L ' + toSvg(F.Lc, 0) + ' L ' + toSvg(F.Lc, lo) +
+          ' L ' + toSvg(m, lo) + ' L ' + toSvg(m, hi) + ' L ' + toSvg(0, hi) + ' Z';
+      }
+    },
+    snd: {
+      name: 'Search and Destroy',
+      longEdge: true,
+      describe: function (F) {
+        var r = F.compact ? 6 : 9;
+        return 'Search and Destroy (Table quarters, ' + r + '" centre circle, ' + (2 * r) + '" arc gap)';
+      },
+      p1BoundD: function (F) { return F.Ld * 0.5; },
+      p1BoundA: function (F) { return [0, F.Lc * 0.5]; },
+      inP1: function (a, d, F) {
+        var r = F.compact ? 6 : 9, ca = F.Lc * 0.5, cd = F.Ld * 0.5;
+        return a < ca && d < cd && Math.hypot(a - ca, d - cd) > r;
+      },
+      svgP1: function (F, toSvg) {
+        var r = F.compact ? 6 : 9, ca = F.Lc * 0.5, cd = F.Ld * 0.5;
+        var pts = [toSvg(0, 0), toSvg(ca, 0), toSvg(ca, cd - r)];
+        for (var s = 1; s <= 12; s++) {
+          var th = -Math.PI / 2 - (s / 12) * (Math.PI / 2);
+          pts.push(toSvg(ca + r * Math.cos(th), cd + r * Math.sin(th)));
+        }
+        pts.push(toSvg(0, cd));
+        return 'M ' + pts.join(' L ') + ' Z';
+      }
+    },
+    cru: {
+      name: 'Crucible of Battle',
+      longEdge: false,
+      describe: function (F) {
+        var h = F.Ld * 0.5;
+        var gap = ((F.Lc * h) / Math.hypot(F.Lc, h)).toFixed(1);
+        return 'Crucible of Battle (Diagonal wedges, ' + gap + '" gap)';
+      },
+      p1BoundD: function (F) { return F.Ld * 0.5; },
+      p1BoundA: function (F) { return [0, F.Lc]; },
+      inP1: function (a, d, F) {
+        return d < (F.Ld * 0.5) * (1 - a / F.Lc);
+      },
+      svgP1: function (F, toSvg) {
+        return 'M ' + toSvg(0, 0) + ' L ' + toSvg(F.Lc, 0) + ' L ' + toSvg(0, F.Ld * 0.5) + ' Z';
+      }
+    },
+    fwd: {
+      name: 'Clash of Patrols',
+      longEdge: false,
+      describe: function (F) {
+        var z = F.compact ? 13 : 15;
+        return 'Clash of Patrols (Short edges, ' + z + '" deep, ' + (F.Ld - 2 * z) + '" gap)';
+      },
+      p1BoundD: function (F) { return F.compact ? 13 : 15; },
+      p1BoundA: function (F) { return [0, F.Lc]; },
+      inP1: function (a, d, F) { return d < (F.compact ? 13 : 15); },
+      svgP1: function (F, toSvg) {
+        var z = F.compact ? 13 : 15;
+        return 'M ' + toSvg(0, 0) + ' L ' + toSvg(F.Lc, 0) + ' L ' + toSvg(F.Lc, z) + ' L ' + toSvg(0, z) + ' Z';
+      }
+    }
+  };
+
+  function segPtDist(ax, ay, bx, by, px, py) {
+    var dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+    var t = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
+    return Math.hypot(ax + t * dx - px, ay + t * dy - py);
+  }
+
+  function distToP1Local(specId, a, d, F) {
+    var sp = MAP_SPECS[specId] || MAP_SPECS.dow;
+    if (sp.inP1(a, d, F)) return 0;
+    var ca = F.Lc * 0.5, cd = F.Ld * 0.5;
+    if (specId === 'dow' || specId === 'han' || specId === 'fwd') {
+      var z = sp.p1BoundD(F);
+      var da = a < 0 ? -a : (a > F.Lc ? a - F.Lc : 0);
+      var dd = d < 0 ? -d : (d > z ? d - z : 0);
+      return Math.hypot(da, dd);
+    }
+    if (specId === 'tip' || specId === 'swp') {
+      var hi = sp.p1BoundD(F);
+      var lo = specId === 'tip' ? (F.compact ? 9 : 12) : (F.compact ? 6 : 8);
+      return Math.min(
+        segPtDist(0, hi, ca, hi, a, d),
+        segPtDist(ca, hi, ca, lo, a, d),
+        segPtDist(ca, lo, F.Lc, lo, a, d)
+      );
+    }
+    if (specId === 'snd') {
+      var r = F.compact ? 6 : 9;
+      var dBox = Math.min(
+        segPtDist(0, cd, ca - r, cd, a, d),
+        segPtDist(ca, 0, ca, cd - r, a, d)
+      );
+      if (a <= ca && d <= cd) {
+        return Math.min(dBox, Math.max(0, r - Math.hypot(a - ca, d - cd)));
+      }
+      var th = Math.atan2(d - cd, a - ca);
+      var cTh = Math.max(-Math.PI, Math.min(-Math.PI / 2, th));
+      return Math.min(dBox, Math.hypot(a - (ca + r * Math.cos(cTh)), d - (cd + r * Math.sin(cTh))));
+    }
+    if (specId === 'cru') {
+      return segPtDist(0, cd, F.Lc, 0, a, d);
+    }
+    return Math.max(0, d - sp.p1BoundD(F));
+  }
+
+  /* ---- 4. 11th Edition Chapter Approved 3-Preset Terrain & 5-Objective Generator ---- */
+
+  function objectivesLocalFor(mapId, F) {
+    var Lc = F.Lc, Ld = F.Ld, c = F.compact;
+    var home1, exp1;
+    if (mapId === 'dow') {
+      home1 = { a: r5(Lc * 0.50), d: c ? 5.5 : 6.0 };
+      exp1  = { a: r5(Lc * 0.20), d: r5(Ld * 0.50 - (c ? 0 : 2.5)) };
+    } else if (mapId === 'han') {
+      home1 = { a: r5(Lc * 0.50), d: c ? 5.5 : 9.0 };
+      exp1  = { a: r5(Lc * 0.20), d: r5(Ld * 0.50 - (c ? 0 : 2.5)) };
+    } else if (mapId === 'fwd') {
+      home1 = { a: r5(Lc * 0.50), d: c ? 6.5 : 7.5 };
+      exp1  = { a: r5(Lc * 0.20), d: r5(Ld * 0.50 - (c ? 0 : 2.0)) };
+    } else if (mapId === 'tip') {
+      home1 = { a: r5(Lc * 0.62), d: c ? 4.5 : 6.0 };
+      exp1  = { a: r5(Lc * 0.20), d: r5(Ld * 0.50 + (c ? 2.0 : 3.0)) };
+    } else if (mapId === 'swp') {
+      home1 = { a: r5(Lc * 0.30), d: c ? 4.5 : 6.0 };
+      exp1  = { a: r5(Lc * 0.20), d: r5(Ld * 0.50 + (c ? 1.5 : 2.5)) };
+    } else if (mapId === 'snd') {
+      home1 = { a: r5(Lc * 0.24), d: r5(Ld * 0.24) };
+      exp1  = { a: r5(Lc * 0.22), d: r5(Ld * 0.74) };
+    } else if (mapId === 'cru') {
+      home1 = { a: r5(Lc * 0.27), d: r5(Ld * 0.16) };
+      exp1  = { a: r5(Lc * 0.76), d: r5(Ld * 0.35) };
+    } else {
+      home1 = { a: r5(Lc * 0.50), d: 6.0 };
+      exp1  = { a: r5(Lc * 0.20), d: r5(Ld * 0.50) };
+    }
+    var home0 = rotLocalPt(home1, F);
+    var exp2  = rotLocalPt(exp1, F);
+    var cen   = { a: r5(Lc * 0.50), d: r5(Ld * 0.50) };
+    return [home0, home1, exp1, cen, exp2];
+  }
+
+  function rectsGap(p, q) {
+    var da = Math.max(p.a0 - q.a1, q.a0 - p.a1, 0);
+    var dd = Math.max(p.d0 - q.d1, q.d0 - p.d1, 0);
+    return Math.hypot(da, dd);
+  }
+
+  function rectPtDistLocal(rc, pt) {
+    return Math.hypot(
+      Math.max(rc.a0 - pt.a, 0, pt.a - rc.a1),
+      Math.max(rc.d0 - pt.d, 0, pt.d - rc.d1)
+    );
+  }
+
+  function buildLWallsLocal(fp, orient, wallThick, inset, armFrac) {
+    var wa0 = fp.a0 + inset, wa1 = fp.a1 - inset;
+    var wd0 = fp.d0 + inset, wd1 = fp.d1 - inset;
+    var spanA = Math.max(1.5, wa1 - wa0), spanD = Math.max(1.5, wd1 - wd0);
+    var legA = Math.min(spanA, Math.max(2.25, r4(spanA * armFrac)));
+    var legD = Math.min(spanD, Math.max(2.0,  r4(spanD * armFrac)));
+    var fromB = orient[0] === 'b', fromL = orient[1] === 'l';
+
+    var bar = {
+      a0: fromL ? wa0 : r4(wa1 - legA),
+      a1: fromL ? r4(wa0 + legA) : wa1,
+      d0: fromB ? wd0 : r4(wd1 - wallThick),
+      d1: fromB ? r4(wd0 + wallThick) : wd1
+    };
+    var post = {
+      a0: fromL ? wa0 : r4(wa1 - wallThick),
+      a1: fromL ? r4(wa0 + wallThick) : wa1,
+      d0: fromB ? wd0 : r4(wd1 - legD),
+      d1: fromB ? r4(wd0 + legD) : wd1
+    };
+    return [bar, post].filter(function (w) { return w.a1 - w.a0 > 0.4 && w.d1 - w.d0 > 0.4; });
+  }
 
   function generateChapterApprovedTerrain(opts, board) {
+    var o = opts || {};
     var B = normBoard(board);
-    var longEdgeZones = !!(opts && opts.longEdgeZones);
-    var r5 = function (v) { return Math.round(v * 2) / 2; };
+    var mapId = o.mapId || (o.longEdgeZones ? 'dow' : 'han');
+    var sp = MAP_SPECS[mapId] || (o.longEdgeZones ? MAP_SPECS.dow : MAP_SPECS.han);
+    var F = getMapFrame(o.longEdgeZones != null ? !!o.longEdgeZones : sp.longEdge, B);
+    var Lc = F.Lc, Ld = F.Ld, c = F.compact;
+    var lid = String(o.layoutId || B.layout || 'A').toUpperCase();
+    if (!TERRAIN_LAYOUTS[lid]) lid = 'A';
 
-    var Lc = longEdgeZones ? B.H : B.W;
-    var Ld = longEdgeZones ? B.W : B.H;
-    var Z = opts && opts.zoneDepth != null ? opts.zoneDepth : (longEdgeZones ? depthLongEdge(B) : depthShortEdge(B));
-    var isCompact = B.H < 45;
-    var wallThick = 1.25;
-    var minCorridor = isCompact ? 4.25 : 5.5;
-    var objClearance = 3.5;
+    var objs = objectivesLocalFor(mapId, F);
+    var home1 = objs[1], exp1 = objs[2], cen = objs[3];
+
+    var wallT = c ? 0.9 : 1.0;
+    var minFpGap = c ? 1.75 : 3.0;
+    var minWallGap = c ? 4.25 : 5.25;
     var g = 0;
-
-    var expShift = isCompact ? 0 : (longEdgeZones ? 3.0 : 2.5);
-    var objLocal = [
-      { a: r5(Lc * 0.50), d: r5(Ld - Z * 0.50) },
-      { a: r5(Lc * 0.50), d: r5(Z * 0.50) },
-      { a: r5(Lc * 0.20), d: r5(Ld * 0.50 - expShift) },
-      { a: r5(Lc * 0.50), d: r5(Ld * 0.50) },
-      { a: r5(Lc * 0.80), d: r5(Ld * 0.50 + expShift) }
-    ];
-
-    var toBoardPt = function (pt) { return longEdgeZones ? { x: pt.d, y: pt.a } : { x: pt.a, y: pt.d }; };
-    var toBoardRect = function (r) {
-      return longEdgeZones
-        ? { x0: r.d0, x1: r.d1, y0: r.a0, y1: r.a1 }
-        : { x0: r.a0, x1: r.a1, y0: r.d0, y1: r.d1 };
-    };
-    var rotLocalRect = function (r) {
-      return { a0: r5(Lc - r.a1), a1: r5(Lc - r.a0), d0: r5(Ld - r.d1), d1: r5(Ld - r.d0) };
-    };
-    var rectsTooClose = function (p, q, gap) {
-      return !(p.a1 + gap <= q.a0 || q.a1 + gap <= p.a0 || p.d1 + gap <= q.d0 || q.d1 + gap <= p.d0);
-    };
-
-    var placedFootprints = [];
-    var isLegalFootprint = function (r) {
-      if (r.a0 < 1.0 || r.a1 > Lc - 1.0 || r.d0 < 1.0 || r.d1 > Ld - 1.0) return false;
-      if ((r.d0 < Z - 0.25 && r.d1 > Z + 0.25) || (r.d0 < Ld - Z - 0.25 && r.d1 > Ld - Z + 0.25)) return false;
-      return objLocal.every(function (o) {
-        return Math.hypot(Math.max(r.a0 - o.a, 0, o.a - r.a1), Math.max(r.d0 - o.d, 0, o.d - r.d1)) >= objClearance;
-      });
-    };
-
-    var buildRuinBundle = function (c, sa, sd, orient) {
-      var fp = { a0: r5(c.a - sa / 2), a1: r5(c.a + sa / 2), d0: r5(c.d - sd / 2), d1: r5(c.d + sd / 2) };
-      var wa0 = fp.a0 + 0.5, wa1 = fp.a1 - 0.5, wd0 = fp.d0 + 0.5, wd1 = fp.d1 - 0.5;
-      var legA = Math.min(wa1 - wa0, Math.max(3.0, r5((wa1 - wa0) * 0.78)));
-      var legD = Math.min(wd1 - wd0, Math.max(2.5, r5((wd1 - wd0) * 0.78)));
-      var fromL = orient[1] === 'l', fromB = orient[0] === 'b';
-
-      var bar = {
-        a0: fromL ? wa0 : wa1 - legA, a1: fromL ? wa0 + legA : wa1,
-        d0: fromB ? wd0 : wd1 - wallThick, d1: fromB ? wd0 + wallThick : wd1
-      };
-      var post = {
-        a0: fromL ? wa0 : wa1 - wallThick, a1: fromL ? wa0 + wallThick : wa1,
-        d0: fromB ? wd0 : wd1 - legD, d1: fromB ? wd0 + legD : wd1
-      };
-      return {
-        fp: fp,
-        walls: [bar, post].filter(function (w) { return w.a1 > w.a0 + 0.4 && w.d1 > w.d0 + 0.4; })
-      };
-    };
-
-    var offsets = [];
-    for (var da = -7; da <= 7; da += 0.5) {
-      for (var dd = -7; dd <= 7; dd += 0.5) offsets.push([da, dd, Math.hypot(da, dd)]);
-    }
-    offsets.sort(function (x, y) { return x[2] - y[2]; });
-
     var out = { ruin: [], cra: [], lwall: [], wallx: [], wally: [] };
-    var specs = isCompact
-      ? [
-          { kind: 'ruinL', fa: 0.34, fd: 0.40, sizes: [[8, 4.5], [7, 4]], orient: 'tr' },
-          { kind: 'ruinL', fa: 0.72, fd: 0.34, sizes: [[7, 4], [6, 3.5]], orient: 'tl' },
-          { kind: 'crater', fa: 0.22, fd: 0.22, sizes: [[4.5, 4.5], [4, 4]] },
-          { kind: 'ruinL', fa: 0.80, fd: 0.16, sizes: [[6, 3.5], [5, 3]], orient: 'bl' }
-        ]
-      : [
-          { kind: 'ruinL', fa: 0.33, fd: 0.41, sizes: [[11, 5.5], [10, 5], [9, 4.5]], orient: 'tr' },
-          { kind: 'ruinL', fa: 0.73, fd: 0.37, sizes: [[10, 5], [9, 4.5], [8, 4]], orient: 'tl' },
-          { kind: 'ruinL', fa: 0.20, fd: 0.28, sizes: [[8, 4.5], [7, 4], [6, 4]], orient: 'tr' },
-          { kind: 'crater', fa: 0.50, fd: 0.24, sizes: [[4.5, 4.5], [4.0, 4.0], [3.5, 3.5]] },
-          { kind: 'ruinL', fa: 0.80, fd: 0.13, sizes: [[6.5, 4], [6, 4], [5, 3.5]], orient: 'bl' },
-          { kind: 'wall',   fa: 0.18, fd: 0.15, sizes: [[5.5, wallThick], [4.5, wallThick]] }
-        ];
+    var fps = [];
+    var wallGroups = [];
 
-    specs.forEach(function (sp) {
-      var placedPair = false;
-      for (var si = 0; si < sp.sizes.length && !placedPair; si++) {
-        var sa = sp.sizes[si][0], sd = sp.sizes[si][1];
-        var c0 = { a: r5(sp.fa * Lc), d: r5(sp.fd * Ld) };
-
-        for (var oi = 0; oi < offsets.length; oi++) {
-          var c = { a: r5(c0.a + offsets[oi][0]), d: r5(c0.d + offsets[oi][1]) };
-          var fp1 = { a0: r5(c.a - sa / 2), a1: r5(c.a + sa / 2), d0: r5(c.d - sd / 2), d1: r5(c.d + sd / 2) };
-          var fp2 = rotLocalRect(fp1);
-
-          if (!isLegalFootprint(fp1) || !isLegalFootprint(fp2)) continue;
-          if (rectsTooClose(fp1, fp2, minCorridor)) continue;
-          if (placedFootprints.some(function (pf) {
-            return rectsTooClose(fp1, pf, minCorridor) || rectsTooClose(fp2, pf, minCorridor);
-          })) continue;
-
-          placedFootprints.push(fp1, fp2);
-          var id1 = ++g, id2 = ++g;
-
-          if (sp.kind === 'ruinL') {
-            var b1 = buildRuinBundle(c, sa, sd, sp.orient);
-            out.ruin.push(Object.assign({}, toBoardRect(fp1), { g: id1 }), Object.assign({}, toBoardRect(fp2), { g: id2 }));
-            b1.walls.forEach(function (wr) { out.lwall.push(Object.assign({}, toBoardRect(wr), { g: id1 })); });
-            b1.walls.map(rotLocalRect).forEach(function (wr) { out.lwall.push(Object.assign({}, toBoardRect(wr), { g: id2 })); });
-          } else if (sp.kind === 'crater') {
-            out.cra.push(Object.assign({}, toBoardRect(fp1), { g: id1 }), Object.assign({}, toBoardRect(fp2), { g: id2 }));
-          } else {
-            [[fp1, id1], [fp2, id2]].forEach(function (pair) {
-              var br = toBoardRect(pair[0]);
-              out[(br.x1 - br.x0) >= (br.y1 - br.y0) ? 'wallx' : 'wally'].push(Object.assign({}, br, { g: pair[1] }));
-            });
+    var wallsOk = function (newWalls) {
+      var edgePad = c ? 1.0 : 1.25;
+      for (var i = 0; i < newWalls.length; i++) {
+        var w = newWalls[i];
+        if (w.a0 < edgePad || w.a1 > Lc - edgePad || w.d0 < edgePad || w.d1 > Ld - edgePad) return false;
+        for (var oi = 0; oi < objs.length; oi++) {
+          if (rectPtDistLocal(w, objs[oi]) < 1.15) return false;
+        }
+        for (var gi = 0; gi < wallGroups.length; gi++) {
+          var wlist = wallGroups[gi];
+          for (var wi = 0; wi < wlist.length; wi++) {
+            if (rectsGap(w, wlist[wi]) < minWallGap) return false;
           }
-          placedPair = true;
-          break;
         }
       }
-    });
+      return true;
+    };
+
+    var fpOk = function (fp) {
+      var edgeFp = c ? 0.75 : 1.0;
+      if (fp.a0 < edgeFp || fp.a1 > Lc - edgeFp || fp.d0 < edgeFp || fp.d1 > Ld - edgeFp) return false;
+      for (var i = 0; i < fps.length; i++) {
+        if (rectsGap(fp, fps[i]) < minFpGap) return false;
+      }
+      return true;
+    };
+
+    var addSingleCenter = function (kind, sa, sd, withWalls) {
+      var fp = { a0: r4(cen.a - sa / 2), a1: r4(cen.a + sa / 2), d0: r4(cen.d - sd / 2), d1: r4(cen.d + sd / 2) };
+      if (!fpOk(fp)) return false;
+      var wlist = [];
+      if (kind === 'ruin' && withWalls) {
+        var insetA = 0.5, insetD = 0.4;
+        var wingLen = Math.min(r4(sa * 0.42), r4(sa / 2 - 0.2));
+        var w1 = { a0: r4(fp.a0 + insetA), a1: r4(fp.a0 + insetA + wingLen), d0: r4(fp.d0 + insetD), d1: r4(fp.d0 + insetD + wallT) };
+        var w2 = rotLocalRect(w1, F);
+        if (wallsOk([w1, w2]) && rectsGap(w1, w2) >= 1.5) wlist = [w1, w2];
+      }
+      var id = ++g;
+      fps.push(fp);
+      if (kind === 'ruin') {
+        out.ruin.push(Object.assign({}, toBoardRect(fp, F), { g: id }));
+        wlist.forEach(function (w) { out.lwall.push(Object.assign({}, toBoardRect(w, F), { g: id })); });
+        if (wlist.length) wallGroups.push(wlist);
+      } else {
+        out.cra.push(Object.assign({}, toBoardRect(fp, F), { g: id }));
+      }
+      return true;
+    };
+
+    var buildOffsets = function (maxShift) {
+      var arr = [];
+      for (var da = -maxShift; da <= maxShift + 1e-6; da += 0.5) {
+        for (var dd = -maxShift; dd <= maxShift + 1e-6; dd += 0.5) {
+          arr.push([da, dd, Math.hypot(da, dd)]);
+        }
+      }
+      arr.sort(function (x, y) { return x[2] - y[2]; });
+      return arr;
+    };
+
+    var coverOffsets = buildOffsets(2.5);
+    var freeOffsets  = buildOffsets(7.5);
+
+    var addSymPair = function (anchorPt, sizes, kind, orient, mustCoverPt) {
+      var offsets = mustCoverPt ? coverOffsets : freeOffsets;
+      var padIn = c ? 0.65 : 0.85;
+      var allOrients = [orient || 'tl'].concat(['tl', 'tr', 'bl', 'br'].filter(function (x) { return x !== (orient || 'tl'); }));
+
+      for (var si = 0; si < sizes.length; si++) {
+        var sa = sizes[si][0], sd = sizes[si][1];
+        for (var oi = 0; oi < offsets.length; oi++) {
+          var ca = r4(anchorPt.a + offsets[oi][0]), cd = r4(anchorPt.d + offsets[oi][1]);
+          var fp1 = { a0: r4(ca - sa / 2), a1: r4(ca + sa / 2), d0: r4(cd - sd / 2), d1: r4(cd + sd / 2) };
+          if (mustCoverPt) {
+            if (mustCoverPt.a < fp1.a0 + padIn || mustCoverPt.a > fp1.a1 - padIn ||
+                mustCoverPt.d < fp1.d0 + padIn || mustCoverPt.d > fp1.d1 - padIn) continue;
+          }
+          var fp2 = rotLocalRect(fp1, F);
+          if (rectsGap(fp1, fp2) < minFpGap || !fpOk(fp1) || !fpOk(fp2)) continue;
+
+          var w1 = [], w2 = [];
+          if (kind === 'ruinL') {
+            var foundW = false;
+            var insets = [0.35, 0.5];
+            for (var ii = 0; ii < insets.length && !foundW; ii++) {
+              for (var ri = 0; ri < allOrients.length; ri++) {
+                var cw1 = buildLWallsLocal(fp1, allOrients[ri], wallT, insets[ii], 0.70);
+                var cw2 = cw1.map(function (w) { return rotLocalRect(w, F); });
+                var pairOk = cw1.every(function (a) { return cw2.every(function (b) { return rectsGap(a, b) >= minWallGap; }); });
+                if (pairOk && wallsOk(cw1.concat(cw2))) {
+                  w1 = cw1; w2 = cw2; foundW = true; break;
+                }
+              }
+            }
+            if (!foundW) continue;
+          }
+
+          var id1 = ++g, id2 = ++g;
+          fps.push(fp1, fp2);
+          if (kind === 'ruinL' || kind === 'ruin') {
+            out.ruin.push(Object.assign({}, toBoardRect(fp1, F), { g: id1 }), Object.assign({}, toBoardRect(fp2, F), { g: id2 }));
+            w1.forEach(function (w) { out.lwall.push(Object.assign({}, toBoardRect(w, F), { g: id1 })); });
+            w2.forEach(function (w) { out.lwall.push(Object.assign({}, toBoardRect(w, F), { g: id2 })); });
+            if (w1.length) wallGroups.push(w1);
+            if (w2.length) wallGroups.push(w2);
+          } else if (kind === 'crater') {
+            out.cra.push(Object.assign({}, toBoardRect(fp1, F), { g: id1 }), Object.assign({}, toBoardRect(fp2, F), { g: id2 }));
+          }
+          return true;
+        }
+      }
+      return false;
+    };
+
+    // 1. Central Terrain Objective (Obj 4 — Obscuring Ruin in all 3 presets guarantees 0% Home-to-Home sniping!)
+    if (lid === 'A') {
+      addSingleCenter('ruin', c ? 6.5 : 8.5, c ? 4.5 : 5.5, true);
+    } else if (lid === 'B') {
+      // Layout B: Open-flank Central Courtyard Ruin Objective (walls front/back, wide side entry for melee!)
+      addSingleCenter('ruin', c ? 6.0 : 7.5, c ? 4.0 : 5.0, true);
+    } else {
+      // Layout C: Large Central Monolith Obscuring Ruin Objective
+      addSingleCenter('ruin', c ? 7.5 : 11.0, c ? 4.5 : 6.0, true);
+    }
+
+    // 2. Sheltered Home Terrain Objectives (Obj 2 & Obj 1)
+    var homeOrient = home1.a <= Lc * 0.5 ? 'tl' : 'tr';
+    var homeSizes = c ? [[6.0, 4.5], [5.5, 4.0], [5.0, 4.0]] : [[7.0, 4.5], [6.5, 4.5], [6.0, 4.0]];
+    addSymPair(home1, homeSizes, 'ruinL', homeOrient, home1);
+
+    // 3. Expansion Terrain Objectives (Obj 3 & Obj 5)
+    var expOrient = exp1.a < Lc * 0.5 ? 'tr' : 'tl';
+    if (lid === 'A' || lid === 'B') {
+      var expSizes = c ? [[6.5, 4.5], [6.0, 4.0], [5.5, 4.0]] : [[9.5, 5.0], [8.5, 4.5], [7.5, 4.5]];
+      addSymPair(exp1, expSizes, 'ruinL', expOrient, exp1);
+    } else {
+      var expCraSizes = c ? [[5.0, 4.0], [4.5, 3.5]] : [[6.5, 5.0], [6.0, 4.5]];
+      addSymPair(exp1, expCraSizes, 'crater', null, exp1);
+    }
+
+    // 4. Preset-Specific Midboard & Flank Line-of-Sight Blockers
+    var midVec = { a: r4((home1.a + cen.a) * 0.5), d: r4((home1.d + cen.d) * 0.5) };
+    if (lid === 'A') {
+      var blkA = { a: r4(midVec.a - (c ? 2.0 : 3.5)), d: midVec.d };
+      addSymPair(blkA, c ? [[7.0, 4.0], [6.0, 3.5]] : [[11.0, 5.5], [10.0, 5.0], [9.0, 4.5]], 'ruinL', 'tr');
+      if (!c) {
+        addSymPair({ a: r4(Lc * 0.76), d: r4(Ld * 0.27) }, [[8.0, 4.5], [7.0, 4.0], [6.0, 4.0]], 'ruinL', 'tl');
+        addSymPair({ a: r4(Lc * 0.24), d: r4(Ld * 0.20) }, [[4.5, 4.5], [4.0, 4.0]], 'crater');
+      }
+    } else if (lid === 'B') {
+      // Twin Fortress: Two forward melee staging L-Ruins flanking the Central Courtyard + inner Craters
+      var tfLeft  = { a: r4(Lc * 0.34), d: r4(Ld * 0.34) };
+      var tfRight = { a: r4(Lc * 0.68), d: r4(Ld * 0.30) };
+      addSymPair(tfLeft,  c ? [[7.5, 4.0], [6.5, 3.5]] : [[10.5, 5.0], [9.5, 4.5], [8.5, 4.5]], 'ruinL', 'tr');
+      addSymPair(tfRight, c ? [[6.5, 3.5], [5.5, 3.5]] : [[9.0, 4.5], [8.0, 4.0], [7.0, 4.0]],  'ruinL', 'tl');
+      if (!c) {
+        addSymPair({ a: r4(Lc * 0.16), d: r4(Ld * 0.22) }, [[4.5, 4.5], [4.0, 4.0]], 'crater');
+      }
+    } else {
+      // Shattered Sector: 4 Mid-Flank Obscuring L-Ruins creating tactical crossfire around Crater Expansion Objectives
+      var fl1 = { a: r4((home1.a + exp1.a) * 0.5), d: r4((home1.d + exp1.d) * 0.5) };
+      var fl2 = { a: r4(Lc - fl1.a), d: r4(Ld * 0.27) };
+      addSymPair(fl1, c ? [[6.5, 3.5], [5.5, 3.5]] : [[9.5, 4.5], [8.5, 4.5], [7.5, 4.0]], 'ruinL', 'tr');
+      addSymPair(fl2, c ? [[6.0, 3.5], [5.0, 3.5]] : [[8.5, 4.5], [7.5, 4.0], [6.5, 4.0]], 'ruinL', 'tl');
+    }
 
     return {
-      obj: objLocal.map(toBoardPt),
+      obj: objs.map(function (pt) { return toBoardPt(pt, F); }),
       ruin: out.ruin,
       cra: out.cra,
       lwall: out.lwall,
       wallx: out.wallx,
       wally: out.wally,
+      layoutId: lid,
       gid: g,
       last: null
     };
   }
 
-  /* ---- 3. Official 11th Edition Deployment Maps ---- */
+  /* ---- 5. Register All Official 11th Edition Deployment Maps ---- */
 
-  function defineStripMap(id, name, longEdge, depthFn, passZoneDepth) {
+  function register11eMap(id) {
+    var sp = MAP_SPECS[id];
     regMap(id, {
-      name: name,
+      name: sp.name,
+      longEdge: sp.longEdge,
       describe: function (board) {
-        var B = normBoard(board), z = depthFn(B);
-        var gap = (longEdge ? B.W : B.H) - 2 * z;
-        return name + ' (' + (longEdge ? 'Long' : 'Short') + ' edges, ' + z + '" deep, ' + gap + '" gap)';
+        return sp.describe(getMapFrame(sp.longEdge, board));
       },
       zoneRect: function (p, board) {
-        var B = normBoard(board), z = depthFn(B);
-        return longEdge
-          ? (p === 0 ? [B.W - z, 0, B.W, B.H] : [0, 0, z, B.H])
-          : (p === 0 ? [0, B.H - z, B.W, B.H] : [0, 0, B.W, z]);
+        var F = getMapFrame(sp.longEdge, board);
+        var maxD = sp.p1BoundD(F);
+        var aRange = sp.p1BoundA(F);
+        var localRect = p === 1
+          ? { a0: aRange[0], a1: aRange[1], d0: 0, d1: maxD }
+          : { a0: F.Lc - aRange[1], a1: F.Lc - aRange[0], d0: F.Ld - maxD, d1: F.Ld };
+        var br = toBoardRect(localRect, F);
+        return [br.x0, br.y0, br.x1, br.y1];
       },
       inZone: function (p, x, y, board) {
-        var B = normBoard(board), z = depthFn(B);
-        return longEdge
-          ? (p === 0 ? x > B.W - z : x < z)
-          : (p === 0 ? y > B.H - z : y < z);
+        var F = getMapFrame(sp.longEdge, board);
+        var loc = fromBoardPt(x, y, F);
+        var a = p === 0 ? (F.Lc - loc.a) : loc.a;
+        var d = p === 0 ? (F.Ld - loc.d) : loc.d;
+        if (a < -1e-6 || a > F.Lc + 1e-6 || d < -1e-6 || d > F.Ld + 1e-6) return false;
+        return sp.inP1(a, d, F);
       },
-      generateDefaultTerrain: function (board) {
-        var opts = { longEdgeZones: longEdge };
-        if (passZoneDepth) opts.zoneDepth = depthFn(board);
-        return generateChapterApprovedTerrain(opts, board);
+      distToZone: function (p, x, y, board) {
+        var F = getMapFrame(sp.longEdge, board);
+        var loc = fromBoardPt(x, y, F);
+        var a = p === 0 ? (F.Lc - loc.a) : loc.a;
+        var d = p === 0 ? (F.Ld - loc.d) : loc.d;
+        return distToP1Local(id, a, d, F);
+      },
+      zoneSvgPath: function (p, board) {
+        var F = getMapFrame(sp.longEdge, board);
+        var toSvg = function (a, d) {
+          var la = p === 0 ? (F.Lc - a) : a;
+          var ld = p === 0 ? (F.Ld - d) : d;
+          var bp = toBoardPt({ a: la, d: ld }, F);
+          return r4(bp.x) + ' ' + r4(F.H - bp.y);
+        };
+        return sp.svgP1(F, toSvg);
+      },
+      generateDefaultTerrain: function (board, layoutId) {
+        return generateChapterApprovedTerrain({
+          mapId: id,
+          longEdgeZones: sp.longEdge,
+          layoutId: layoutId || (board && board.layout) || 'A'
+        }, board);
       }
     });
   }
 
-  defineStripMap('han', 'Hammer and Anvil', false, depthShortEdge, false);
-  defineStripMap('dow', 'Dawn of War', true, depthLongEdge, false);
-  defineStripMap('fwd', 'Clash of Patrols', false, depthForward, true);
+  ['dow', 'han', 'tip', 'swp', 'snd', 'cru', 'fwd'].forEach(register11eMap);
 
-  /* ---- 4. Objective Types & Control (11th Edition 14.01) ---- */
+  /* ---- 6. Objective Types & Control (11th Edition 14.01 & 14.02) ---- */
 
   function inRectCheck(p, r) {
     var G = geo();
@@ -393,12 +795,12 @@
     });
   }
 
-  /* ---- 5. Map Dispatch Helpers ---- */
+  /* ---- 7. Map Dispatch Helpers ---- */
 
   function getMap(mapId) {
     if (mapId && typeof mapId === 'object') return mapId;
     var M = WH.maps || {};
-    return M[mapId] || M.han || M.dow || null;
+    return M[mapId] || M.dow || M.han || null;
   }
 
   function zoneRect(mapId, p, board) {
@@ -415,11 +817,28 @@
     return p === 0 ? y > B.H - z : y < z;
   }
 
-  function generateDefaultTerrain(mapId, board) {
+  function distToZone(mapId, p, x, y, board) {
     var mapDef = getMap(mapId), B = normBoard(board);
+    if (mapDef && typeof mapDef.distToZone === 'function') return mapDef.distToZone(p, x, y, B);
+    if (inZone(mapId, p, x, y, B)) return 0;
+    var zr = zoneRect(mapId, p, B);
+    return Math.hypot(Math.max(zr[0] - x, 0, x - zr[2]), Math.max(zr[1] - y, 0, y - zr[3]));
+  }
+
+  function zoneSvgPath(mapId, p, board) {
+    var mapDef = getMap(mapId), B = normBoard(board);
+    if (mapDef && typeof mapDef.zoneSvgPath === 'function') return mapDef.zoneSvgPath(p, B);
+    var zr = zoneRect(mapId, p, B);
+    return 'M ' + zr[0] + ' ' + (B.H - zr[1]) + ' L ' + zr[2] + ' ' + (B.H - zr[1]) +
+      ' L ' + zr[2] + ' ' + (B.H - zr[3]) + ' L ' + zr[0] + ' ' + (B.H - zr[3]) + ' Z';
+  }
+
+  function generateDefaultTerrain(mapId, board, layoutId) {
+    var mapDef = getMap(mapId), B = normBoard(board);
+    var lid = layoutId || B.layout || 'A';
     return mapDef && typeof mapDef.generateDefaultTerrain === 'function'
-      ? mapDef.generateDefaultTerrain(B)
-      : generateChapterApprovedTerrain({ longEdgeZones: false }, B);
+      ? mapDef.generateDefaultTerrain(B, lid)
+      : generateChapterApprovedTerrain({ mapId: String(mapId || 'dow'), layoutId: lid }, B);
   }
 
   function mapLabel(mapId, board) {
@@ -438,9 +857,11 @@
 
   Object.assign((WH.mapsAPI = WH.mapsAPI || {}), {
     BOARD_TIERS: BOARD_TIERS,
+    TERRAIN_LAYOUTS: TERRAIN_LAYOUTS,
     OBJ_MARKER_RADIUS: objMarkerRadius(),
     DEFAULT_CONTROL_RANGE: DEFAULT_CONTROL_RANGE,
     boardForPoints: boardForPoints,
+    listTerrainLayouts: listTerrainLayouts,
     normTerrain: normTerrain,
     ZD: depthShortEdge,
     ZH: depthLongEdge,
@@ -453,6 +874,8 @@
     listMaps: listMaps,
     zoneRect: zoneRect,
     inZone: inZone,
+    distToZone: distToZone,
+    zoneSvgPath: zoneSvgPath,
     generateDefaultTerrain: generateDefaultTerrain,
     toTerrain: toTerrain,
     terrainGroupAt: terrainGroupAt,

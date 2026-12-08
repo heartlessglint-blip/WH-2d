@@ -104,17 +104,30 @@
       }, []);
     };
 
-    /* Legality test: inside board, no overlap with other terrain, and >= 3" from Objectives */
-    var tErr = function (bs, g, s) {
+    var isWallKind = function (k) { return k === 'lwall' || k === 'wallx' || k === 'wally'; };
+    var wallPiecesOf = function (s) {
+      return [].concat(s.lwall || [], s.wallx || [], s.wally || []);
+    };
+
+    /* 11e Legality (14.01): Terrain Areas (ruin/cra) may contain Objectives (Terrain Objectives); solid walls stay >= 1" clear of Objective pins */
+    var tErr = function (bs, g, s, kind) {
       if (bs.some(function (b) { return b.x0 < -1e-9 || b.x1 > W + 1e-9 || b.y0 < -1e-9 || b.y1 > H + 1e-9; })) {
         return 'That would push the piece off the board.';
       }
       var existing = allT(s);
-      if (bs.some(function (b) { return existing.some(function (q) { return q.g !== g && hit(b, q); }); })) {
+      var wallK = isWallKind(kind);
+      if (bs.some(function (b) {
+        return existing.some(function (q) {
+          if (q.g === g) return false;
+          if (wallK && q.k === 'ruin') return false;
+          if (kind === 'ruin' && isWallKind(q.k)) return false;
+          return hit(b, q);
+        });
+      })) {
         return 'That would overlap other terrain.';
       }
-      if (bs.some(function (b) { return (s.obj || []).some(function (o) { return rO(o, b) < 3 - 1e-9; }); })) {
-        return 'That would overlap an Objective Marker (3 Unit radius).';
+      if (wallK && bs.some(function (b) { return (s.obj || []).some(function (o) { return rO(o, b) < 1.0 - 1e-9; }); })) {
+        return 'Solid walls must stay at least 1" clear of Objective Marker pins.';
       }
       return '';
     };
@@ -126,8 +139,8 @@
       if ((s.obj || []).some(function (o, j) { return j !== i && dist2D(o, p) < 6 - 1e-9; })) {
         return 'Objectives must be at least 6 Units apart.';
       }
-      if (allT(s).some(function (q) { return rO(p, q) < 3 - 1e-9; })) {
-        return 'An Objective cannot overlap terrain.';
+      if (wallPiecesOf(s).some(function (q) { return rO(p, q) < 1.0 - 1e-9; })) {
+        return 'An Objective pin cannot sit within 1" of a solid wall (placing inside a Ruin or Crater footprint makes a 11e Terrain Objective!).';
       }
       return '';
     };
@@ -155,7 +168,7 @@
             ? [{ x0: x - 3, y0: y - 3, x1: x - 3 + TH, y1: y + 3 }, { x0: x - 3, y0: y - 3, x1: x + 3, y1: y - 3 + TH }]
             : [{ x0: x - 2, y0: y - 2, x1: x + 2, y1: y + 2 }];
       var g = (mb.gid || 0) + 1;
-      var w = tErr(bs, g, mb);
+      var w = tErr(bs, g, mb, k);
       if (w) { setMsg('Terrain (' + (L ? 'L-shape in a 6 \u00d7 6 box, 1.5 thick' : '4 \u00d7 4') + '): ' + w); return; }
       var patch = { gid: g, last: { k: k, g: g } };
       patch[k] = (mb[k] || []).concat(bs.map(function (b) { return Object.assign({}, b, { g: g }); }));
@@ -201,7 +214,7 @@
         setMsg('That change would make the piece too small.');
         return;
       }
-      var w = tErr(nr, lg.g, mb);
+      var w = tErr(nr, lg.g, mb, k);
       if (w) { setMsg(w); return; }
       var patch = {};
       patch[k] = mb[k].map(function (r) { return r.g === lg.g ? nr[gr.indexOf(r)] : r; });
@@ -232,7 +245,7 @@
       var nV = Object.assign({}, V, { x0: vxPair[0], x1: vxPair[1], y0: vyPair[0], y1: vyPair[1] });
       var nB = Object.assign({}, B, { x0: bxPair[0], x1: bxPair[1], y0: byPair[0], y1: byPair[1] });
       var nr = gr.map(function (r) { return r === V ? nV : nB; });
-      var w = tErr(nr, lg.g, mb);
+      var w = tErr(nr, lg.g, mb, k);
       if (w) { setMsg(w); return; }
       var patch = {};
       patch[k] = mb[k].map(function (r) { return r.g === lg.g ? nr[gr.indexOf(r)] : r; });
@@ -278,8 +291,17 @@
       var nr = (b[h.k] || []).map(function (r) {
         return r.g === h.g ? Object.assign({}, r, { x0: r.x0 + dx, x1: r.x1 + dx, y0: r.y0 + dy, y1: r.y1 + dy }) : r;
       });
-      var w = tErr(nr.filter(function (r) { return r.g === h.g; }), h.g, b);
-      return w ? { w: w } : { t: nr };
+      var w = tErr(nr.filter(function (r) { return r.g === h.g; }), h.g, b, h.k);
+      if (w) return { w: w };
+      var linkedLw = null;
+      if (h.k === 'ruin' && (b.lwall || []).some(function (lw) { return lw.g === h.g; })) {
+        linkedLw = b.lwall.map(function (r) {
+          return r.g === h.g ? Object.assign({}, r, { x0: r.x0 + dx, x1: r.x1 + dx, y0: r.y0 + dy, y1: r.y1 + dy }) : r;
+        });
+        var wLw = tErr(linkedLw.filter(function (r) { return r.g === h.g; }), h.g, b, 'lwall');
+        if (wLw) return { w: wLw };
+      }
+      return { t: nr, lw: linkedLw };
     };
 
     var mmove = function (e) {
@@ -303,6 +325,7 @@
         if (h.k === 'obj') return Object.assign({}, m, { obj: res.r.o });
         var patch = {};
         patch[h.k] = res.r.t;
+        if (res.r.lw) patch.lwall = res.r.lw;
         return Object.assign({}, m, patch);
       });
       setMsg('');
@@ -310,14 +333,25 @@
 
     var mup = function () { mdr.current = null; };
 
-    var loadDefaultLayout = function () {
+    var layoutPresets = (WH.mapsAPI && typeof WH.mapsAPI.listTerrainLayouts === 'function')
+      ? WH.mapsAPI.listTerrainLayouts()
+      : [
+          { id: 'A', shortName: 'Layout A (Balanced)' },
+          { id: 'B', shortName: 'Layout B (Melee Lanes)' },
+          { id: 'C', shortName: 'Layout C (Combined Arms)' }
+        ];
+    var curLayoutId = String(mb.layoutId || cfg.layout || 'A').toUpperCase();
+
+    var loadDefaultLayout = function (layoutIdArg) {
+      var lid = String(typeof layoutIdArg === 'string' ? layoutIdArg : (cfg.layout || 'A')).toUpperCase();
       var mapDef = (WH.maps && WH.maps[cfg.map]) || (WH.maps && WH.maps.dow);
       var generated = mapDef && typeof mapDef.generateDefaultTerrain === 'function'
-        ? mapDef.generateDefaultTerrain(board)
+        ? mapDef.generateDefaultTerrain(board, lid)
         : (WH.mapsAPI && typeof WH.mapsAPI.generateDefaultTerrain === 'function'
-            ? WH.mapsAPI.generateDefaultTerrain(cfg.map, board)
+            ? WH.mapsAPI.generateDefaultTerrain(cfg.map, board, lid)
             : { obj: [], ruin: [], cra: [], wallx: [], wally: [], lwall: [], gid: 0, last: null });
-      setMb(Object.assign({}, generated, { tool: mb.tool, L: mb.L, LT: mb.LT }));
+      if (actions.setCfg && cfg.layout !== lid) actions.setCfg(Object.assign({}, cfg, { layout: lid }));
+      setMb(Object.assign({}, generated, { layoutId: lid, mapKey: cfg.map + '|' + W + 'x' + H, tool: mb.tool, L: mb.L, LT: mb.LT }));
       setMsg('');
     };
 
@@ -334,7 +368,7 @@
       : (so >= 0 ? 'Objective ' + (so + 1) : 'Nothing selected. Click a piece on the board.');
 
     return html`<div>
-      ${S().renderHeader ? S().renderHeader(html`1 Setup \u203a 2 Roll-off \u203a <b>3 Map Builder</b> \u203a 4 Deployment`, state, actions) : null}
+      ${S().renderHeader ? S().renderHeader(html`1 Setup \u203a <b>2 Map Builder</b> \u203a 3 Deployment Roll-off \u203a 4 Deployment`, state, actions) : null}
       ${S().renderGlobalModals ? S().renderGlobalModals(params, false) : null}
       <div className="wrap" style=${{ gridTemplateColumns: 'minmax(0,1fr) 300px' }}>
         <div>
@@ -342,9 +376,19 @@
             onClick=${put} onPointerDown=${mdown} onPointerMove=${mmove} onPointerUp=${mup} onPointerCancel=${mup}
             role="img" aria-label="Map builder">
             ${[0, 1].map(function (p) {
+              var col = p ? '#c8432b' : '#2b62c9';
+              var dPath = WH.mapsAPI && typeof WH.mapsAPI.zoneSvgPath === 'function'
+                ? WH.mapsAPI.zoneSvgPath(cfg.map, p, board)
+                : null;
+              if (dPath) {
+                return html`<g key=${'z' + p} pointerEvents="none">
+                  <path d=${dPath} fill=${col} opacity=".15"/>
+                  <path d=${dPath} fill="none" stroke=${col} strokeOpacity=".4" strokeWidth=".18" strokeDasharray=".7 .4"/>
+                </g>`;
+              }
               var r = resolveZoneRect(cfg.map, p, board);
               return html`<rect key=${'z' + p} x=${r[0]} y=${H - r[3]} width=${r[2] - r[0]} height=${r[3] - r[1]}
-                fill=${p ? '#c8432b' : '#2b62c9'} opacity=".16"/>`;
+                fill=${col} opacity=".16"/>`;
             })}
             ${Array.from({ length: W + 1 }, function (_, i) {
               return html`<line key=${'v' + i} x1=${i} y1="0" x2=${i} y2=${H} stroke="var(--grid)" strokeWidth=${i % 10 ? 0.04 : 0.12}/>`;
@@ -370,10 +414,23 @@
                 return acc;
               }, [])}
             ${(mb.obj || []).map(function (o, i) {
+              var mbT = { ruin: mb.ruin || [], crater: mb.cra || [] };
+              var toGrp = WH.mapsAPI && typeof WH.mapsAPI.terrainGroupAt === 'function'
+                ? (WH.mapsAPI.terrainGroupAt(o, mbT.ruin) || WH.mapsAPI.terrainGroupAt(o, mbT.crater))
+                : null;
               return html`<g key=${'o' + i} pointerEvents="none">
-                <circle cx=${o.x} cy=${H - o.y} r="3" fill="var(--mute)" opacity=".3"
-                  stroke=${so === i ? 'var(--ok)' : 'var(--ink)'} strokeWidth=${so === i ? 0.4 : 0.15} strokeDasharray=".5 .3"/>
-                <text x=${o.x} y=${H - o.y + 0.5} fontSize="1.5" textAnchor="middle" fill="var(--ink)">${i + 1}</text>
+                ${toGrp
+                  ? html`<g>
+                      ${toGrp.map(function (tr, ti) {
+                        return html`<rect key=${'mto_' + i + '_' + ti} x=${tr.x0} y=${H - tr.y1} width=${tr.x1 - tr.x0} height=${tr.y1 - tr.y0}
+                          fill="#f2c94c" fillOpacity=".1" stroke=${so === i ? 'var(--ok)' : '#f2c94c'} strokeWidth=${so === i ? 0.35 : 0.22} strokeDasharray=".55 .3"/>`;
+                      })}
+                      <circle cx=${o.x} cy=${H - o.y} r="1.15" fill="var(--panel)" opacity=".9"
+                        stroke=${so === i ? 'var(--ok)' : '#f2c94c'} strokeWidth=${so === i ? 0.35 : 0.22}/>
+                    </g>`
+                  : html`<circle cx=${o.x} cy=${H - o.y} r="3" fill="var(--mute)" opacity=".3"
+                      stroke=${so === i ? 'var(--ok)' : 'var(--ink)'} strokeWidth=${so === i ? 0.4 : 0.15} strokeDasharray=".5 .3"/>`}
+                <text x=${o.x} y=${H - o.y + 0.5} fontSize="1.4" fontWeight="700" textAnchor="middle" fill="var(--ink)">${i + 1}</text>
               </g>`;
             })}
           </svg>
@@ -381,8 +438,21 @@
 
         <div className="panel">
           <h2>Map Builder</h2>
+          <div className="step" style=${{ marginBottom: '8px' }}>
+            <b>11e Chapter Approved Presets</b>
+            <div className="btns" style=${{ marginTop: '4px' }}>
+              ${layoutPresets.map(function (lp) {
+                return html`<button key=${lp.id} className=${curLayoutId === lp.id && mb.obj.length === 5 ? 'go' : ''}
+                  onClick=${function () { loadDefaultLayout(lp.id); }}>
+                  ${lp.shortName || ('Layout ' + lp.id)}
+                </button>`;
+              })}
+            </div>
+            <small className="mute">All 3 presets are 180\u00b0 symmetric, block Home-to-Home sniping, and place all 5 Objectives on Terrain Areas (14.01 Terrain Objectives).</small>
+          </div>
+
           <p className="mute">
-            Pick a tool, then click empty ground to place its centre. <b>Click any placed piece or Objective to select it, and drag it to move it</b> on the 0.5-Unit grid (it cannot leave the board or overlap other terrain or Objectives; Objectives stay 6 Units apart). Terrain is 4 \u00d7 4 Units, straight walls 6 \u00d7 1, and L-shapes fit a 6 \u00d7 6 box with arms 1.5 Units thick. Shaded zones are the deployment zones.
+            Pick a tool, then click the board to place or <b>drag any piece / Objective</b> on the 0.5" grid. Objectives placed inside a Ruin or Crater become <b>11e Terrain Objectives</b> (gold dashed border); solid walls stay \u2265 1" clear of Objective pins.
           </p>
 
           ${TK.map(function (k) {
@@ -422,13 +492,13 @@
 
           <div className="btns">
             <button disabled=${!(mb[uk] && mb[uk].length)} onClick=${undo}>Undo last</button>
-            <button onClick=${loadDefaultLayout}>Load default layout</button>
+            <button onClick=${function () { loadDefaultLayout(curLayoutId); }}>Reset Layout ${curLayoutId}</button>
             <button onClick=${clearLayout}>Clear</button>
           </div>
 
           ${msg ? html`<p className="bad sans" style=${{ fontSize: 13 }}>${msg}</p>` : null}
           <button className="go" disabled=${!ok} onClick=${function () { if (actions.confirmMap) actions.confirmMap(); }}>
-            Confirm map and begin deployment
+            Confirm map and roll for deployment
           </button>
         </div>
       </div>

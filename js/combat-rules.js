@@ -543,6 +543,7 @@
 
   function clampA(R, c, w, lb, indMode) {
     var kw = (w && w.kw) || '', kx = (R && R.kx) || '';
+    var isOw = !!(R.ow || (c && c.ow));
     var isInd = !!(c && c.kind === 'shoot' && (/\bIND\b/.test(kw) || /\bIND\b/.test(kx)));
     var mode = indMode || R.indMode || (isInd ? (!lb ? 'direct' : ((R.indSpotted || (c && c.indSpotted)) ? 'spotted' : 'blind')) : null);
     var indAct = mode === 'spotted' || mode === 'blind';
@@ -551,6 +552,16 @@
     var effAp = R.ap != null ? R.ap : Math.abs((w && w.AP) || 0);
     var sn = R.sv != null ? Math.min(R.sv + effAp, R.inv != null ? R.inv : 9) : R.sn;
     var snG = R.mk ? (R.sv != null ? Math.min(R.sv + effAp, Math.min(4, R.tGg ? 6 : 9)) : R.snG) : sn;
+    var chList = Array.isArray(R.ch) ? R.ch.slice() : [];
+    if (isOw && !R.tor) {
+      var hadCritFx = !!(R.lh || R.sh || R.shd);
+      var hadHitRR = !!(R.r1 || R.rha);
+      if (hadCritFx || hadHitRR) {
+        chList.push(['bad', 'Snap Shooting (15.09): Fire Overwatch hits cannot be Critical Hits' +
+          (hadCritFx ? ' (Lethal/Sustained Hits disabled)' : '') +
+          (hadHitRR ? ' and Hit rolls cannot be re-rolled' : '') + '.']);
+      }
+    }
 
     return Object.assign({}, R, {
       hm: Math.max(-1, Math.min(1, (R.hm || 0) + (R.cvInHm && R.cv ? R.cv : 0))),
@@ -563,8 +574,13 @@
       indMode: mode,
       indBlind: indAct,
       indFailMax: mode === 'blind' ? 5 : (mode === 'spotted' ? 3 : 1),
-      r1: indAct ? false : !!R.r1,
-      rha: indAct ? false : !!R.rha
+      r1: (indAct || isOw) ? false : !!R.r1,
+      rha: (indAct || isOw) ? false : !!R.rha,
+      lh: isOw ? false : !!R.lh,
+      sh: isOw ? 0 : (R.sh || 0),
+      shd: isOw ? false : !!R.shd,
+      noCritHit: isOw ? true : !!R.noCritHit,
+      ch: chList
     });
   }
 
@@ -597,7 +613,7 @@
     var models = (u.models || [])
       .filter(function (m) { return modelHasWeapon(u, m, w); })
       .map(function (m) { return { m: m, d: minDistToModels(m, tPlaced, G), b: 0, mt: 0 }; })
-      .filter(function (x) { return isMelee ? G.eligM(u, x.m, tPlaced) : (x.d <= w.R && (hasInd || G.mSeeU(x.m, t, ct, terrain))); });
+      .filter(function (x) { return isMelee ? G.eligM(u, x.m, tPlaced) : (x.d <= w.R && ((!c.ow && hasInd) || G.mSeeU(x.m, t, ct, terrain))); });
 
     var lb = isShoot && !G.los(u, t, ct, terrain);
     var indSpotted = !!(isShoot && hasInd && lb && !(u.mv && u.mv.moved) && C.units.some(function (z) {
@@ -725,11 +741,12 @@
     var hitsToWound = 1, lethalWounds = 0;
     if (!a.tor) {
       var pH0 = p6(function (v) { return hitOk(v, a, w); });
-      var pCritH0 = p6(function (v) { return v >= (a.critHit || 6) && hitOk(v, a, w); });
-      var pRRH = a.rha ? (1 - pH0) : (a.r1 ? (1 / 6) : 0);
-      var effHit = pH0 + pRRH * pH0, effCritH = pCritH0 + pRRH * pCritH0;
-      lethalWounds = a.lh ? effCritH : 0;
-      hitsToWound = Math.max(0, effHit - lethalWounds) + effCritH * (a.shd ? 2 : (a.sh || 0));
+      var noCrit = !!(a.ow || a.noCritHit);
+      var pCritH0 = noCrit ? 0 : p6(function (v) { return v >= (a.critHit || 6) && hitOk(v, a, w); });
+      var pRRH = a.ow ? 0 : (a.rha ? (1 - pH0) : (a.r1 ? (1 / 6) : 0));
+      var effHit = pH0 + pRRH * pH0, effCritH = noCrit ? 0 : (pCritH0 + pRRH * pCritH0);
+      lethalWounds = (!noCrit && a.lh) ? effCritH : 0;
+      hitsToWound = Math.max(0, effHit - lethalWounds) + (noCrit ? 0 : effCritH * (a.shd ? 2 : (a.sh || 0)));
     }
     var pW0 = p6(function (v) { return wndOk(v, a); });
     var pCritW0 = p6(function (v) { return v >= (a.anti ? Math.min(6, a.anti) : 6) && wndOk(v, a); });
@@ -890,6 +907,73 @@
     });
   }
 
+  /* ---- 11e Unified Fire Overwatch Salvo Builder (15.08, 15.09, 18.08, 24.07) ---- */
+
+  function overwatchWeapons11e(u, t, ctx) {
+    if (!u || !t || u.status !== 'placed' || t.status !== 'placed') return [];
+    var G = geo(), C = normCtx(ctx);
+    var uPlaced = placedOf(u), tPlaced = placedOf(t);
+    if (!uPlaced.length || !tPlaced.length) return [];
+    if (/Titanic/i.test(u.kw || '') || u.bs) return [];
+    if (eng(u, C) || eng(t, C)) return [];
+    if (edU(u, t, C) > 24 + 1e-9) return [];
+    if (G.los && !G.los(u, t, C.tNo, C.terrain)) return [];
+
+    // 18.08 Firing Deck only works in your own Shooting Phase: use WPb(u) (unit's own ranged weapons only)
+    var ownRanged = WPb(u).filter(function (w) {
+      if (w.t !== 'r' || !usable(w)) return false;
+      var firing = uPlaced.filter(function (m) {
+        return modelHasWeapon(u, m, w) &&
+          minDistToModels(m, tPlaced, G) <= w.R + 1e-9 &&
+          (!G.mSeeU || G.mSeeU(m, t, C.tNo, C.terrain));
+      });
+      if (!firing.length) return false;
+      return tgts(u, w, C).some(function (z) { return z.t.id === t.id && z.d <= 24 + 1e-9; });
+    });
+    if (!ownRanged.length) return [];
+
+    // 24.07 Close-Quarters/Pistol exclusion for non-Vehicle/Monster models
+    if (/Vehicle|Monster/i.test(u.kw || '')) return ownRanged;
+    var nonPis = ownRanged.filter(function (w) { return !hasKw(w.kw, 'PIS'); });
+    var pis = ownRanged.filter(function (w) { return hasKw(w.kw, 'PIS'); });
+    if (!nonPis.length) return pis;
+    if (!pis.length) return nonPis;
+
+    var nonPisModelIds = new Set();
+    nonPis.forEach(function (w) {
+      uPlaced.forEach(function (m) { if (modelHasWeapon(u, m, w)) nonPisModelIds.add(m.id); });
+    });
+    var disjointPis = pis.filter(function (w) {
+      return uPlaced.every(function (m) { return !modelHasWeapon(u, m, w) || !nonPisModelIds.has(m.id); });
+    });
+    if (disjointPis.length === pis.length) return nonPis.concat(pis);
+
+    var scoreSet = function (ws) {
+      return ws.reduce(function (sum, w) {
+        return sum + expDmg({ kind: 'shoot', uid: u.id, w: w, tid: t.id, by: u.p, ow: true }, C);
+      }, 0);
+    };
+    var optPrimary = nonPis.concat(disjointPis);
+    return scoreSet(pis) > scoreSet(optPrimary) + 1e-6 ? pis : optPrimary;
+  }
+
+  function buildOverwatchChain11e(u, t, ctx) {
+    var ws = overwatchWeapons11e(u, t, ctx);
+    return ws.map(function (w, idx) {
+      return {
+        kind: 'shoot',
+        uid: u.id,
+        w: w,
+        tid: t.id,
+        by: u.p,
+        ow: true,
+        owSub: idx > 0,
+        salvoIdx: idx,
+        salvoTotal: ws.length
+      };
+    });
+  }
+
   /* ---- Movement, Disembark, Tunnels, Spore Mines & Reserves ---- */
 
   function Mof(u, ctx) {
@@ -1000,7 +1084,6 @@
             ? 'M ' + Mof(u, C) + ' + Advance roll ' + u.mv.adv + (mvMod.advanceBonus ? ' + ' + mvMod.advanceBonus : '')
             : 'M ' + Mof(u, C)) + ').';
       }
-      if (/Vehicle/.test(u.kw || '') && !sky && G.inRuin(movedM, T)) return m.n + ' (a Vehicle) cannot end its move Inside a Ruin.';
       if (C.all.some(function (o) { return o.placed !== false && ids.indexOf(o.id) < 0 && G.ovl(o, movedM); })) return m.n + ' would overlap another model.';
       if (C.all.some(function (o) { return o.p !== u.p && o.placed !== false && G.inER(o, movedM); })) {
         if (u.mv.type === 'Fall Back') return m.n + ' must end outside 2" Engagement Range of every enemy to Fall Back.';
@@ -1020,7 +1103,6 @@
       var at = ' at ' + Math.round(Q.a) + '\u00b0 while rotating.';
       if (!inBoardCheck(Q, B)) return m.n + ' would leave the board' + at;
       if (G.hitW(Q, Q, Q, T)) return m.n + ' would clip a wall' + at;
-      if (/Vehicle/.test(u.kw || '') && G.inRuin(Q, T)) return m.n + ' (a Vehicle) would pass through a Ruin' + at;
       if (C.all.some(function (o) { return o.placed !== false && !ownIds.has(o.id) && G.ovl(o, Q); })) return m.n + ' would hit another model' + at;
     }
     return '';
@@ -1050,7 +1132,6 @@
       var sl = s.tid && s.d0 <= G.ENGAGEMENT_RANGE + 1e-9 && d <= 1 + 1e-9 && en <= G.ENGAGEMENT_RANGE + 1e-9;
       if (!sl) return m.n + ' must end closer to its closest enemy model (' + ((o && o.n) || 'target') + '), or slide up to 1 Unit staying within 2" Engagement Range.';
     }
-    if (/Vehicle/.test(u.kw || '') && G.inRuin(movedM, T)) return m.n + ' (a Vehicle) cannot end Inside a Ruin.';
     if ((oth || []).some(function (z) { return z.placed !== false && G.ovl(z, movedM); })) return m.n + ' would overlap another model.';
     if (blockers(u, C).some(function (z) { return G.blkSeg(s, n, m, z); })) return m.n + ' cannot move through an enemy model.';
     return '';
@@ -1251,7 +1332,6 @@
 
     if (!inBoardCheck(P, B, r)) return 'Off the board';
     if (G.hitW(P, P, Q || r, T)) return 'Cannot arrive inside a wall (Ruins)';
-    if (Q && /Vehicle/.test(u.kw || '') && G.inRuin(Q, T)) return 'Vehicles cannot arrive Inside a Ruin';
     if (C.all.some(function (o) { return o.placed !== false && G.ovl(o, P); })) return 'Overlaps another model';
 
     var isDS = hasDeepStrike11e(u, C);
@@ -1300,11 +1380,19 @@
     var Q = G.isR(S) ? Object.assign({}, S, { x: x, y: y }) : null, P = Q || { x: x, y: y, r: rad };
     if (!inBoardCheck(P, B, rad)) return 'Off the board';
     if (G.hitW(P, P, Q || rad, T)) return 'Cannot deploy inside a wall (Ruins)';
-    if (/Vehicle/.test(kw || '') && G.inRuin(P, T)) return 'Vehicles cannot deploy Inside a Ruin';
     if (M.inZone && M.inZone(map, 1 - p, x, y, B)) return 'Infiltrators cannot deploy inside opponent\u2019s deployment zone';
-    var zr = M.zoneRect ? M.zoneRect(map, 1 - p, B) : [0, 0, 0, 0];
-    var oppBox = { x0: zr[0], y0: zr[1], x1: zr[2], y1: zr[3] };
-    var dZone = Q ? G.polyD(G.corners(Q), G.box(oppBox)) : Math.max(0, G.rD(oppBox, { x: x, y: y }) - rad);
+    var dZone;
+    if (M.distToZone) {
+      if (Q) {
+        dZone = Math.min.apply(null, G.corners(Q).map(function (c) { return M.distToZone(map, 1 - p, c.x, c.y, B); }));
+      } else {
+        dZone = Math.max(0, M.distToZone(map, 1 - p, x, y, B) - rad);
+      }
+    } else {
+      var zr = M.zoneRect ? M.zoneRect(map, 1 - p, B) : [0, 0, 0, 0];
+      var oppBox = { x0: zr[0], y0: zr[1], x1: zr[2], y1: zr[3] };
+      dZone = Q ? G.polyD(G.corners(Q), G.box(oppBox)) : Math.max(0, G.rD(oppBox, { x: x, y: y }) - rad);
+    }
     if (dZone <= 8 + 1e-9) return 'Infiltrators must deploy more than 8" from opponent\u2019s deployment zone (24.20)';
     if (C.all.some(function (m) { return m.placed !== false && m.p !== p && G.ed(m, P) <= 8 + 1e-9; })) {
       return 'Infiltrators must deploy more than 8" from all enemy models (24.20)';
@@ -1473,7 +1561,6 @@
 
     if (!inBoardCheck(movedM, B, rad)) return m.n + ' would leave the board.';
     if (G.hitW(movedM, movedM, G.isR(m) ? movedM : rad, T)) return m.n + ' cannot end inside a wall.';
-    if (/Vehicle/.test(u.kw || '') && !cd.sky && G.inRuin(movedM, T)) return m.n + ' (a Vehicle) cannot end Inside a Ruin.';
 
     var otherUnitModels = (u.models || []).filter(function (q) { return q.id !== m.id && q.placed !== false; });
     var otherModels = cd.staticOtherModels.concat(otherUnitModels);
@@ -1556,7 +1643,6 @@
     var validSpot = function (pt) {
       var M = Object.assign({}, m, { x: pt.x, y: pt.y });
       if (!inBoardCheck(M, B, rad) || G.hitW(M, M, G.isR(m) ? M : rad, T)) return null;
-      if (/Vehicle/.test(u.kw || '') && !cd.sky && G.inRuin(M, T)) return null;
       if (allOtherModels.some(function (o) { return G.ovl(o, M); })) return null;
       if (cd.nonTargetEnemyModels.some(function (ne) { return G.inER(M, ne); })) return null;
       if (!cd.targetUnits.some(function (tu0) {
@@ -1843,6 +1929,7 @@
     hitOk: hitOk, wndOk: wndOk, clampA: clampA, calcAtk: calcAtk, expA: expA, expDmg: expDmg, seq: seq,
     resolveHazardRolls11e: resolveHazardRolls11e, applyDamagePackets11e: applyDamagePackets11e,
     cant: cant, tgtsB: tgtsB, tgts: tgts,
+    overwatchWeapons11e: overwatchWeapons11e, buildOverwatchChain11e: buildOverwatchChain11e,
     Mof: Mof, maxMv: maxMv, eng: eng, engU: engU, hasM: hasM, blockers: blockers,
     moveCheck: moveCheck, rotSweep: rotSweep, pileErr: pileErr, canUnitAdvance11e: canUnitAdvance11e,
     disMode11e: disMode11e, disembarkWhy: disembarkWhy,

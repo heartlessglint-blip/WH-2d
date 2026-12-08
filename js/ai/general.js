@@ -245,24 +245,141 @@
     return (C.terrain.obj || []).map(function () { return { oc: [0, 0], det: [[], []], h: null, sticky: false }; });
   }
 
+  var _zoneFrameCache = {};
+
+  function ptInDeployZone(mapId, p, x, y, B, pad) {
+    var r = pad != null ? pad : 0;
+    var check = function (qx, qy) {
+      if (M.inZone) return !!M.inZone(mapId, p, qx, qy, B);
+      var zr = M.zoneRect ? M.zoneRect(mapId, p, B) : [0, 0, B.W, B.H];
+      return qx >= zr[0] - 1e-6 && qx <= zr[2] + 1e-6 && qy >= zr[1] - 1e-6 && qy <= zr[3] + 1e-6;
+    };
+    if (!check(x, y)) return false;
+    if (r <= 0) return true;
+    return check(x - r, y) && check(x + r, y) && check(x, y - r) && check(x, y + r);
+  }
+
+  function zoneFrameOf(C, playerIdx) {
+    var p = playerIdx != null ? playerIdx : C.p;
+    var B = C.board || { W: 44, H: 60 };
+    var mapId = (C.cfg && C.cfg.map) || 'dow';
+    var key = mapId + '|' + p + '|' + B.W + 'x' + B.H;
+    if (_zoneFrameCache[key]) return _zoneFrameCache[key];
+
+    var zr = M.zoneRect ? M.zoneRect(mapId, p, B) : [0, 0, B.W, B.H];
+    var ozr = M.zoneRect ? M.zoneRect(mapId, 1 - p, B) : [0, 0, B.W, B.H];
+    var margin = 2.0;
+    var pts = [];
+    for (var x = Math.max(margin, zr[0] + 0.75); x <= Math.min(B.W - margin, zr[2] - 0.75) + 1e-6; x += 1.5) {
+      for (var y = Math.max(margin, zr[1] + 0.75); y <= Math.min(B.H - margin, zr[3] - 0.75) + 1e-6; y += 1.5) {
+        if (ptInDeployZone(mapId, p, x, y, B, 0.85)) {
+          pts.push({ x: Math.round(x * 2) / 2, y: Math.round(y * 2) / 2 });
+        }
+      }
+    }
+    if (!pts.length) {
+      pts.push({ x: (zr[0] + zr[2]) / 2, y: (zr[1] + zr[3]) / 2 });
+    }
+
+    var oppPts = [];
+    for (var ox = Math.max(1.0, ozr[0] + 0.75); ox <= Math.min(B.W - 1.0, ozr[2] - 0.75) + 1e-6; ox += 2.0) {
+      for (var oy = Math.max(1.0, ozr[1] + 0.75); oy <= Math.min(B.H - 1.0, ozr[3] - 0.75) + 1e-6; oy += 2.0) {
+        if (ptInDeployZone(mapId, 1 - p, ox, oy, B, 0)) oppPts.push({ x: ox, y: oy });
+      }
+    }
+    if (!oppPts.length) {
+      oppPts.push({ x: (ozr[0] + ozr[2]) / 2, y: (ozr[1] + ozr[3]) / 2 });
+    }
+
+    var myCx = pts.reduce(function (s, q) { return s + q.x; }, 0) / pts.length;
+    var myCy = pts.reduce(function (s, q) { return s + q.y; }, 0) / pts.length;
+    var opCx = oppPts.reduce(function (s, q) { return s + q.x; }, 0) / oppPts.length;
+    var opCy = oppPts.reduce(function (s, q) { return s + q.y; }, 0) / oppPts.length;
+
+    var dMin = 1e9, dMax = 0;
+    pts.forEach(function (q) {
+      var best = 1e9;
+      for (var i = 0; i < oppPts.length; i++) {
+        var d = Math.hypot(q.x - oppPts[i].x, q.y - oppPts[i].y);
+        if (d < best) best = d;
+      }
+      q.dOpp = best;
+      if (best < dMin) dMin = best;
+      if (best > dMax) dMax = best;
+    });
+    var dSpan = Math.max(1.0, dMax - dMin);
+
+    var dx = opCx - myCx, dy = opCy - myCy;
+    var L = Math.hypot(dx, dy) || 1.0;
+    var fx = dx / L, fy = dy / L;
+    var lx = -fy, ly = fx;
+
+    var lMin = 1e9, lMax = -1e9;
+    pts.forEach(function (q) {
+      q.depth01 = 1.0 - (q.dOpp - dMin) / dSpan;
+      q.lat = (q.x - myCx) * lx + (q.y - myCy) * ly;
+      if (q.lat < lMin) lMin = q.lat;
+      if (q.lat > lMax) lMax = q.lat;
+    });
+    var lSpan = Math.max(1.0, lMax - lMin);
+    pts.forEach(function (q) {
+      q.lat01 = (q.lat - lMin) / lSpan;
+    });
+
+    var frame = {
+      zr: zr, pts: pts, oppPts: oppPts,
+      cx: myCx, cy: myCy, opCx: opCx, opCy: opCy,
+      fx: fx, fy: fy, lx: lx, ly: ly,
+      dMin: dMin, dMax: dMax, dSpan: dSpan,
+      lMin: lMin, lMax: lMax, lSpan: lSpan
+    };
+    _zoneFrameCache[key] = frame;
+    return frame;
+  }
+
+  function homeObjForPlayer(C, p) {
+    var objs = (C.terrain && C.terrain.obj) || [];
+    if (!objs.length) return null;
+    var zf = zoneFrameOf(C, p);
+    var B = C.board || { W: 44, H: 60 };
+    var mapId = (C.cfg && C.cfg.map) || 'dow';
+    return objs.reduce(function (best, o) {
+      var inZ = ptInDeployZone(mapId, p, o.x, o.y, B, 0);
+      var sc = (inZ ? 0 : 200) + Math.hypot(o.x - zf.cx, o.y - zf.cy);
+      if (!best || sc < best.sc) return { o: o, sc: sc };
+      return best;
+    }, null).o;
+  }
+
   function homeObj(ctx) {
     var C = normCtx(ctx);
-    var zr = M.zoneRect(C.cfg.map, C.p, C.board);
-    var c = { x: (zr[0] + zr[2]) / 2, y: (zr[1] + zr[3]) / 2 };
-    return (C.terrain.obj || []).reduce(function (b, o) {
-      return !b || G.dist(o, c) < G.dist(b, c) ? o : b;
-    }, null);
+    return homeObjForPlayer(C, C.p);
+  }
+
+  function nmlObjectives(ctx) {
+    var C = normCtx(ctx);
+    var objs = (C.terrain && C.terrain.obj) || [];
+    if (!objs.length) return [];
+    var myH = homeObjForPlayer(C, C.p);
+    var opH = homeObjForPlayer(C, 1 - C.p);
+    var zf = zoneFrameOf(C, C.p);
+    var nml = objs.filter(function (o) { return o !== myH && o !== opH; });
+    if (!nml.length) nml = objs.filter(function (o) { return o !== myH; });
+    return nml.slice().sort(function (a, b) {
+      var la = (a.x - zf.cx) * zf.lx + (a.y - zf.cy) * zf.ly;
+      var lb = (b.x - zf.cx) * zf.lx + (b.y - zf.cy) * zf.ly;
+      return la - lb;
+    });
   }
 
   function mids(ctx) {
     var C = normCtx(ctx);
-    var h = homeObj(C);
-    var zr = M.zoneRect(C.cfg.map, C.p, C.board);
-    var c = { x: (zr[0] + zr[2]) / 2, y: (zr[1] + zr[3]) / 2 };
-    return (C.terrain.obj || [])
-      .filter(function (o) { return o !== h; })
-      .sort(function (a, b) { return G.dist(a, c) - G.dist(b, c); })
-      .slice(0, 2);
+    var nml = nmlObjectives(C);
+    if (nml.length <= 2) return nml;
+    // Return flank NML objectives before dead-center so deployment & staging naturally spread wide
+    var ordered = [nml[0], nml[nml.length - 1]];
+    for (var i = 1; i < nml.length - 1; i++) ordered.push(nml[i]);
+    return ordered;
   }
 
   function liveModel(m, allList) {
@@ -389,60 +506,162 @@
     return isOnAnyObj(t, C, cur);
   }
 
-  function clampZ(p, x0, y0, x1, y1) {
+  function clampZ(p, x0, y0, x1, y1, C, playerIdx) {
     if (!p) return null;
-    return {
-      x: Math.max(x0 + 1, Math.min(x1 - 1, p.x)),
-      y: Math.max(y0 + 1, Math.min(y1 - 1, p.y))
-    };
+    var bx = Math.max(x0 + 1, Math.min(x1 - 1, p.x));
+    var by = Math.max(y0 + 1, Math.min(y1 - 1, p.y));
+    if (C && C.cfg && C.board) {
+      var plIdx = playerIdx != null ? playerIdx : C.p;
+      if (ptInDeployZone(C.cfg.map, plIdx, bx, by, C.board, 0.75)) {
+        return { x: bx, y: by };
+      }
+      var zf = zoneFrameOf(C, plIdx);
+      var nearest = zf.pts.reduce(function (b, q) {
+        return !b || Math.hypot(q.x - p.x, q.y - p.y) < Math.hypot(b.x - p.x, b.y - p.y) ? q : b;
+      }, null);
+      if (nearest) return { x: nearest.x, y: nearest.y };
+    }
+    return { x: bx, y: by };
   }
 
   function isLongEdgeMap(rect) {
     return !!(rect && (rect.x1 - rect.x0) >= (rect.y1 - rect.y0));
   }
 
+  function placedFriendlyCentroids(C, p, excludeId) {
+    var out = [];
+    (C.units || []).forEach(function (z) {
+      if (!z || z.p !== p || z.id === excludeId || z.status !== 'placed') return;
+      var ms = (z.models || []).filter(function (m) { return m.placed !== false; });
+      if (ms.length) out.push(G.cen({ models: ms }));
+    });
+    return out;
+  }
+
+  function pickDeployPointInZone(u, C, opts) {
+    var o = opts || {};
+    var p = u && u.p != null ? u.p : C.p;
+    var zf = zoneFrameOf(C, p);
+    var placedCens = placedFriendlyCentroids(C, p, u && u.id);
+    var wantDepth = o.depth01 != null ? o.depth01 : 0.85;
+    var wantLat = o.lat01 != null ? o.lat01 : 0.50;
+    var targetPt = o.targetPt || null;
+    var preferRuin = !!o.preferRuin;
+    var avoidWalls = !!(u && /Vehicle|Monster|Mounted/i.test(u.kw || '') && !/Walker|Fly/i.test(u.kw || ''));
+    var ruins = (C.terrain && C.terrain.ruin) || [];
+    var walls = (C.terrain && C.terrain.wall) || [];
+
+    var best = null, bestSc = 1e9;
+    for (var i = 0; i < zf.pts.length; i++) {
+      var q = zf.pts[i];
+      var dDepth = Math.abs(q.depth01 - wantDepth) * Math.min(18, zf.dSpan);
+      var dLat = Math.abs(q.lat01 - wantLat) * zf.lSpan;
+      var sc = dDepth * 1.35 + dLat * 0.90;
+
+      if (targetPt) {
+        sc += Math.hypot(q.x - targetPt.x, q.y - targetPt.y) * (o.targetWeight != null ? o.targetWeight : 0.32);
+      }
+
+      if (preferRuin && ruins.length) {
+        var inR = ruins.some(function (r) {
+          return q.x >= r.x0 - 0.4 && q.x <= r.x1 + 0.4 && q.y >= r.y0 - 0.4 && q.y <= r.y1 + 0.4;
+        });
+        if (inR && (!o.ruinFilter || o.ruinFilter(q))) sc -= 4.25;
+      }
+
+      if (avoidWalls && walls.length) {
+        var nearW = walls.some(function (w) {
+          return q.x >= w.x0 - 1.6 && q.x <= w.x1 + 1.6 && q.y >= w.y0 - 1.6 && q.y <= w.y1 + 1.6;
+        });
+        if (nearW) sc += 5.5;
+      }
+
+      for (var j = 0; j < placedCens.length; j++) {
+        var df = Math.hypot(q.x - placedCens[j].x, q.y - placedCens[j].y);
+        if (df < 11.5) sc += (11.5 - df) * 2.35;
+        if (df < 6.0) sc += (6.0 - df) * 5.25;
+      }
+
+      if (sc < bestSc) {
+        bestSc = sc;
+        best = q;
+      }
+    }
+    return best ? { x: best.x, y: best.y } : { x: zf.cx, y: zf.cy };
+  }
+
+  var BACKLINE_LANES_01 = [0.26, 0.74, 0.12, 0.88, 0.42, 0.58];
+  var FORWARD_LANES_01 = [0.20, 0.80, 0.50, 0.10, 0.90, 0.35, 0.65];
+  var SCREEN_LANES_01 = [0.08, 0.92, 0.22, 0.78, 0.50];
+
   function backlineSlotAnchor(u, rect, C, matchFn, opts) {
     var o = opts || {};
-    var dw = isLongEdgeMap(rect);
     var cnt = (C.units || []).filter(function (z) {
-      return z.p === u.p && z.status === 'placed' && (typeof matchFn === 'function' ? matchFn(z) : matchFn.test(z.name || ''));
+      if (!z || z.p !== u.p || z.status !== 'placed') return false;
+      if (!matchFn) return unitRole11e(z, C) === 'gunline' || unitRole11e(z, C) === 'artillery';
+      return typeof matchFn === 'function' ? matchFn(z) : matchFn.test(z.name || '');
     }).length;
-    var base = o.baseSpread != null ? o.baseSpread : 7;
-    var step = o.stepSpread != null ? o.stepSpread : 4;
-    var lat = (cnt % 2 ? 1 : -1) * (base + cnt * step);
-    var inset = o.inset != null ? o.inset : 3;
-    var midDepth = !!o.midDepth;
-    var pt;
-    if (dw) {
-      var yBack = midDepth ? (rect.y0 + rect.y1) / 2 : (C.p === 1 ? rect.y0 + inset : rect.y1 - inset);
-      pt = { x: (rect.x0 + rect.x1) / 2 + lat, y: yBack };
-    } else {
-      var xBack = midDepth ? (rect.x0 + rect.x1) / 2 : (C.p === 1 ? rect.x0 + inset : rect.x1 - inset);
-      pt = { x: xBack, y: (rect.y0 + rect.y1) / 2 + lat };
-    }
-    return clampZ(pt, rect.x0, rect.y0, rect.x1, rect.y1);
+    var lane01 = BACKLINE_LANES_01[cnt % BACKLINE_LANES_01.length];
+    var depth01 = o.midDepth ? 0.52 : 0.24;
+    var nml = nmlObjectives(C);
+    var laneObj = nml.length ? nml[lane01 < 0.4 ? 0 : (lane01 > 0.6 ? nml.length - 1 : Math.floor(nml.length / 2))] : null;
+    return pickDeployPointInZone(u, C, {
+      depth01: depth01,
+      lat01: lane01,
+      targetPt: laneObj,
+      targetWeight: 0.16,
+      preferRuin: /Infantry/i.test(u.kw || '')
+    });
   }
 
   function forwardRuinOrEdgeAnchor(u, rect, C, opts) {
     var o = opts || {};
-    var dw = isLongEdgeMap(rect);
-    var inset = o.edgeInset != null ? o.edgeInset : 2.0;
-    var midTgt = o.midTarget !== undefined ? o.midTarget : (mids(C)[0] || null);
-    var fwdX = C.p === 1 ? (rect.x1 - inset) : (rect.x0 + inset);
-    var fwdY = C.p === 1 ? (rect.y1 - inset) : (rect.y0 + inset);
-    var fwdRef = o.ref || (midTgt
-      ? (dw ? { x: midTgt.x, y: fwdY } : { x: fwdX, y: midTgt.y })
-      : (dw ? { x: (rect.x0 + rect.x1) / 2, y: fwdY } : { x: fwdX, y: (rect.y0 + rect.y1) / 2 }));
+    var p = u && u.p != null ? u.p : C.p;
+    var zf = zoneFrameOf(C, p);
 
-    var ruins = (C.terrain && C.terrain.ruin) || [];
-    var wantsRuin = o.useRuins !== false && /Infantry/i.test(u.kw || '') && ruins.length > 0;
-    if (wantsRuin) {
-      var pts = ruins.map(function (z) { return { x: (z.x0 + z.x1) / 2, y: (z.y0 + z.y1) / 2 }; });
-      if (typeof o.ruinFilter === 'function') pts = pts.filter(o.ruinFilter);
-      var bestRuin = pts.reduce(function (b, p) { return !b || G.dist(p, fwdRef) < G.dist(b, fwdRef) ? p : b; }, null);
-      if (bestRuin) return clampZ(bestRuin, rect.x0, rect.y0, rect.x1, rect.y1);
+    if (o.ref) {
+      return clampZ(o.ref, rect.x0, rect.y0, rect.x1, rect.y1, C, p);
     }
-    return clampZ(fwdRef, rect.x0, rect.y0, rect.x1, rect.y1);
+
+    // Count non-backline friendly units already placed on the board so each forward drop claims a fresh lane
+    var anc = ancU(C);
+    var fwdCnt = (C.units || []).filter(function (z) {
+      if (!z || z.p !== p || z.status !== 'placed') return false;
+      if (anc && z.id === anc.id) return false;
+      var zr = unitRole11e(z, C);
+      return zr !== 'artillery' && zr !== 'gunline';
+    }).length;
+
+    var nml = nmlObjectives(C);
+    var chosenObj = o.midTarget !== undefined ? o.midTarget : null;
+    var lane01 = FORWARD_LANES_01[fwdCnt % FORWARD_LANES_01.length];
+
+    if (!chosenObj && nml.length) {
+      // Spread across Left Flank NML -> Right Flank NML -> Center NML -> wider flanks
+      var objOrder = nml.length >= 3
+        ? [nml[0], nml[nml.length - 1], nml[Math.floor(nml.length / 2)]]
+        : nml.slice();
+      chosenObj = objOrder[fwdCnt % objOrder.length];
+      var projLat = ((chosenObj.x - zf.cx) * zf.lx + (chosenObj.y - zf.cy) * zf.ly - zf.lMin) / zf.lSpan;
+      if (fwdCnt < objOrder.length) {
+        lane01 = Math.max(0.10, Math.min(0.90, projLat));
+      } else {
+        lane01 = Math.max(0.08, Math.min(0.92, 0.5 * projLat + 0.5 * lane01));
+      }
+    }
+
+    var inset = o.edgeInset != null ? o.edgeInset : 2.0;
+    var wantDepth = Math.max(0.58, Math.min(0.94, 1.0 - (inset - 0.8) / Math.max(8, zf.dSpan)));
+    var wantsRuin = o.useRuins !== false && /Infantry|Beast/i.test(u.kw || '');
+
+    return pickDeployPointInZone(u, C, {
+      depth01: wantDepth,
+      lat01: lane01,
+      targetPt: chosenObj,
+      targetWeight: 0.34,
+      preferRuin: wantsRuin,
+      ruinFilter: o.ruinFilter
+    });
   }
 
   function pickAnchorByPriority(L, preds) {
@@ -739,12 +958,11 @@
   }
 
   function isUnitOnHomeRow(u, C, cur) {
-    if (!u || !M.zoneRect || !(u.models && u.models.length)) return false;
-    var zr = M.zoneRect(C.cfg.map, u.p, C.board);
-    if (!zr) return false;
+    if (!u || !(u.models && u.models.length)) return false;
+    var B = C.board || { W: 44, H: 60 };
+    var mapId = (C.cfg && C.cfg.map) || 'dow';
     return liveModelsOf(u, cur).some(function (q) {
-      return q.x >= zr[0] - 1e-6 && q.x <= zr[2] + 1e-6 &&
-        q.y >= zr[1] - 1e-6 && q.y <= zr[3] + 1e-6;
+      return ptInDeployZone(mapId, u.p, q.x, q.y, B, 0);
     });
   }
 
@@ -1064,7 +1282,9 @@
 
   function aiAncA(u, x0, y0, x1, y1, C) {
     var a = ancU(C);
-    return a && a.id === u.id ? clampZ(homeObj(C), x0, y0, x1, y1) : null;
+    if (!a || a.id !== u.id) return null;
+    var h = homeObj(C);
+    return h ? clampZ(h, x0, y0, x1, y1, C, u.p) : null;
   }
 
   function aiRuinA(u, x0, y0, x1, y1, C, profile) {
@@ -1076,11 +1296,30 @@
       wantsRuin = true;
     }
     if (!wantsRuin) return null;
-    var c = { x: (x0 + x1) / 2, y: (y0 + y1) / 2 };
-    var r = ruins
+
+    var B = C.board || { W: 44, H: 60 };
+    var mapId = (C.cfg && C.cfg.map) || 'dow';
+    var placedCens = placedFriendlyCentroids(C, u.p, u.id);
+    // Only consider ruins whose center actually sits inside our deployment zone and isn't already crowded
+    var inZoneRuins = ruins
       .map(function (z) { return { x: (z.x0 + z.x1) / 2, y: (z.y0 + z.y1) / 2 }; })
-      .reduce(function (b, p) { return !b || G.dist(p, c) < G.dist(b, c) ? p : b; }, null);
-    return r && clampZ(r, x0, y0, x1, y1);
+      .filter(function (pt) {
+        if (!ptInDeployZone(mapId, u.p, pt.x, pt.y, B, 0.75)) return false;
+        return placedCens.every(function (pc) { return G.dist(pt, pc) >= 5.5; });
+      });
+    if (!inZoneRuins.length) return null;
+
+    var gunCnt = (C.units || []).filter(function (z) {
+      return z.p === u.p && z.status === 'placed' && unitRole11e(z, C) === 'gunline';
+    }).length;
+    var zf = zoneFrameOf(C, u.p);
+    var wantLat = BACKLINE_LANES_01[gunCnt % BACKLINE_LANES_01.length];
+    var bestR = inZoneRuins.reduce(function (best, pt) {
+      var ptLat = ((pt.x - zf.cx) * zf.lx + (pt.y - zf.cy) * zf.ly - zf.lMin) / zf.lSpan;
+      var sc = Math.abs(ptLat - wantLat) * zf.lSpan - pt.x * 0;
+      return !best || sc < best.sc ? { pt: pt, sc: sc } : best;
+    }, null);
+    return bestR ? clampZ(bestR.pt, x0, y0, x1, y1, C, u.p) : null;
   }
 
   function deployRoleOf(x, C, profile) {
@@ -1104,7 +1343,12 @@
     if (!pend.length) return false;
 
     var inf = function (x) { return /Infantry/.test(x.kw || '') && !/Mounted/.test(x.kw || ''); };
-    var u = pend.find(function (x) { return (x.kw || '').indexOf('Transport') >= 0; }) || pend.find(inf) || pend[0];
+    var anc = ancU(C);
+    // Deploy Transports first (so cargo can embark), then Home Objective Anchor, then Infantry, then Vehicles/Monsters
+    var u = pend.find(function (x) { return (x.kw || '').indexOf('Transport') >= 0; }) ||
+      (anc && pend.find(function (x) { return x.id === anc.id; })) ||
+      pend.find(inf) || pend[0];
+
     var capMap = D.CAP || {};
     var room = function (t) {
       return (capMap[t.name] || 0) - C.units
@@ -1130,8 +1374,16 @@
       .filter(function (c) { return c.inT === u.id && c.status === 'embarked'; })
       .reduce(function (s, c) { return s + c.cost; }, 0);
     var hasDS = !!(R.hasDeepStrike11e && R.hasDeepStrike11e(u, C));
-    var ds = (hasDS || role(u) === 'res') && used + u.cost + uCargoCost <= C.cfg.points * 0.50;
-    var tr = !ds && inf(u)
+    var hasInfil = !!(R.hasInfiltrators11e && R.hasInfiltrators11e(u));
+    var isHomeAnc = !!(anc && anc.id === u.id);
+    // Keep at least half the army on the board & never banish Infiltrators or the Home Anchor to Reserves
+    var placedCount = C.units.filter(function (x) { return x.p === C.p && x.status === 'placed'; }).length;
+    var resCount = C.units.filter(function (x) { return x.p === C.p && x.status === 'reserves'; }).length;
+    var resCapPts = C.cfg.points * 0.35;
+    var ds = !isHomeAnc && !hasInfil && (hasDS || role(u) === 'res') &&
+      used + u.cost + uCargoCost <= resCapPts && resCount < Math.max(2, placedCount + 1);
+
+    var tr = !ds && !isHomeAnc && !hasInfil && inf(u)
       ? C.units.find(function (t) {
           return t.p === C.p && t.status === 'placed' && (t.kw || '').indexOf('Transport') >= 0 &&
             room(t) >= (u.models || []).length && aiLoad(u, t, C, profile);
@@ -1159,21 +1411,47 @@
       var zr = M.zoneRect(C.cfg.map, C.p, C.board);
       var zx0 = zr[0], zy0 = zr[1], zx1 = zr[2], zy1 = zr[3];
       var rect = { x0: zx0, y0: zy0, x1: zx1, y1: zy1 };
-      var dw = isLongEdgeMap(rect);
-      var cxm = (zx0 + zx1) / 2, cym = (zy0 + zy1) / 2;
-      var lat = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 6;
-      var frontY = C.p === 1 ? (zy1 - 2) : (zy0 + 2), backY = C.p === 1 ? (zy0 + 2.5) : (zy1 - 2.5), scrY = C.p === 1 ? (zy1 - 3) : (zy0 + 3);
-      var frontX = C.p === 1 ? (zx1 - 2) : (zx0 + 2), backX = C.p === 1 ? (zx0 + 2.5) : (zx1 - 2.5), scrX = C.p === 1 ? (zx1 - 3) : (zx0 + 3);
-      var defaultAnchor = rl === 'fwd'
-        ? (dw ? { x: cxm + lat, y: frontY } : { x: frontX, y: cym + lat })
-        : rl === 'scr'
-          ? (dw ? { x: k % 2 ? zx1 - 3 : zx0 + 3, y: scrY } : { x: scrX, y: k % 2 ? zy1 - 3 : zy0 + 3 })
-          : (dw ? { x: cxm + lat, y: backY } : { x: backX, y: cym + lat });
-
-      var hookAnchor = typeof hooks.deployAnchor === 'function' ? hooks.deployAnchor(u, rect, C, profile) : null;
-      var anchor = aiAncA(u, zx0, zy0, zx1, zy1, C) || aiRuinA(u, zx0, zy0, zx1, zy1, C, profile) || hookAnchor || defaultAnchor;
       var oth = C.all.filter(function (m) { return m.id.indexOf(u.id) !== 0; });
-      var t = G.autoLayout(C.cfg.map, C.p, u.models.length, oth, undefined, u.models[0].r, u.kw, anchor, u.models[0], C.board, C.terrain);
+      var otherCtx = Object.assign({}, C, { all: oth });
+
+      var t = null;
+      var infilDeployed = false;
+
+      // 11e Infiltrators (24.20): scout onto flank No Man's Land objectives / cover (>8" from enemy DZ & models)
+      if (hasInfil && !isHomeAnc && R.okPos11e) {
+        var infilCount = C.units.filter(function (x) {
+          return x.p === C.p && x.status === 'placed' && R.hasInfiltrators11e && R.hasInfiltrators11e(x);
+        }).length;
+        var flankMids = mids(C);
+        var infilTgt = flankMids[infilCount % Math.max(1, flankMids.length)] || { x: C.board.W / 2, y: C.board.H / 2 };
+        var infilX = {
+          rect: [1, 1, C.board.W - 1, C.board.H - 1],
+          pm: function (q) { return !R.okPos11e(C.cfg.map, C.p, q.x, q.y, otherCtx, undefined, u.models[0].r, u.kw, u.models[0], u); }
+        };
+        t = G.autoLayout(C.cfg.map, C.p, u.models.length, oth, infilX, u.models[0].r, u.kw, infilTgt, u.models[0], C.board, C.terrain);
+        if (t) infilDeployed = true;
+      }
+
+      if (!t) {
+        var defaultAnchor = rl === 'fwd'
+          ? forwardRuinOrEdgeAnchor(u, rect, C, { edgeInset: 2.0 })
+          : rl === 'scr'
+            ? pickDeployPointInZone(u, C, {
+                depth01: 0.80,
+                lat01: SCREEN_LANES_01[k % SCREEN_LANES_01.length],
+                preferRuin: inf(u)
+              })
+            : backlineSlotAnchor(u, rect, C, null, {});
+
+        var hookAnchor = typeof hooks.deployAnchor === 'function' ? hooks.deployAnchor(u, rect, C, profile) : null;
+        if (hookAnchor) hookAnchor = clampZ(hookAnchor, zx0, zy0, zx1, zy1, C, C.p);
+        var ancAnchor = aiAncA(u, zx0, zy0, zx1, zy1, C);
+        var ruinAnchor = !hookAnchor ? aiRuinA(u, zx0, zy0, zx1, zy1, C, profile) : null;
+        var anchor = ancAnchor || hookAnchor || ruinAnchor || defaultAnchor;
+
+        t = G.autoLayout(C.cfg.map, C.p, u.models.length, oth, undefined, u.models[0].r, u.kw, anchor, u.models[0], C.board, C.terrain);
+      }
+
       us = C.units.map(function (x) {
         if (x.id !== u.id) return x;
         return t
@@ -1181,7 +1459,11 @@
           : Object.assign({}, x, { status: 'reserves', models: x.models.map(function (m) { return Object.assign({}, m, { placed: false }); }) });
       });
       txt = t
-        ? u.label + ' is deployed on the ' + (rl === 'fwd' ? 'forward edge' : rl === 'scr' ? 'flank' : 'backline') + ' of its deployment zone (' + profile.label + ').'
+        ? (infilDeployed
+            ? u.label + ' infiltrates into No Man’s Land (>8" from enemy zone & models).'
+            : isHomeAnc
+              ? u.label + ' anchors the Home Objective (' + profile.label + ').'
+              : u.label + ' is deployed on the ' + (rl === 'fwd' ? 'forward line' : rl === 'scr' ? 'flank screen' : 'backline') + ' of its deployment zone (' + profile.label + ').')
         : u.label + ' is held in Reserves.';
     }
 
@@ -2003,7 +2285,6 @@
             if (pt.x < mr || pt.x > C.board.W - mr || pt.y < mr || pt.y > C.board.H - mr) continue;
             var candM = Object.assign({}, badM, pt);
             if (G.hitW(candM, candM, G.isR(badM) ? candM : mr, C.terrain)) continue;
-            if (/Vehicle/.test(u.kw || '') && !sky && G.inRuin(candM, C.terrain)) continue;
             var othNow = staticOth.concat(workingModels.filter(function (z) { return z.id !== badM.id; }));
             if (othNow.some(function (z) { return G.ovl(z, candM); })) continue;
             if (nonTgtEnModels.some(function (ne) { return G.inER(candM, ne); })) continue;
@@ -2602,6 +2883,9 @@
     // Positioning & phase drivers
     isHomeScreenRole: isHomeScreenRole,
     isUnitOnHomeRow: isUnitOnHomeRow,
+    zoneFrameOf: zoneFrameOf,
+    nmlObjectives: nmlObjectives,
+    pickDeployPointInZone: pickDeployPointInZone,
     homeObj: homeObj,
     mids: mids,
     ancU: ancU,

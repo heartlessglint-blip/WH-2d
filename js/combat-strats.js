@@ -1320,22 +1320,12 @@
       var bestOw = null;
       aiShooters.forEach(function (sh) {
         var owCost = R.stratCost11e ? R.stratCost11e(1, sh.id, 1, ctx, 'ow') : 1;
-        var rWs = (R.WPof ? R.WPof(sh, ctx) : []).filter(function (w) {
-          return w.t === 'r' && R.usable(w) && (sh.shot || []).indexOf(w.n) < 0;
-        });
-        if (!rWs.length) return;
 
         p0Targets.forEach(function (tgt) {
-          if ((R.edU ? R.edU(sh, tgt, ctx) : 99) > 24 + 1e-9) return;
-          if (G.los && !G.los(sh, tgt, R.tNo(ctx), terrain)) return;
-          var validWs = rWs.filter(function (w) {
-            return (R.tgts ? R.tgts(sh, w, ctx) : []).some(function (z) { return z.t.id === tgt.id && z.d <= 24 + 1e-9; });
-          });
-          if (!validWs.length) return;
-
-          var owChain = validWs.map(function (w, idx) {
-            return { kind: 'shoot', uid: sh.id, w: w, tid: tgt.id, by: 1, ow: true, owSub: idx > 0, salvoIdx: idx, salvoTotal: validWs.length };
-          });
+          var owChain = typeof R.buildOverwatchChain11e === 'function'
+            ? R.buildOverwatchChain11e(sh, tgt, ctx)
+            : [];
+          if (!owChain.length) return;
           var expW = expectedSalvoDmgWithFnp(owChain, tgt, ctx);
           var tRem = Math.max(1, unitRemWounds(tgt));
           var movedClose = !!(tgt.mv && tgt.mv.moved);
@@ -1353,7 +1343,8 @@
 
       if (bestOw && actions && actions.setCb) {
         var banner = '\u26a1 AI Reactive Stratagem (' + bestOw.cost + ' CP): Fire Overwatch (15.08) \u2014 ' +
-          bestOw.shooter.label + ' fires Snap Shots at ' + bestOw.target.label + '!';
+          bestOw.shooter.label + ' fires ' + bestOw.chain.length + ' weapon' + (bestOw.chain.length > 1 ? 's' : '') +
+          ' (Snap Shots) at ' + bestOw.target.label + '!';
         var chained = R.chain(bestOw.chain);
         chained[0] = Object.assign({}, chained[0], { aiNotes: [banner] });
         if (actions.say) actions.say(banner);
@@ -1932,7 +1923,11 @@
           ${a.trueCv ? html`<span className="bad">Benefit of Cover (13.08): Base BS ${w.k}+ \u2192 Effective BS ${effSkill}+.</span><br/>` : null}
           ${indDesc ? html`<span className=${a.indMode === 'direct' ? 'ok' : 'bad'}>${indDesc}</span><br/>` : null}
           ${(a.ch || []).map(function (x, i) { return html`<span key=${'h' + i} className=${x[0]}>${x[1]}<br/></span>`; })}
-          ${a.tor ? html`<b>Torrent: every attack hits automatically.</b>` : html`<b>Needs a ${hn}+ to Hit</b> (Crit Hit ${critHitNeed}+).`}
+          ${a.tor
+            ? html`<b>Torrent: every attack hits automatically.</b>`
+            : (a.ow || a.noCritHit
+                ? html`<b>Needs unmodified ${hn}+ to Hit</b> (Snap Shooting, 15.09: no Crit Hits, no Hit re-rolls).`
+                : html`<b>Needs a ${hn}+ to Hit</b> (Crit Hit ${critHitNeed}+).`)}
           ${a.lh ? ' [Lethal Hits].' : ''}${a.shd ? ' [Sustained Hits D3].' : ''}${a.sh ? ' [Sustained Hits ' + a.sh + '].' : ''}
           ${a.lh && a.dw && (!rs || rs.st < 2) ? html`<div style=${{ marginTop: '4px' }}>
             <label>

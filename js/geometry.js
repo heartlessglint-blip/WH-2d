@@ -1,3 +1,4 @@
+// js/geometry.js
 (function (global) {
   'use strict';
 
@@ -53,16 +54,24 @@
   function footprintInZone(map, p, x, y, rad, Q, board) {
     var eps = 1e-5;
     if (Q) {
-      return corners(Q).every(function (c) {
+      var K = corners(Q);
+      var sampleHull = K.concat(K.map(function (c, idx) {
+        var n = K[(idx + 1) % 4];
+        return { x: (c.x + n.x) / 2, y: (c.y + n.y) / 2 };
+      }));
+      return inZoneFor(map, p, x, y, board) && sampleHull.every(function (c) {
         var dx = x - c.x, dy = y - c.y, l = Math.hypot(dx, dy) || 1;
         return inZoneFor(map, p, c.x + (dx / l) * eps, c.y + (dy / l) * eps, board);
       });
     }
     var r = Math.max(0, rad - eps);
-    return inZoneFor(map, p, x, y, board) && (r <= 0 || (
-      inZoneFor(map, p, x - r, y, board) && inZoneFor(map, p, x + r, y, board) &&
-      inZoneFor(map, p, x, y - r, board) && inZoneFor(map, p, x, y + r, board)
-    ));
+    if (!inZoneFor(map, p, x, y, board)) return false;
+    if (r <= 0) return true;
+    for (var i = 0; i < 8; i++) {
+      var ang = (i * Math.PI) / 4;
+      if (!inZoneFor(map, p, x + r * Math.cos(ang), y + r * Math.sin(ang), board)) return false;
+    }
+    return true;
   }
 
   /* ---- Core Primitives & Base/Hull Geometry ---- */
@@ -237,7 +246,6 @@
     return out;
   }
 
-  /* Unified Liang-Barsky clipper (strict interior for LoS vs inclusive for wall distance) */
   function clipRect(a, b, r, strict) {
     var t0 = 0, t1 = 1, dx = b.x - a.x, dy = b.y - a.y;
     var edges = [[-dx, a.x - r.x0], [dx, r.x1 - a.x], [-dy, a.y - r.y0], [dy, r.y1 - a.y]];
@@ -541,12 +549,11 @@
     return ((u && u.models) || []).some(function (m) { return m.placed !== false && mSeeU(m, t, turn, T); });
   }
 
-  function hullPts(m, o, u, AL, board, terrain, maxBand, sky) {
+  function hullPts(m, o, u, AL, board, terrain, maxBand) {
     var B = normBoard(board), T = normTerrain(terrain), r = rOf(m), rectM = isR(m);
     var mBound = rectM ? Math.hypot(m.l, m.bw) / 2 : r;
     var oBound = isR(o) ? Math.hypot(o.l, o.bw) / 2 : rOf(o);
     var band = maxBand != null ? maxBand : ENGAGEMENT_RANGE;
-    var vehNoRuin = /Vehicle/.test((u && u.kw) || '') && !sky;
     var scanRad = oBound + band + 2 * mBound + 1.0;
 
     var nearList = (AL || []).filter(function (z) {
@@ -554,9 +561,10 @@
         dist(z, o) <= scanRad + (isR(z) ? Math.hypot(z.l, z.bw) / 2 : rOf(z));
     });
 
+    // 11e 13.06 & 14.01: Vehicles may enter ground-level Terrain Areas (terrain.ruin), blocked only by solid walls (hitW)
     var okQ = function (q) {
       var M = rectM ? Object.assign({}, m, q) : { id: m.id, x: q.x, y: q.y, r: r };
-      if (!inBoard(M, B, r) || hitW(M, M, rectM ? M : r, T) || (vehNoRuin && inRuin(M, T))) return false;
+      if (!inBoard(M, B, r) || hitW(M, M, rectM ? M : r, T)) return false;
       return !nearList.some(function (nz) { return ovl(nz, M); }) && shapeD(M, o) <= band + 1e-6;
     };
 
@@ -622,7 +630,6 @@
     var P = Q || { x: x, y: y, r: rad };
     if (!inBoard(P, B, rad)) return 'Off the board';
     if (hitW(P, P, Q || rad, T)) return 'Cannot deploy inside a wall (Ruins)';
-    if (/Vehicle/.test(kw || '') && inRuin(P, T)) return 'Vehicles cannot deploy Inside a Ruin';
     if (!footprintInZone(map, p, x, y, rad, Q, B)) return 'Outside your deployment zone';
     if ((all || []).some(function (m) { return m.placed !== false && m.id !== ignore && ovl(m, P); })) {
       return 'Overlaps another model';
