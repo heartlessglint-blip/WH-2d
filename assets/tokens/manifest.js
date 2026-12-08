@@ -89,6 +89,17 @@
       "haemonculus": "drukhari/haemonculus.webp",
       "wyches": "drukhari/wyches.webp"
     },
+    "emperorschildren": {
+      "_character": "emperorschildren/_character.webp",
+      "_elite": "emperorschildren/_elite.webp",
+      "_infantry": "emperorschildren/_infantry.webp",
+      "_monster": "emperorschildren/_monster.webp",
+      "_tank": "emperorschildren/_tank.webp",
+      "_transport": "emperorschildren/_transport.webp",
+      "_walker": "emperorschildren/_walker.webp",
+      "daemonettes": "emperorschildren/daemonettes.webp",
+      "noise-marines": "emperorschildren/noise-marines.webp"
+    },
     "greyknights": {
       "_character": "greyknights/_character.webp",
       "_elite": "greyknights/_elite.webp",
@@ -128,16 +139,16 @@
       "knight-preceptor": "imperialknights/knight-preceptor.webp",
       "knight-warden": "imperialknights/knight-warden.webp"
     },
-    "necron": {
-      "_artillery": "necron/_artillery.webp",
-      "_beast": "necron/_beast.webp",
-      "_character": "necron/_character.webp",
-      "_elite": "necron/_elite.webp",
-      "_infantry": "necron/_infantry.webp",
-      "_monster": "necron/_monster.webp",
-      "_tank": "necron/_tank.webp",
-      "_transport": "necron/_transport.webp",
-      "_walker": "necron/_walker.webp"
+    "necrons": {
+      "_artillery": "necrons/_artillery.webp",
+      "_beast": "necrons/_beast.webp",
+      "_character": "necrons/_character.webp",
+      "_elite": "necrons/_elite.webp",
+      "_infantry": "necrons/_infantry.webp",
+      "_monster": "necrons/_monster.webp",
+      "_tank": "necrons/_tank.webp",
+      "_transport": "necrons/_transport.webp",
+      "_walker": "necrons/_walker.webp"
     },
     "orcs": {
       "_character": "orcs/_character.webp",
@@ -150,6 +161,17 @@
       "meganobz": "orcs/meganobz.webp",
       "weirdboy": "orcs/weirdboy.webp"
     },
+    "sororitas": {
+      "_artillery": "sororitas/_artillery.webp",
+      "_beast": "sororitas/_beast.webp",
+      "_character": "sororitas/_character.webp",
+      "_elite": "sororitas/_elite.webp",
+      "_flyer": "sororitas/_flyer.webp",
+      "_infantry": "sororitas/_infantry.webp",
+      "_tank": "sororitas/_tank.webp",
+      "_transport": "sororitas/_transport.webp",
+      "_walker": "sororitas/_walker.webp"
+    },
     "tau": {
       "_beast": "tau/_beast.webp",
       "_character": "tau/_character.webp",
@@ -160,6 +182,17 @@
       "_walker": "tau/_walker.webp",
       "pathfinder-team": "tau/pathfinder-team.webp",
       "stealth-battlesuits": "tau/stealth-battlesuits.webp"
+    },
+    "thousandsons": {
+      "_character": "thousandsons/_character.webp",
+      "_elite": "thousandsons/_elite.webp",
+      "_infantry": "thousandsons/_infantry.webp",
+      "_monster": "thousandsons/_monster.webp",
+      "_mounted": "thousandsons/_mounted.webp",
+      "_tank": "thousandsons/_tank.webp",
+      "_transport": "thousandsons/_transport.webp",
+      "_walker": "thousandsons/_walker.webp",
+      "tzaangors": "thousandsons/tzaangors.webp"
     },
     "tyranids": {
       "_beast": "tyranids/_beast.webp",

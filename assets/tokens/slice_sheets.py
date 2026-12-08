@@ -49,6 +49,11 @@ FACTION_SLOTS = {
         "_mounted", "_character", "_elite",
         "sagittarum-guard", "_walker", "_tank",
     ],
+    "chaosdaemons": [
+        "bloodletters", "plaguebearers", "pink-horrors",
+        "daemonettes", "_character", "_beast",
+        "_mounted", "_monster", "soul-grinder",
+    ],
     "deathguard": [
         "_infantry", "_elite", "_character",
         "_beast", "_monster", "_walker",
@@ -58,6 +63,11 @@ FACTION_SLOTS = {
         "_infantry", "wyches", "haemonculus",
         "_elite", "_flyer", "_character",
         "_transport", "_monster", "_mounted",
+    ],
+    "emperorschildren": [
+        "_infantry", "noise-marines", "_character",
+        "_elite", "daemonettes", "_monster",
+        "_transport", "_walker", "_tank",
     ],
     "greyknights": [
         "_infantry", "interceptor-squad", "_elite",
@@ -88,6 +98,11 @@ FACTION_SLOTS = {
         "_infantry", "pathfinder-team", "_character",
         "stealth-battlesuits", "_elite", "_beast",
         "_walker", "_tank", "_flyer",
+    ],
+    "thousandsons": [
+        "_infantry", "_elite", "_character",
+        "tzaangors", "_mounted", "_monster",
+        "_transport", "_walker", "_tank",
     ],
     "tyranids": [
         "_infantry", "genestealers", "_elite",
