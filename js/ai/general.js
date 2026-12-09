@@ -934,48 +934,52 @@
 
   function tryCleanseAction(C, A, unitFilter, opts) {
     var hand = (C.dk && C.dk[C.p] && C.dk[C.p].hand) || [];
-    if (hand.indexOf('d') < 0 || !A.patchU) return false;
+    if (hand.indexOf('d') < 0 || (!A.cleanse && !A.patchU)) return false;
     var mine = (C.units || []).filter(function (u) {
       return u.p === C.p && u.status === 'placed' && (u.models || []).length;
     });
-    if (mine.some(function (u) { return u.cl; })) return false;
+    var alreadyCleansed = mine.filter(function (u) { return u.cl; }).length;
+    if (alreadyCleansed >= 2) return false;
 
-    var cc = ctrlOf(C);
-    var objs = (C.terrain && C.terrain.obj) || [];
     var o = opts || {};
+    var cands = [];
+    mine.forEach(function (u) {
+      if (u.cl) return;
+      var eligIdxs = typeof R.eligibleCleanseObjectives11e === 'function'
+        ? R.eligibleCleanseObjectives11e(u, C)
+        : [];
+      if (!eligIdxs.length) return;
+      var okUnit = typeof unitFilter === 'function'
+        ? !!unitFilter(u, C)
+        : (u.cost <= 185 || unitRole11e(u, C) === 'screen' || !(R.WPof ? R.WPof(u, C) : []).some(function (w) { return w.t === 'r' && R.usable(w) && R.tgts(u, w, C).length > 0; }));
+      if (!okUnit) return;
+      cands.push({ u: u, oIdx: eligIdxs[0] });
+    });
 
-    var cleaner = mine
-      .filter(function (u) {
-        if (u.cl || u.bs || (u.shot || []).length > 0 || (R.cant && R.cant(u, null, C))) return false;
-        var holdsCtrl = objs.some(function (ob, idx) {
-          return cc[idx] && cc[idx].h === C.p && (u.models || []).some(function (m) {
-            return m.placed !== false && M.objIn && M.objIn(m, ob, C.terrain);
-          });
+    if (!cands.length) return false;
+    cands.sort(function (a, b) { return a.u.cost - b.u.cost; });
+    var pick = cands[0];
+    var cleaner = pick.u;
+    var oIdx = pick.oIdx;
+    var canStillShoot = (typeof o.canShootAfter === 'function' && !!o.canShootAfter(cleaner, C)) || cleaner.kt === 'con';
+
+    if (typeof A.cleanse === 'function' && !canStillShoot) {
+      A.cleanse(cleaner, oIdx);
+    } else if (A.patchU) {
+      var rws = (R.WPof ? R.WPof(cleaner, C) : []).filter(function (w) { return w.t === 'r'; }).map(function (w) { return w.n; });
+      A.patchU(cleaner.id, function (x) {
+        return Object.assign({}, x, {
+          cl: true,
+          clObj: oIdx,
+          cd: canStillShoot ? x.cd : true,
+          shot: canStillShoot ? (x.shot || []) : rws
         });
-        if (!holdsCtrl) return false;
-        return typeof unitFilter === 'function' ? !!unitFilter(u, C) : true;
-      })
-      .sort(function (a, b) { return a.cost - b.cost; })[0];
-
-    if (!cleaner) return false;
-
-    var oIdx = objs.findIndex(function (ob, idx) {
-      return cc[idx] && cc[idx].h === C.p && (cleaner.models || []).some(function (m) {
-        return m.placed !== false && M.objIn && M.objIn(m, ob, C.terrain);
       });
-    });
-    var canStillShoot = typeof o.canShootAfter === 'function' && !!o.canShootAfter(cleaner, C);
-    var rws = (R.WPof ? R.WPof(cleaner, C) : []).filter(function (w) { return w.t === 'r'; }).map(function (w) { return w.n; });
-
-    A.patchU(cleaner.id, function (x) {
-      return Object.assign({}, x, {
-        cl: true,
-        shot: canStillShoot ? (x.shot || []) : rws
-      });
-    });
+    }
+    var nextTotalVp = alreadyCleansed + 1 >= 2 ? 5 : 2;
     var msg = cleaner.label + ' cleanses Objective ' + (oIdx + 1) +
-      (canStillShoot ? (o.keepShootNote || ' (may still shoot!)') : ' (+3 Secondary VP).');
-    if (A.say) A.say(pl(C.p) + ': ' + msg);
+      (canStillShoot ? (o.keepShootNote || ' (may still shoot!)') : ' (Cleanse progress: ' + (alreadyCleansed + 1) + ' objective(s) = ' + nextTotalVp + ' VP).');
+    if (A.say && typeof A.cleanse !== 'function') A.say(pl(C.p) + ': ' + msg);
     if (A.aiR) return A.aiR('Cleanse Objective ' + (oIdx + 1), msg);
     return true;
   }
@@ -2121,15 +2125,23 @@
         if (A.patchU) A.patchU(u.id, function (x) { return Object.assign({}, x, { mv: { type: 'Normal', adv: 0, start: start, locked: true, moved: false } }); });
       };
 
+      var aiDeckMv = (C.dk && C.dk[C.p]) || {};
+      var aiHandMv = aiDeckMv.hand || [];
+      var isBeaconUnit = aiHandMv.indexOf('beacon') >= 0 && aiDeckMv.beaconUid === u.id;
+      var beaconSt = (isBeaconUnit && R.beaconUnitStatus11e) ? R.beaconUnitStatus11e(u, C.p, curCtx) : null;
+      var temptingObjTarget = (aiHandMv.indexOf('tempting_target') >= 0 && aiDeckMv.temptingObj != null && objs[aiDeckMv.temptingObj])
+        ? objs[aiDeckMv.temptingObj]
+        : null;
+
       var Mv = R.Mof(u, C);
       var uRole = unitRole11e(u, C);
-      var isA = !!(ancCached && ancCached.id === u.id);
+      var isA = !!(ancCached && ancCached.id === u.id) && !isBeaconUnit;
       var onH = homeCached && liveModels.some(function (m) { return M.objIn(m, homeCached, C.terrain); });
       var inHome = isUnitOnHomeRow(u, C, cur);
-      var isHomeScreen = isHomeScreenRole(u, C);
+      var isHomeScreen = isHomeScreenRole(u, C) && !isBeaconUnit;
       var canCampHome = !(Mv > 0) || uRole === 'artillery' || (isHomeScreen && isA);
       var canStayHome = !(Mv > 0) || uRole === 'artillery' || (isHomeScreen && isA && onH);
-      var mustLeaveHome = inHome && !canStayHome;
+      var mustLeaveHome = (inHome && !canStayHome) || !!(isBeaconUnit && beaconSt && beaconSt.vp === 0);
 
       if (!(Mv > 0) || (isA && onH && canStayHome)) { stay(); return true; }
 
@@ -2192,7 +2204,14 @@
 
       if (!Q) {
         var openNml = mustLeaveHome ? open.filter(function (o) { return o !== homeCached; }) : open;
-        var nearOpenObj = near(openNml.length ? openNml : open);
+        var objPool = openNml.length ? openNml : open;
+        var nearOpenObj = temptingObjTarget && (!ccCached[aiDeckMv.temptingObj] || ccCached[aiDeckMv.temptingObj].h !== C.p) &&
+          G.dist(c0, temptingObjTarget) <= 22
+          ? temptingObjTarget
+          : near(objPool);
+        if (isBeaconUnit && beaconSt && beaconSt.vp < 5 && !nearOpenObj) {
+          nearOpenObj = nmlFallback;
+        }
         var nearEnemy = near(E);
         var dObj = nearOpenObj ? G.dist(c0, nearOpenObj) : Infinity;
         var dEn = nearEnemy ? G.dist(c0, nearEnemy) : Infinity;
@@ -2450,12 +2469,10 @@
 
     if (typeof hooks.beforeShoot === 'function' && hooks.beforeShoot(C, A, profile)) return true;
 
-    // Shared Cleanse Secondary Action ('d') when faction defines hooks.canCleanse
-    if (typeof hooks.canCleanse === 'function') {
-      var cleanseOpts = typeof hooks.cleanseOpts === 'function' ? hooks.cleanseOpts(C, profile) : (hooks.cleanseOpts || {});
-      var clRes = tryCleanseAction(C, A, hooks.canCleanse, cleanseOpts);
-      if (clRes) return clRes;
-    }
+    // Shared Cleanse Secondary Action ('d') across all AI factions (respecting optional faction hooks.canCleanse / cleanseOpts)
+    var cleanseOpts = typeof hooks.cleanseOpts === 'function' ? hooks.cleanseOpts(C, profile) : (hooks.cleanseOpts || {});
+    var clRes = tryCleanseAction(C, A, typeof hooks.canCleanse === 'function' ? hooks.canCleanse : null, cleanseOpts);
+    if (clRes) return clRes;
 
     // Shared Plunder Secondary Action ('plunder')
     var aiHand = (C.dk && C.dk[C.p] && C.dk[C.p].hand) || [];

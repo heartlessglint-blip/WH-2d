@@ -543,6 +543,92 @@
       }
     }
 
+    // Active Secondary Mission Board Indicators (Tempting Target, Burden of Trust, Beacon, Cleanse & Plunder)
+    var dkOv = state.dk || (ctx && ctx.dk) || [];
+    var markerROv = G.OBJ_MARKER_RADIUS != null ? G.OBJ_MARKER_RADIUS : 0.7874;
+    [0, 1].forEach(function (pIdx) {
+      var pd = dkOv[pIdx] || {};
+      var pHand = pd.hand || [];
+      var pTag = pIdx ? 'PB' : 'PA';
+      var pCol = pIdx ? 'var(--p1)' : 'var(--p0)';
+
+      if (pHand.indexOf('tempting_target') >= 0 && pd.temptingObj != null && terrain.obj[pd.temptingObj]) {
+        var to = terrain.obj[pd.temptingObj];
+        var yOffTt = pIdx ? -4.85 : -4.1;
+        els.push(html`<g key=${'sec_tt_' + pIdx} pointerEvents="none">
+          <circle cx=${to.x} cy=${H - to.y} r=${3 + markerROv + 0.55}
+            fill="none" stroke="#f2c94c" strokeWidth=".19" strokeDasharray=".5 .3"/>
+          <text x=${to.x} y=${H - to.y + yOffTt} fontSize=".82" fontWeight="700" textAnchor="middle" fill="#f2c94c">
+            \u2605 TEMPTING (${pTag})
+          </text>
+        </g>`);
+      }
+
+      if (pHand.indexOf('burden_of_trust') >= 0 && pd.burdenGuards) {
+        Object.keys(pd.burdenGuards).forEach(function (gk) {
+          var uidG = pd.burdenGuards[gk];
+          var oG = terrain.obj[+gk];
+          if (!uidG || !oG) return;
+          var gu = units.find(function (z) { return z.id === uidG && z.status === 'placed' && (z.models || []).length; });
+          if (gu && G.cen) {
+            var gc = G.cen(gu);
+            els.push(html`<line key=${'sec_bgl_' + pIdx + '_' + gk}
+              x1=${oG.x} y1=${H - oG.y} x2=${gc.x} y2=${H - gc.y}
+              stroke=${pCol} strokeOpacity=".55" strokeWidth=".13" strokeDasharray=".3 .25" pointerEvents="none"/>`);
+          }
+          els.push(html`<text key=${'sec_bg_' + pIdx + '_' + gk}
+            x=${oG.x} y=${H - oG.y - 3.25}
+            fontSize=".78" fontWeight="700" textAnchor="middle" fill=${pCol} pointerEvents="none">
+            \u26e8 GUARD (${pTag})
+          </text>`);
+        });
+      }
+
+      if (pHand.indexOf('beacon') >= 0 && pd.beaconUid) {
+        var bu = units.find(function (z) { return z.id === pd.beaconUid && z.status === 'placed' && (z.models || []).length; });
+        if (bu) {
+          (bu.models || []).forEach(function (bm) {
+            if (bm.placed === false) return;
+            drawModelRing(els, 'sec_bcm_' + pIdx + '_' + bm.id, bm, 0.36, H, isRect, rOfFn, {
+              stroke: '#f2c94c', strokeOpacity: '.85', strokeWidth: '.16', dash: '.35 .22'
+            });
+          });
+          if (G.cen) {
+            var bc = G.cen(bu);
+            var bSt = R.beaconUnitStatus11e ? R.beaconUnitStatus11e(bu, pIdx, ctx) : null;
+            var vpSuffix = bSt ? (' \u00b7 ' + bSt.vp + 'VP') : '';
+            els.push(html`<text key=${'sec_bc_' + pIdx}
+              x=${bc.x} y=${H - bc.y - 1.35}
+              fontSize=".82" fontWeight="700" textAnchor="middle" fill="#f2c94c" pointerEvents="none">
+              \u2605 BEACON (${pTag}${vpSuffix})
+            </text>`);
+          }
+        }
+      }
+    });
+
+    // Cleanse & Plunder Turn Markers
+    terrain.obj.forEach(function (o, idx) {
+      var clUnit = units.find(function (z) { return z.status === 'placed' && z.cl && z.clObj === idx; });
+      if (clUnit) {
+        var clCol = clUnit.p ? 'var(--p1)' : 'var(--p0)';
+        els.push(html`<text key=${'sec_cl_' + idx} x=${o.x} y=${H - o.y + 3.15}
+          fontSize=".78" fontWeight="700" textAnchor="middle" fill=${clCol} pointerEvents="none">
+          \u2714 CLEANSED
+        </text>`);
+      }
+    });
+    units.forEach(function (pu) {
+      if (pu.status === 'placed' && pu.plundered && (pu.models || []).length && G.cen) {
+        var pc = G.cen(pu);
+        var plCol = pu.p ? 'var(--p1)' : 'var(--p0)';
+        els.push(html`<text key=${'sec_pl_' + pu.id} x=${pc.x} y=${H - pc.y + 1.65}
+          fontSize=".78" fontWeight="700" textAnchor="middle" fill=${plCol} pointerEvents="none">
+          \u2714 PLUNDERED
+        </text>`);
+      }
+    });
+
     return els;
   }
 

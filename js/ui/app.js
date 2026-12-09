@@ -131,12 +131,17 @@
     var _isPanning = useState(false), isPanning = _isPanning[0], setIsPanning = _isPanning[1];
     var _openPop = useState(null), openPop = _openPop[0], setOpenPop = _openPop[1];
     var _lastAiRep = useState(null), lastAiRep = _lastAiRep[0], setLastAiRep = _lastAiRep[1];
+    var _secQueue = useState([]), secQueue = _secQueue[0], setSecQueue = _secQueue[1];
     var sporeSeq = useRef(0);
     var terrainRef = useRef(null);
     var camRef = useRef({ zoom: 1, vx: 0, vy: 0 });
     var boardRef = useRef({ W: 44, H: 44 });
     var cpRef = useRef([0, 0]);
     var suRef = useRef({});
+    var dkRef = useRef([{ deck: [], hand: [], disc: [] }, { deck: [], hand: [], disc: [] }]);
+    var vpRef = useRef([[0, 0], [0, 0]]);
+    var burdenConfirmedTurnRef = useRef([-1, -1]);
+    var oppScoreCheckedRef = useRef(-1);
     var aiCbCheckedRef = useRef('');
 
     /* ---- Derived State (Zero Globals) ---- */
@@ -147,6 +152,21 @@
     camRef.current = cam;
     cpRef.current = cp;
     suRef.current = su;
+    dkRef.current = dk;
+    vpRef.current = vp;
+
+    var syncSetDk = function (arg) {
+      var next = typeof arg === 'function' ? arg(dkRef.current || dk) : arg;
+      dkRef.current = next;
+      setDk(next);
+      return next;
+    };
+    var syncSetVp = function (arg) {
+      var next = typeof arg === 'function' ? arg(vpRef.current || vp) : arg;
+      vpRef.current = next;
+      setVp(next);
+      return next;
+    };
 
     var board = M.boardForPoints ? M.boardForPoints(cfg.points) : { W: 44, H: 44, dp: 2 };
     boardRef.current = board;
@@ -209,8 +229,9 @@
     var togglePop = function (id) {
       setOpenPop(function (prev) { return prev === id ? null : id; });
     };
+    var secPrompt = secQueue.length ? secQueue[0] : null;
     var cgModalOpen = !!(cg && (!cg.stage || cg.stage === 'roll'));
-    var diceBusy = !!(cb || cgModalOpen || fx || ex || sc || stkPop || skipConfirm);
+    var diceBusy = !!(cb || cgModalOpen || fx || ex || sc || stkPop || skipConfirm || secPrompt);
     var all = useMemo(function () {
       var acc = [];
       for (var ui = 0; ui < units.length; ui++) {
@@ -301,14 +322,14 @@
         cp: cpRef.current || cp,
         pain: pain,
         shadowUsed: shadowUsed,
-        vp: vp,
+        vp: vpRef.current || vp,
         ev: ev,
         phase: phase,
         tNo: tNoVal,
         ap: ap,
         turnOwner: ap,
         first: first,
-        dk: dk,
+        dk: dkRef.current || dk,
         fbk: fbk,
         lf: lf,
         aiProfile: (arm[1] && arm[1].aiProfile) || aiProfile,
@@ -496,11 +517,11 @@
     }, [mu, bt.round, bt.idx, bt.ph]);
 
     useEffect(function () {
-      if (aiTurn && !aiRep && !cb && !cg && !al && !ex && !fx && !cn && !sc && !stkPop) {
+      if (aiTurn && !aiRep && !cb && !cg && !al && !ex && !fx && !cn && !sc && !stkPop && !secPrompt) {
         var t = setTimeout(function () { aiStep(); }, 16);
         return function () { clearTimeout(t); };
       }
-    }, [aiTurn, aiRep, aiGo, bt.round, bt.idx, bt.ph, cb, cg, al, ex, fx, cn, sc, stkPop]);
+    }, [aiTurn, aiRep, aiGo, bt.round, bt.idx, bt.ph, cb, cg, al, ex, fx, cn, sc, stkPop, secPrompt]);
 
     useEffect(function () {
       if (aiTurn && cn && !al && !cb) {
@@ -1024,7 +1045,7 @@
         setSel(function (s) { return s === m.id ? null : m.id; });
         return;
       }
-      if (ruler || al || dis || sporeSeed || rsU || cb || cgModalOpen || ex || sc || stkPop || skipConfirm || over || aiTurn) return;
+      if (ruler || al || dis || sporeSeed || rsU || cb || cgModalOpen || ex || sc || stkPop || skipConfirm || secPrompt || over || aiTurn) return;
       var clickedU = unitOf(m.id);
       if (!clickedU || clickedU.status !== 'placed') return;
 
@@ -4506,21 +4527,136 @@
       return (R.CARD_BY_ID && R.CARD_BY_ID[k] && R.CARD_BY_ID[k].n) || k;
     }
 
+    function enqueueSecPromptsFromNominations(nominations, deckPair) {
+      if (!Array.isArray(nominations) || !nominations.length) return;
+      var prompts = [];
+      nominations.forEach(function (nom) {
+        if (!nom) return;
+        if (nom.type === 'tempting_target') {
+          var ownerP = nom.cardOwner != null ? nom.cardOwner : 0;
+          var chooserP = nom.chooser != null ? nom.chooser : (1 - ownerP);
+          var defObj = nom.defaultObj != null ? nom.defaultObj : 0;
+          if (ai && chooserP === 1) {
+            if (deckPair && deckPair[ownerP]) deckPair[ownerP].temptingPending = false;
+            prompts.push({ kind: 'tempting_ai_picked', cardOwner: ownerP, chooser: 1, objIdx: defObj });
+            say('A Tempting Target (' + pl(ownerP) + '): Opponent ' + pl(1) + ' (AI) nominated Objective ' + (defObj + 1) + '.');
+          } else {
+            prompts.push({ kind: 'tempting_pick', cardOwner: ownerP, chooser: chooserP, selectedObj: defObj });
+          }
+        } else if (nom.type === 'beacon') {
+          var bOwner = nom.cardOwner != null ? nom.cardOwner : 0;
+          if (ai && bOwner === 1) {
+            if (deckPair && deckPair[1]) deckPair[1].beaconPending = false;
+            var aiBu = (unitsRef.current || units).find(function (z) { return z.id === nom.defaultUid; });
+            if (aiBu) say('Beacon (Player B AI): ' + aiBu.label + ' nominated as Beacon unit.');
+          } else {
+            prompts.push({ kind: 'beacon_pick', cardOwner: bOwner, chooser: bOwner, selectedUid: nom.defaultUid || '' });
+          }
+        }
+      });
+      if (prompts.length) {
+        setSecQueue(function (prev) { return (prev || []).concat(prompts); });
+      }
+    }
+
+    function openSecPrompt(promptObj) {
+      if (!promptObj) return;
+      setSecQueue(function (prev) { return [promptObj].concat(prev || []); });
+    }
+
+    function updateSecPrompt(patchObj) {
+      if (!patchObj) return;
+      setSecQueue(function (prev) {
+        if (!prev || !prev.length) return prev;
+        return [Object.assign({}, prev[0], patchObj)].concat(prev.slice(1));
+      });
+    }
+
+    function confirmSecPrompt(opts) {
+      var curP = secQueue && secQueue.length ? secQueue[0] : null;
+      if (!curP) return;
+      var o = opts || {};
+      setSecQueue(function (prev) { return (prev || []).slice(1); });
+
+      if (curP.kind === 'tempting_pick') {
+        var tOwner = curP.cardOwner != null ? curP.cardOwner : 0;
+        var chosenObj = o.selectedObj != null ? o.selectedObj : (curP.selectedObj != null ? curP.selectedObj : 0);
+        setTemptingObj(tOwner, +chosenObj, false);
+        return;
+      }
+      if (curP.kind === 'tempting_ai_picked') {
+        var aOwner = curP.cardOwner != null ? curP.cardOwner : 0;
+        syncSetDk(function (d) {
+          return d.map(function (x, i) { return i === aOwner ? Object.assign({}, x, { temptingPending: false }) : x; });
+        });
+        return;
+      }
+      if (curP.kind === 'beacon_pick') {
+        var bOwner = curP.cardOwner != null ? curP.cardOwner : 0;
+        var chosenUid = o.selectedUid !== undefined ? o.selectedUid : curP.selectedUid;
+        if (chosenUid) setBeaconUnit(bOwner, chosenUid, false);
+        else {
+          syncSetDk(function (d) {
+            return d.map(function (x, i) { return i === bOwner ? Object.assign({}, x, { beaconPending: false }) : x; });
+          });
+        }
+        return;
+      }
+      if (curP.kind === 'burden_pick') {
+        var gOwner = curP.cardOwner != null ? curP.cardOwner : ap;
+        var tStamp = curP.turnNo != null ? curP.turnNo : tNoVal;
+        burdenConfirmedTurnRef.current[gOwner] = tStamp;
+        var liveDkG = dkRef.current || dk;
+        var gMap = (liveDkG[gOwner] && liveDkG[gOwner].burdenGuards) || {};
+        var gSummary = Object.keys(gMap).filter(function (gk) { return !!gMap[gk]; }).map(function (gk) {
+          var gu = (unitsRef.current || units).find(function (z) { return z.id === gMap[gk]; });
+          return 'Obj ' + (+gk + 1) + ' (' + (gu ? gu.label : 'unit') + ')';
+        });
+        syncSetDk(function (d) {
+          return d.map(function (x, i) { return i === gOwner ? Object.assign({}, x, { burdenConfirmedTurn: tStamp }) : x; });
+        });
+        if (gSummary.length) {
+          say('Burden of Trust (' + pl(gOwner) + '): Guarding ' + gSummary.join(', ') + '.');
+        }
+        if (curP.resumeNextPhase) nextPhase(true);
+        return;
+      }
+      if (curP.kind === 'opp_turn_score') {
+        var sPlayer = curP.playerIdx != null ? curP.playerIdx : 0;
+        var turnOwn = curP.turnOwner != null ? curP.turnOwner : (1 - sPlayer);
+        var oStamp = curP.turnNo != null ? curP.turnNo : tNoVal;
+        if (o.scoreAllReady && R.secRows) {
+          var handSnap = (((dkRef.current || dk)[sPlayer] || {}).hand || []).slice();
+          handSnap.forEach(function (cid) {
+            var liveRows = R.secRows(buildCtx({ secPlayer: sPlayer, turnOwner: turnOwn, onlyHand: true }));
+            var rowHit = liveRows.find(function (z) { return z.k === cid; });
+            if (rowHit && rowHit.vp > 0) {
+              scoreCard(cid, rowHit.vp, sPlayer);
+            }
+          });
+        }
+        oppScoreCheckedRef.current = oStamp;
+        if (curP.resumeNextPhase) nextPhase(true);
+      }
+    }
+
     function scoreCard(k, v, playerIdx) {
       var pIdx = playerIdx != null ? playerIdx : ap;
-      var pDeck = dk[pIdx] || { mode: 'tactical', hand: [], disc: [] };
-      var curSec = (vp[pIdx] && vp[pIdx][1]) || 0;
+      var curDk = dkRef.current || dk;
+      var curVp = vpRef.current || vp;
+      var pDeck = curDk[pIdx] || { mode: 'tactical', hand: [], disc: [] };
+      var curSec = (curVp[pIdx] && curVp[pIdx][1]) || 0;
       if ((v || 0) <= 0) return;
       var awarded = R.capSecondaryVp
         ? R.capSecondaryVp(pDeck, curSec, bt.round, k, v)
         : Math.max(0, v || 0);
 
       if (awarded > 0) {
-        setVp(function (x) {
+        syncSetVp(function (x) {
           return x.map(function (y, i) { return i === pIdx ? [y[0], y[1] + awarded] : y; });
         });
       }
-      setDk(function (d) {
+      syncSetDk(function (d) {
         return d.map(function (x, i) {
           if (i !== pIdx) return x;
           var byR = Object.assign({}, x.scoredByRound || {});
@@ -4545,14 +4681,19 @@
     // 11th Edition End-of-Turn Discard: discarding 1+ active Tactical Secondaries grants +1 CP (once per turn)
     function discardCard(k, playerIdx) {
       var pIdx = playerIdx != null ? playerIdx : ap;
-      var pDeck = dk[pIdx] || {};
+      var curDk = dkRef.current || dk;
+      var pDeck = curDk[pIdx] || {};
       if (pDeck.mode === 'fixed') return;
       if ((pDeck.hand || []).indexOf(k) < 0) return;
       var grantCp = pDeck.discardCpRound !== tNoVal;
       if (grantCp) {
-        setCp(function (c) { return c.map(function (v0, i0) { return i0 === pIdx ? v0 + 1 : v0; }); });
+        setCp(function (c) {
+          var nx = c.map(function (v0, i0) { return i0 === pIdx ? v0 + 1 : v0; });
+          cpRef.current = nx;
+          return nx;
+        });
       }
-      setDk(function (d) {
+      syncSetDk(function (d) {
         return d.map(function (x, i) {
           if (i !== pIdx) return x;
           return Object.assign({}, x, {
@@ -4567,40 +4708,48 @@
 
     // 11th Edition Once-Per-Battle Command Phase Redraw ("New Orders"): spend 1 CP -> discard 1 & draw 1 replacement
     function redrawCard(k) {
-      var pDeck = dk[ap] || {};
+      var curDk = dkRef.current || dk;
+      var pDeck = curDk[ap] || {};
       if (phase !== 'Command' || pDeck.mode === 'fixed' || pDeck.newOrdersUsed || cp[ap] < 1) return false;
       if (!R.commandRedraw11e) return false;
       var res = R.commandRedraw11e(pDeck, k, ap, ctx);
       if (!res || !res.deckObj) return false;
       spendCp(ap, 1);
-      setDk(function (d) { return d.map(function (x, i) { return i === ap ? res.deckObj : x; }); });
+      var nextPair = curDk.map(function (x, i) { return i === ap ? res.deckObj : x; });
       say(pl(ap) + ' spends 1 CP (New Orders): discards ' + cardNameOf(k) + ' and draws a replacement Secondary.');
       (res.notes || []).forEach(function (n0) { say(pl(ap) + ': ' + n0); });
+      enqueueSecPromptsFromNominations(res.nominations || [], nextPair);
+      syncSetDk(nextPair);
       return true;
     }
 
-    function setTemptingObj(pIdx, objIdx) {
-      setDk(function (d) {
-        return d.map(function (x, i) { return i === pIdx ? Object.assign({}, x, { temptingObj: objIdx }) : x; });
+    function setTemptingObj(pIdx, objIdx, silent) {
+      syncSetDk(function (d) {
+        return d.map(function (x, i) {
+          return i === pIdx ? Object.assign({}, x, { temptingObj: +objIdx, temptingPending: false }) : x;
+        });
       });
-      say('A Tempting Target (' + pl(pIdx) + '): Objective ' + (objIdx + 1) + ' nominated.');
+      if (!silent) say('A Tempting Target (' + pl(pIdx) + '): Objective ' + (+objIdx + 1) + ' nominated.');
     }
 
-    function setBeaconUnit(pIdx, uid) {
-      setDk(function (d) {
-        return d.map(function (x, i) { return i === pIdx ? Object.assign({}, x, { beaconUid: uid }) : x; });
+    function setBeaconUnit(pIdx, uid, silent) {
+      syncSetDk(function (d) {
+        return d.map(function (x, i) {
+          return i === pIdx ? Object.assign({}, x, { beaconUid: uid, beaconPending: false }) : x;
+        });
       });
-      var bu = units.find(function (z) { return z.id === uid; });
-      say('Beacon (' + pl(pIdx) + '): ' + (bu ? bu.label : 'unit') + ' nominated as Beacon unit.');
+      if (!silent) {
+        var bu = (unitsRef.current || units).find(function (z) { return z.id === uid; });
+        say('Beacon (' + pl(pIdx) + '): ' + (bu ? bu.label : 'unit') + ' nominated as Beacon unit.');
+      }
     }
 
     function setBurdenGuard(pIdx, objIdx, uid) {
-      setDk(function (d) {
+      syncSetDk(function (d) {
         return d.map(function (x, i) {
           if (i !== pIdx) return x;
           var ng = Object.assign({}, x.burdenGuards || {});
-          if (uid) ng[objIdx] = uid;
-          else delete ng[objIdx];
+          ng[objIdx] = uid || '';
           return Object.assign({}, x, { burdenGuards: ng });
         });
       });
@@ -4629,7 +4778,7 @@
           shot: isCon ? (x.shot || []) : R.WPof(x, ctx).filter(function (w) { return w.t === 'r'; }).map(function (w) { return w.n; })
         });
       });
-      setDk(function (d) {
+      syncSetDk(function (d) {
         return d.map(function (x, i) { return i === u.p ? Object.assign({}, x, { plunderedTurn: tNoVal }) : x; });
       });
       say(pl(u.p) + ': ' + u.label + ' performs Plunder in ' + (featLabel || 'enemy-territory terrain') + ' (+5 VP at End of Turn).');
@@ -4685,11 +4834,11 @@
         setStkPop({ p: ap, items: newly });
         say(pl(ap) + ': Sticky Objective(s): ' + newly.map(function (z) { return 'Objective ' + (z.i + 1); }).join(', ') + '.');
       }
-      if (pts) setVp(function (v) { return v.map(function (x, i) { return i === ap ? [x[0] + pts, x[1]] : x; }); });
-      setDk(function (d) {
+      if (pts) syncSetVp(function (v) { return v.map(function (x, i) { return i === ap ? [x[0] + pts, x[1]] : x; }); });
+      syncSetDk(function (d) {
         return d.map(function (x, i) {
           if (i !== ap) return x;
-          var nx = Object.assign({}, x, { beaconLocked: true });
+          var nx = Object.assign({}, x, { beaconLocked: true, temptingLocked: true, beaconPending: false, temptingPending: false });
           if ((nx.hand || []).indexOf('burden_of_trust') >= 0 && R.assignBurdenGuards11e) {
             nx = R.assignBurdenGuards11e(nx, ap, ctx);
           }
@@ -4710,11 +4859,16 @@
       setSporeSeed(null);
       setLastAiRep(null);
       setOpenPop(null);
+      setSecQueue([]);
+      burdenConfirmedTurnRef.current = [-1, -1];
+      oppScoreCheckedRef.current = -1;
+      syncSetVp([[0, 0], [0, 0]]);
       resetCam();
       setCp([0, 1].map(function (i) { return 1 + (i === first && lordOnBoard(i) ? 1 : 0); }));
 
       var initCtx = buildCtx({ units: stampedUs, bt: { round: 1, idx: 0, ph: 0 }, ap: first, turnOwner: first });
       var drawNotes = [];
+      var initNoms = [];
       var initDecks = [0, 1].map(function (p) {
         var d = R.initSecondaryDeck
           ? R.initSecondaryDeck(arm[p])
@@ -4723,20 +4877,23 @@
           if (R.drawSecondaries11e) {
             var dr0 = R.drawSecondaries11e(d, p, initCtx, 2);
             (dr0.notes || []).forEach(function (n0) { drawNotes.push(pl(p) + ': ' + n0); });
+            initNoms = initNoms.concat(dr0.nominations || []);
             return dr0.deckObj;
           }
           return R.drawUp(d);
         }
         return d;
       });
-      setDk(initDecks);
       setLog([]);
       say('Battle Round 1: ' + pl(first) + ' \u2013 Command Phase. Both players generate 1 CP.');
       drawNotes.forEach(say);
+      enqueueSecPromptsFromNominations(initNoms, initDecks);
+      syncSetDk(initDecks);
       runGretchinCP(first, stampedUs);
     }
 
     function nextPhase(force) {
+      if (secQueue && secQueue.length) { setMsg('Complete the open Secondary Mission prompt first.'); return; }
       if (dis) { setMsg('Finish placing or cancel the Disembark first.'); return; }
       if (sporeSeed) { setMsg('Finish placing or cancel Seed Spore Mines first.'); return; }
       if (over) return;
@@ -4840,6 +4997,36 @@
         }
       }
 
+      // 11e End of Turn Secondary Mission Prompts:
+      // (A) Human active player with Burden of Trust confirms Objective Guards before passing turn
+      // (B) Human opponent (Player A) scores ready End-of-Opponent's-Turn / Either-Turn Secondaries at the end of AI's turn
+      var liveDkPre = (dkRef.current || dk).slice();
+      if (phase === 'End of Turn') {
+        if (!(ai && ap === 1) && liveDkPre[ap] && (liveDkPre[ap].hand || []).indexOf('burden_of_trust') >= 0 &&
+            burdenConfirmedTurnRef.current[ap] !== tNoVal) {
+          if (R.assignBurdenGuards11e) {
+            liveDkPre[ap] = R.assignBurdenGuards11e(liveDkPre[ap], ap, buildCtx({ dk: liveDkPre }));
+            syncSetDk(liveDkPre);
+          }
+          var bgList = R.eligibleBurdenGuardsByObj11e
+            ? R.eligibleBurdenGuardsByObj11e(ap, buildCtx({ dk: liveDkPre }), liveDkPre[ap])
+            : [];
+          if (bgList.some(function (e) { return e.candidates && e.candidates.length > 0; })) {
+            openSecPrompt({ kind: 'burden_pick', cardOwner: ap, chooser: ap, turnNo: tNoVal, resumeNextPhase: true });
+            return;
+          }
+          burdenConfirmedTurnRef.current[ap] = tNoVal;
+        }
+        if (ai && ap === 1 && oppScoreCheckedRef.current !== tNoVal && R.secRows) {
+          var oppChkRows = R.secRows(buildCtx({ secPlayer: 0, turnOwner: 1, dk: liveDkPre, onlyHand: true }));
+          if (oppChkRows.some(function (r0) { return r0 && r0.vp > 0; })) {
+            openSecPrompt({ kind: 'opp_turn_score', playerIdx: 0, turnOwner: 1, turnNo: tNoVal, resumeNextPhase: true });
+            return;
+          }
+          oppScoreCheckedRef.current = tNoVal;
+        }
+      }
+
       var round = bt.round, idx = bt.idx, ph = bt.ph;
       var wasEndOfTurn = phase === 'End of Turn';
       var wasEndOfR3 = wasEndOfTurn && round === 3 && idx === 1;
@@ -4937,18 +5124,23 @@
       });
       eotNotes.forEach(say);
 
-      // End of Turn: auto-assign Burden of Trust guards for active player & auto-score AI's opponent-turn Secondaries
-      var workingDk = dk.slice();
+      // Sync Burden of Trust default guards on entering End of Turn & at End of Turn (preserving manual picks), plus auto-score AI's opponent-turn Secondaries
+      var workingDk = (dkRef.current || dk).slice();
+      var curVpNow = vpRef.current || vp;
+      if (PH[ph] === 'End of Turn' && R.assignBurdenGuards11e && workingDk[ap] && (workingDk[ap].hand || []).indexOf('burden_of_trust') >= 0) {
+        workingDk[ap] = R.assignBurdenGuards11e(workingDk[ap], ap, buildCtx({ dk: workingDk }));
+        syncSetDk(workingDk);
+      }
       if (wasEndOfTurn) {
         if (R.assignBurdenGuards11e && workingDk[ap] && (workingDk[ap].hand || []).indexOf('burden_of_trust') >= 0) {
-          workingDk[ap] = R.assignBurdenGuards11e(workingDk[ap], ap, ctx);
+          workingDk[ap] = R.assignBurdenGuards11e(workingDk[ap], ap, buildCtx({ dk: workingDk }));
         }
         if (ai && ap === 0 && R.secRows) {
           var aiDeck = workingDk[1] || { mode: 'tactical', hand: [], disc: [] };
-          var aiSecCtx = buildCtx({ secPlayer: 1, turnOwner: 0, dk: workingDk, vp: vp });
+          var aiSecCtx = buildCtx({ secPlayer: 1, turnOwner: 0, dk: workingDk, vp: curVpNow });
           var aiRows = R.secRows(aiSecCtx);
           var aiBonusVp = 0;
-          var curAiSec = (vp[1] && vp[1][1]) || 0;
+          var curAiSec = (curVpNow[1] && curVpNow[1][1]) || 0;
           (aiDeck.hand || []).slice().forEach(function (cardId) {
             var r0 = aiRows.find(function (z) { return z.k === cardId; });
             if (!r0 || !(r0.vp > 0)) return;
@@ -4973,34 +5165,41 @@
           });
           workingDk[1] = aiDeck;
           if (aiBonusVp > 0) {
-            setVp(function (x) { return x.map(function (y, i) { return i === 1 ? [y[0], y[1] + aiBonusVp] : y; }); });
+            syncSetVp(function (x) { return x.map(function (y, i) { return i === 1 ? [y[0], y[1] + aiBonusVp] : y; }); });
           }
         }
       }
 
       if (round > 5) {
-        if (wasEndOfTurn) setDk(workingDk);
+        if (wasEndOfTurn) syncSetDk(workingDk);
         say('Battle Round 5 has ended. The game is over.');
         return;
       }
       var np = idx === 0 ? first : 1 - first;
       say('Round ' + round + ', ' + pl(np) + ' \u2013 ' + PH[ph] + ' Phase.');
       if (ph === 0) {
-        setCp(function (c) { return c.map(function (v, i) { return v + 1 + (i === np && lordOnBoard(np) ? 1 : 0); }); });
+        setCp(function (c) {
+          var nx = c.map(function (v, i) { return v + 1 + (i === np && lordOnBoard(np) ? 1 : 0); });
+          cpRef.current = nx;
+          return nx;
+        });
         setLf(null);
         setFbk([]);
         setEv([]);
         var nextTurnCtx = buildCtx({ bt: { round: round, idx: idx, ph: 0 }, ap: np, turnOwner: np, dk: workingDk });
         var turnDrawNotes = [];
+        var turnDrawNoms = [];
         if (R.drawSecondaries11e) {
           var drNext = R.drawSecondaries11e(workingDk[np], np, nextTurnCtx, 2);
           workingDk[np] = drNext.deckObj;
           turnDrawNotes = drNext.notes || [];
+          turnDrawNoms = drNext.nominations || [];
         } else {
           workingDk[np] = R.drawUp(workingDk[np]);
         }
-        setDk(workingDk);
         turnDrawNotes.forEach(function (n0) { say(pl(np) + ': ' + n0); });
+        enqueueSecPromptsFromNominations(turnDrawNoms, workingDk);
+        syncSetDk(workingDk);
         pgain(np, 1, 'start of Command Phase');
         say('Both players generate 1 CP.');
         runGretchinCP(np);
@@ -5011,7 +5210,7 @@
           }
         }
       } else if (wasEndOfTurn) {
-        setDk(workingDk);
+        syncSetDk(workingDk);
       }
     }
 
@@ -5187,7 +5386,7 @@
       ov: ov, vo: vo, dk: dk, pin: pin, ai: ai, lq: lq, fx: fx, fxF: fxF, ruler: ruler,
       rm: rm, aiRep: aiRep, aiTrails: aiTrails, mb: mb, qa: qa, su: su, cn: cn, ct: ct,
       stk: stk, hc: hc, dis: dis, hoverOn: hoverOn, showHelp: showHelp, stkPop: stkPop,
-      testRep: testRep, useLH: useLH, gkGate: gkGate, skipConfirm: skipConfirm,
+      testRep: testRep, useLH: useLH, gkGate: gkGate, skipConfirm: skipConfirm, secPrompt: secPrompt,
       shadowUsed: shadowUsed, sporeSeed: sporeSeed,
       cam: cam, isPanning: isPanning, openPop: openPop, lastAiRep: lastAiRep, advanceMeta: getAdvanceMeta(),
       shootPlan: shootPlan, activeWpn: activeWpn, ap: ap, phase: phase, wl: wl, over: over, aiTurn: aiTurn
@@ -5274,6 +5473,7 @@
       finishCon: finishCon, skipCon: skipCon, ablate: ablate, scoreCard: scoreCard,
       discardCard: discardCard, redrawCard: redrawCard,
       setTemptingObj: setTemptingObj, setBeaconUnit: setBeaconUnit, setBurdenGuard: setBurdenGuard,
+      openSecPrompt: openSecPrompt, updateSecPrompt: updateSecPrompt, confirmSecPrompt: confirmSecPrompt,
       aiStep: aiStep, rollStep: rollStep, rerollDie: rerollDie,
       rerollDmg: rerollDmg, goToGround: goToGround, afterRes: afterRes,
       declareCharge11e: declareCharge11e, toggleChargeSky: toggleChargeSky,

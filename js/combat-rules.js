@@ -1108,14 +1108,29 @@
     return '';
   }
 
+  function wePileLimit(u, ctx) {
+    if (!u || u.p == null) return 3;
+    var C = normCtx(ctx), side = C.arm[u.p];
+    var lim = (side && side.f === 'tyranids' && Array.isArray(side.dets) &&
+      side.dets.indexOf('Unending Swarm') >= 0 && /Endless Multitudes/i.test(u.kw || '') &&
+      C.phase === 'Fight' && u.pi) ? 5 : 3;
+    if (side && side.f === 'worldeaters' && side.weRound === C.bt.round &&
+        side.weBlessings && side.weBlessings.rage_fuelled_invigoration) {
+      lim = Math.max(lim, 6);
+    }
+    var pHooks = side ? getFactionHooks(side.f) : null;
+    if (pHooks && typeof pHooks.onPileLimit === 'function') {
+      lim = Math.max(lim, pHooks.onPileLimit(u, buildCompatCtx(C, true)) || 3);
+    }
+    return lim;
+  }
+
   function pileErr(u, m, s, n, oth, ctx) {
     var G = geo(), C = normCtx(ctx), B = C.board, T = C.terrain;
     var foundO = s.tid ? C.all.find(function (z) { return z.id === s.tid; }) : null;
     var o = foundO || { x: s.tx != null ? s.tx : s.x, y: s.ty != null ? s.ty : s.y, n: s.tn || 'target', r: 1e-6 };
     var d = G.dist(n, s), rad = G.rOf ? G.rOf(m) : (m.r || 0.7);
-    var maxStep = (u && u.p != null && C.arm[u.p] && C.arm[u.p].f === 'tyranids' &&
-      Array.isArray(C.arm[u.p].dets) && C.arm[u.p].dets.indexOf('Unending Swarm') >= 0 &&
-      /Endless Multitudes/i.test(u.kw || '') && C.phase === 'Fight' && u.pi) ? 5 : 3;
+    var maxStep = wePileLimit(u, C);
 
     if (d > 1e-9 && C.all.some(function (z) {
       return z.placed !== false && z.p !== u.p && G.ed(Object.assign({}, m, { x: s.x, y: s.y }), z) <= 1e-6;
@@ -1197,9 +1212,18 @@
     var isDS = hasDeepStrike11e(u, C);
     var ens = C.all.filter(function (o) { return o.placed !== false && o.p !== u.p; });
 
+    var uHooksForm = getFactionHooks(C.arm[u.p] && C.arm[u.p].f);
     var standardOk = pts.every(function (pt) {
       var Q = rectS ? Object.assign({}, m0, { x: pt.x, y: pt.y }) : null;
-      if (minDistToModels(Q || { x: pt.x, y: pt.y, r: r }, ens, G) <= 8 + 1e-9) return false;
+      var minDs = (isDS && !u.js && uHooksForm && typeof uHooksForm.deepStrikeMinDist === 'function')
+        ? uHooksForm.deepStrikeMinDist(pt.x, pt.y, Q, r, u, C)
+        : 8;
+      var oppHooksForm = getFactionHooks(C.arm[1 - u.p] && C.arm[1 - u.p].f);
+      if (!u.js && oppHooksForm && typeof oppHooksForm.onEnemyDeepStrikeDeny === 'function') {
+        var denyForm = oppHooksForm.onEnemyDeepStrikeDeny(u, pt, buildCompatCtx(C, true)) || 0;
+        if (denyForm > 0) minDs = Math.max(minDs, denyForm);
+      }
+      if (minDistToModels(Q || { x: pt.x, y: pt.y, r: r }, ens, G) <= minDs + 1e-9) return false;
       if (!isDS && !u.js) {
         if (!withinBoardEdge6(pt.x, pt.y, Q, r, B, G)) return false;
         if (C.bt.round < 3 && M.inZone) {
@@ -1369,8 +1393,17 @@
         if (inOpp) return 'Strategic Reserves (20.04): cannot arrive in opponent\u2019s deployment zone before Battle Round 3';
       }
     }
-    return d > 8 + 1e-9 ? '' : (u.js ? 'Da Jump' : isDS ? 'Deep Strike (24.09)' : 'Ingress Move (20.04)') +
-      ': must be more than 8" horizontally from all enemies (this spot is ' + d.toFixed(1) + '")';
+    var uHooksRes = getFactionHooks(C.arm[u.p] && C.arm[u.p].f);
+    var minDsRes = (isDS && !u.js && uHooksRes && typeof uHooksRes.deepStrikeMinDist === 'function')
+      ? uHooksRes.deepStrikeMinDist(x, y, Q, r, u, C)
+      : 8;
+    var oppHooksRes = getFactionHooks(C.arm[1 - u.p] && C.arm[1 - u.p].f);
+    if (!u.js && oppHooksRes && typeof oppHooksRes.onEnemyDeepStrikeDeny === 'function') {
+      var denyRes = oppHooksRes.onEnemyDeepStrikeDeny(u, { x: x, y: y }, buildCompatCtx(C, true)) || 0;
+      if (denyRes > 0) minDsRes = Math.max(minDsRes, denyRes);
+    }
+    return d > minDsRes + 1e-9 ? '' : (u.js ? 'Da Jump' : isDS ? 'Deep Strike (24.09)' : 'Ingress Move (20.04)') +
+      ': must be more than ' + minDsRes + '" horizontally from all enemies (this spot is ' + d.toFixed(1) + '")';
   }
 
   function okPos11e(map, p, x, y, ctx, ignore, r, kw, S, u) {
@@ -1931,7 +1964,7 @@
     cant: cant, tgtsB: tgtsB, tgts: tgts,
     overwatchWeapons11e: overwatchWeapons11e, buildOverwatchChain11e: buildOverwatchChain11e,
     Mof: Mof, maxMv: maxMv, eng: eng, engU: engU, hasM: hasM, blockers: blockers,
-    moveCheck: moveCheck, rotSweep: rotSweep, pileErr: pileErr, canUnitAdvance11e: canUnitAdvance11e,
+    moveCheck: moveCheck, rotSweep: rotSweep, wePileLimit: wePileLimit, pileErr: pileErr, canUnitAdvance11e: canUnitAdvance11e,
     disMode11e: disMode11e, disembarkWhy: disembarkWhy,
     hasFriendlyTunnelAt11e: hasFriendlyTunnelAt11e, formationResOk11e: formationResOk11e,
     placeTunnelMarker11e: placeTunnelMarker11e, collapseTunnels11e: collapseTunnels11e,

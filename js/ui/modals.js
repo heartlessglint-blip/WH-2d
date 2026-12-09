@@ -435,7 +435,7 @@
     var state = u.state, ctx = u.ctx, actions = u.actions;
     var hc = state.hc;
     var hoverOn = state.hoverOn !== false;
-    var diceBusy = !!(state.cb || state.cg || state.fx || state.ex || state.sc || state.stkPop || state.skipConfirm);
+    var diceBusy = !!(state.cb || state.cg || state.fx || state.ex || state.sc || state.stkPop || state.skipConfirm || state.secPrompt);
     var isSec = !!(hc && hc.d && hc.d.t === 'sec');
     if (!hc || (!hoverOn && !isSec) || diceBusy) return null;
     if (isSec) return secCard(params);
@@ -1132,11 +1132,250 @@
     </div>`;
   }
 
+  function secPromptModal(params) {
+    var u = unpack(params);
+    var state = u.state, ctx = u.ctx, actions = u.actions;
+    var sp = state.secPrompt;
+    if (!sp) return null;
+
+    var R = WH.rules || {};
+    var ai = !!state.ai;
+    var units = ctx.units || state.units || [];
+    var terrain = normTerrain(ctx);
+    var objs = terrain.obj || [];
+    var dk = state.dk || [{ deck: [], hand: [], disc: [] }, { deck: [], hand: [], disc: [] }];
+    var vp = state.vp || [[0, 0], [0, 0]];
+    var ob = state.ob || (typeof actions.ctrl === 'function' ? actions.ctrl() : null);
+
+    if (sp.kind === 'tempting_pick') {
+      var ownerP = sp.cardOwner != null ? sp.cardOwner : 0;
+      var chooserP = sp.chooser != null ? sp.chooser : (1 - ownerP);
+      var ownerDeck = dk[ownerP] || {};
+      var cands = R.eligibleTemptingObjectives11e
+        ? R.eligibleTemptingObjectives11e(ownerP, ctx)
+        : objs.map(function (_, idx) { return idx; });
+      var selObj = sp.selectedObj != null
+        ? sp.selectedObj
+        : (ownerDeck.temptingObj != null ? ownerDeck.temptingObj : (cands[0] || 0));
+
+      return html`<div className="modal">
+        <div className="mbox" role="dialog" aria-modal="true" aria-label="A Tempting Target Nomination" onClick=${function (e) { e.stopPropagation(); }}>
+          <h2>A Tempting Target — Opponent Nomination</h2>
+          <div className=${'badge b' + chooserP}>${pn(chooserP, ai)} CHOOSES OBJECTIVE</div>
+          <p>
+            ${tag(ownerP)} drew <b>A Tempting Target</b>! As their opponent, ${tag(chooserP)} must nominate one <b>No Man’s Land Objective Marker</b>.
+            If ${tag(ownerP)} controls that objective at the end of their turn, they score <b>5 VP</b>.
+          </p>
+          <div className="step">
+            <b>Select Tempting Target Objective Marker:</b>
+            <div style=${{ marginTop: '6px' }}>
+              ${cands.map(function (oIdx) {
+                var o = objs[oIdx] || { x: 0, y: 0 };
+                var holder = ob && ob[oIdx] ? ob[oIdx].h : null;
+                var hTxt = holder === 0 ? 'Controlled by Player A' : holder === 1 ? 'Controlled by Player B' : 'Uncontrolled';
+                var activePick = selObj === oIdx;
+                return html`<button key=${'tt_pick_' + oIdx}
+                  className=${'u' + (activePick ? ' act sg' : '')}
+                  style=${{ fontWeight: activePick ? 700 : 500 }}
+                  onClick=${function () {
+                    if (actions.updateSecPrompt) actions.updateSecPrompt({ selectedObj: oIdx });
+                    if (actions.setTemptingObj) actions.setTemptingObj(ownerP, oIdx, true);
+                  }}>
+                  ${activePick ? '✔ ' : ''}Objective ${oIdx + 1} <small className="mute">(X ${o.x}, Y ${o.y} · ${hTxt})</small>
+                </button>`;
+              })}
+            </div>
+          </div>
+          <div className="btns">
+            <button className="go" onClick=${function () {
+              if (actions.confirmSecPrompt) actions.confirmSecPrompt({ selectedObj: selObj });
+            }}>
+              Confirm Objective ${selObj + 1} as Tempting Target
+            </button>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    if (sp.kind === 'tempting_ai_picked') {
+      var oIdxAi = sp.objIdx != null ? sp.objIdx : ((dk[0] && dk[0].temptingObj) || 0);
+      var oAi = objs[oIdxAi] || null;
+      return html`<div className="modal">
+        <div className="mbox" role="dialog" aria-modal="true" aria-label="A Tempting Target Drawn" onClick=${function (e) { e.stopPropagation(); }}>
+          <h2>A Tempting Target Drawn</h2>
+          <div className="badge b1">${pn(1, true)} NOMINATED OBJECTIVE ${oIdxAi + 1}</div>
+          <p>
+            You drew <b>A Tempting Target</b>! Your opponent (${tag(1)}) nominated <b>Objective ${oIdxAi + 1}</b>${oAi ? ' (X ' + oAi.x + ', Y ' + oAi.y + ')' : ''} in No Man’s Land.
+          </p>
+          <div className="step">
+            Control <b>Objective ${oIdxAi + 1}</b> at the end of your turn to score <b>5 VP</b>.
+          </div>
+          <div className="btns">
+            <button className="go" onClick=${function () { if (actions.confirmSecPrompt) actions.confirmSecPrompt(); }}>
+              Got It — Target Objective ${oIdxAi + 1}
+            </button>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    if (sp.kind === 'beacon_pick') {
+      var bOwner = sp.cardOwner != null ? sp.cardOwner : 0;
+      var bDeck = dk[bOwner] || {};
+      var bUnits = R.eligibleBeaconUnits11e
+        ? R.eligibleBeaconUnits11e(bOwner, ctx)
+        : units.filter(function (z) { return z.p === bOwner && z.status === 'placed' && !/Aircraft|Fortification/i.test(z.kw || ''); });
+      var selUid = sp.selectedUid || bDeck.beaconUid || (bUnits[0] ? bUnits[0].id : '');
+
+      return html`<div className="modal">
+        <div className="mbox" role="dialog" aria-modal="true" aria-label="Beacon Unit Nomination" onClick=${function (e) { e.stopPropagation(); }}>
+          <h2>Beacon — Nominate Friendly Unit</h2>
+          <div className=${'badge b' + bOwner}>${pn(bOwner, ai)} NOMINATES BEACON UNIT</div>
+          <p>
+            ${tag(bOwner)} drew <b>Beacon</b>! Select <b>1 friendly unit</b> on the battlefield.
+            At the end of your opponent’s turn, score <b>3 VP</b> if this unit is wholly outside your Deployment Zone, or <b>5 VP</b> if it is wholly outside your territory.
+          </p>
+          ${bUnits.length
+            ? html`<div className="step">
+                <b>Choose your Beacon Unit:</b>
+                <div style=${{ marginTop: '6px', maxHeight: '260px', overflowY: 'auto' }}>
+                  ${bUnits.map(function (bu) {
+                    var mv = R.Mof ? R.Mof(bu, ctx) : '?';
+                    var st = R.beaconUnitStatus11e ? R.beaconUnitStatus11e(bu, bOwner, ctx) : { label: '', vp: 0 };
+                    var isPicked = selUid === bu.id;
+                    return html`<button key=${'bc_pick_' + bu.id}
+                      className=${'u' + (isPicked ? ' act sg' : '')}
+                      style=${{ fontWeight: isPicked ? 700 : 500 }}
+                      onClick=${function () {
+                        if (actions.updateSecPrompt) actions.updateSecPrompt({ selectedUid: bu.id });
+                        if (actions.setBeaconUnit) actions.setBeaconUnit(bOwner, bu.id, true);
+                      }}>
+                      ${isPicked ? '✔ ' : ''}${bu.label}
+                      <small className=${st.vp >= 3 ? 'ok' : 'mute'}> · M ${mv}" · ${(bu.models || []).length}/${bu.n} models · ${st.label}</small>
+                    </button>`;
+                  })}
+                </div>
+              </div>`
+            : html`<div className="step">
+                <b className="bad">No eligible non-Aircraft / non-Fortification unit is currently on the battlefield.</b><br/>
+                <small className="mute">You may discard Beacon at the end of your turn for +1 CP.</small>
+              </div>`}
+          <div className="btns">
+            <button className="go" onClick=${function () {
+              if (actions.confirmSecPrompt) actions.confirmSecPrompt({ selectedUid: selUid });
+            }}>
+              ${bUnits.length ? 'Confirm Beacon Unit' : 'Close'}
+            </button>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    if (sp.kind === 'burden_pick') {
+      var gOwner = sp.cardOwner != null ? sp.cardOwner : 0;
+      var gDeck = dk[gOwner] || {};
+      var entries = R.eligibleBurdenGuardsByObj11e
+        ? R.eligibleBurdenGuardsByObj11e(gOwner, ctx, gDeck)
+        : [];
+      var guardsMap = gDeck.burdenGuards || {};
+
+      return html`<div className="modal">
+        <div className="mbox" role="dialog" aria-modal="true" aria-label="Burden of Trust Guard Nomination" onClick=${function (e) { e.stopPropagation(); }}>
+          <h2>Burden of Trust — Assign Objective Guards</h2>
+          <div className=${'badge b' + gOwner}>${pn(gOwner, ai)} ASSIGNS GUARD UNITS</div>
+          <p>
+            For each Objective Marker you control, nominate <b>1 friendly unit</b> within range to guard it.
+            At the end of your opponent’s turn, score <b>2 VP</b> for each guarded objective you still control with its guard unit still within range (max <b>5 VP</b>).
+          </p>
+          ${entries.length
+            ? html`<div className="step">
+                ${entries.map(function (entry) {
+                  var oIdx = entry.objIdx;
+                  var curVal = Object.prototype.hasOwnProperty.call(guardsMap, oIdx) ? (guardsMap[oIdx] || '') : (entry.currentUid || '');
+                  return html`<div key=${'bgm_' + oIdx} style=${{ marginBottom: '8px' }}>
+                    <b>Objective ${oIdx + 1}</b> <small className="mute">(X ${entry.obj.x}, Y ${entry.obj.y})</small>
+                    ${entry.candidates.length
+                      ? html`<select style=${{ marginTop: '3px' }} value=${curVal} onChange=${function (e) {
+                          if (actions.setBurdenGuard) actions.setBurdenGuard(gOwner, oIdx, e.target.value);
+                        }}>
+                          <option value="">(do not guard Objective ${oIdx + 1})</option>
+                          ${entry.candidates.map(function (gu) {
+                            return html`<option key=${gu.id} value=${gu.id}>${gu.label} (${(gu.models || []).length}/${gu.n} models)</option>`;
+                          })}
+                        </select>`
+                      : html`<div><small className="mute">Controlled via Sticky Objective — no unit currently in range to guard.</small></div>`}
+                  </div>`;
+                })}
+              </div>`
+            : html`<div className="step"><small className="mute">You do not currently control any Objective Markers with units in range.</small></div>`}
+          <div className="btns">
+            <button className="go" onClick=${function () { if (actions.confirmSecPrompt) actions.confirmSecPrompt(); }}>
+              ${sp.resumeNextPhase ? 'Confirm Guards & End Turn ›' : 'Confirm Objective Guards'}
+            </button>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    if (sp.kind === 'opp_turn_score') {
+      var sPlayer = sp.playerIdx != null ? sp.playerIdx : 0;
+      var tOwner = sp.turnOwner != null ? sp.turnOwner : (1 - sPlayer);
+      var sDeck = dk[sPlayer] || { mode: 'tactical', hand: [], disc: [] };
+      var sHand = sDeck.hand || [];
+      var rowsOpp = R.secRows
+        ? R.secRows(Object.assign({}, ctx, { secPlayer: sPlayer, turnOwner: tOwner, vp: vp, onlyHand: true }))
+        : [];
+      var readyRows = sHand
+        .map(function (k) { return rowsOpp.find(function (z) { return z.k === k; }); })
+        .filter(function (r) { return r && r.vp > 0; });
+
+      return html`<div className="modal">
+        <div className="mbox" role="dialog" aria-modal="true" aria-label="End of Opponent Turn Secondaries" onClick=${function (e) { e.stopPropagation(); }}>
+          <h2>End of ${pl(tOwner)}’s Turn: Secondary Missions (${tag(sPlayer)})</h2>
+          <div className=${'badge b' + sPlayer}>${pn(sPlayer, ai)} SCORING WINDOW</div>
+          <p className="mute">
+            Your opponent’s turn has ended! Score any active Secondary Mission cards whose conditions were fulfilled during ${pl(tOwner)}’s turn.
+          </p>
+          ${readyRows.length
+            ? readyRows.map(function (r) {
+                return html`<div key=${'ots_' + r.k} className="step" style=${{ borderLeftColor: 'var(--ok)' }}>
+                  <b>${r.n}</b> <small className="mute">(${r.whenLabel || r.v})</small><br/>
+                  <small className="ok">${r.d} Worth <b>+${r.vp} VP</b>!</small>
+                  <div className="btns" style=${{ marginTop: '5px' }}>
+                    <button className="go" onClick=${function () {
+                      if (actions.scoreCard) actions.scoreCard(r.k, r.vp, sPlayer);
+                    }}>
+                      Score ${r.n} (+${r.vp} VP)
+                    </button>
+                  </div>
+                </div>`;
+              })
+            : html`<div className="step"><b className="ok">✔ All eligible Secondary Missions scored!</b></div>`}
+          <div className="btns">
+            ${readyRows.length > 0 ? html`<button className="go" onClick=${function () {
+              if (actions.confirmSecPrompt) actions.confirmSecPrompt({ scoreAllReady: true });
+            }}>
+              Score All Ready &amp; Continue ›
+            </button>` : null}
+            <button className=${readyRows.length === 0 ? 'go' : ''} onClick=${function () {
+              if (actions.confirmSecPrompt) actions.confirmSecPrompt({ scoreAllReady: false });
+            }}>
+              ${readyRows.length > 0 ? 'Keep Unscored & Continue ›' : 'Continue ›'}
+            </button>
+          </div>
+        </div>
+      </div>`;
+    }
+
+    return null;
+  }
+
   function activeModal(params) {
     var state = unpack(params).state;
     if (state.ex) return exModal(params);
     if (state.sc) return scModal(params);
     if (state.stkPop) return stkModal(params);
+    if (state.secPrompt) return secPromptModal(params);
     if (state.cg) return cgModal(params);
     if (state.cb) return combatModal(params);
     if (state.skipConfirm) return skipPhaseModal(params);
@@ -1187,6 +1426,7 @@
     scModal: scModal,
     stkModal: stkModal,
     skipPhaseModal: skipPhaseModal,
+    secPromptModal: secPromptModal,
     repModal: repModal,
     activeModal: activeModal,
     tag: tag,

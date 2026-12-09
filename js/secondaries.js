@@ -169,11 +169,15 @@
       }
     });
 
+    var distToRect = function (pt, zr) {
+      var cx = Math.max(zr[0], Math.min(zr[2], pt.x)), cy = Math.max(zr[1], Math.min(zr[3], pt.y));
+      return Math.hypot(pt.x - cx, pt.y - cy);
+    };
     var nearestTo = function (zr, skip) {
-      var cx = (zr[0] + zr[2]) / 2, cy = (zr[1] + zr[3]) / 2, best = -1, bestD = 12;
+      var best = -1, bestD = 3.5;
       objs.forEach(function (o, idx) {
         if (idx === skip) return;
-        var d = Math.hypot(o.x - cx, o.y - cy);
+        var d = distToRect(o, zr);
         if (d < bestD) { bestD = d; best = idx; }
       });
       return best;
@@ -184,9 +188,17 @@
     return { ownHomeIdx: ownHomeIdx, oppHomeIdx: oppHomeIdx, nmlIndices: nmlIndices, centreIndices: centreIndices, expansionIndices: expansionIndices };
   }
 
-  /* ---- 3. Action Target Finders (Cleanse & Plunder) ---- */
+  /* ---- 3. Action & Nomination Target Finders ---- */
 
-  function eligibleCleanseObjectives11e(u, ctx) {
+  function hasActiveCard11e(p, cardId, ctx, opts) {
+    if (opts && opts.ignoreHand) return true;
+    var dk = ctx && ctx.dk;
+    if (!Array.isArray(dk) || !dk[p] || !Array.isArray(dk[p].hand)) return true;
+    return dk[p].hand.indexOf(cardId) >= 0;
+  }
+
+  function eligibleCleanseObjectives11e(u, ctx, opts) {
+    if (!u || !hasActiveCard11e(u.p, 'd', ctx, opts)) return [];
     if (!canPerformAction11e(u, ctx)) return [];
     var M = maps(), terrain = (ctx && ctx.terrain) || { obj: [], ruin: [], crater: [], wall: [] };
     var cc = computeCtrl(ctx), cls = classifyObjectives(ctx, u.p), units = (ctx && ctx.units) || [], out = [];
@@ -198,23 +210,94 @@
     return out;
   }
 
-  function eligiblePlunderFeatures11e(u, ctx) {
+  function eligiblePlunderFeatures11e(u, ctx, opts) {
+    if (!u || !hasActiveCard11e(u.p, 'plunder', ctx, opts)) return [];
     if (!canPerformAction11e(u, ctx)) return [];
     var tNoVal = R.tNo ? R.tNo(ctx) : ((ctx && ctx.tNo) || 0);
     if ((((ctx && ctx.dk) || [])[u.p] || {}).plunderedTurn === tNoVal) return [];
     var board = (ctx && ctx.board) || { W: 44, H: 44 }, mapId = (ctx && ctx.cfg && ctx.cfg.map) || 'dow';
-    var terrain = (ctx && ctx.terrain) || { obj: [], ruin: [], crater: [], wall: [] }, features = [];
+    var terrain = (ctx && ctx.terrain) || { obj: [], ruin: [], crater: [], wall: [] };
+    var grouped = {}, order = [];
     [['ruin', 'Ruins'], ['crater', 'Crater']].forEach(function (pair) {
-      (terrain[pair[0]] || []).forEach(function (r, idx) {
-        if (!isPointInOwnTerritory({ x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 }, u.p, mapId, board)) {
-          features.push({ id: pair[0] + '-' + (pair[0] === 'ruin' ? (r.g || idx) : idx), label: pair[1] + ' #' + (idx + 1), rect: r });
+      var kind = pair[0], title = pair[1];
+      (terrain[kind] || []).forEach(function (r, idx) {
+        var gid = kind + '-' + (kind === 'ruin' && r.g != null ? r.g : idx);
+        if (!grouped[gid]) {
+          grouped[gid] = { id: gid, kind: kind, title: title, num: order.length + 1, rects: [] };
+          order.push(grouped[gid]);
         }
+        grouped[gid].rects.push(r);
       });
     });
-    return features.filter(function (f) {
-      var r = f.rect;
-      return placedOf(u).some(function (m) { return m.x >= r.x0 - 1e-6 && m.x <= r.x1 + 1e-6 && m.y >= r.y0 - 1e-6 && m.y <= r.y1 + 1e-6; });
+    var uPlaced = placedOf(u);
+    return order.filter(function (g) {
+      var minX = Math.min.apply(null, g.rects.map(function (r) { return r.x0; }));
+      var maxX = Math.max.apply(null, g.rects.map(function (r) { return r.x1; }));
+      var minY = Math.min.apply(null, g.rects.map(function (r) { return r.y0; }));
+      var maxY = Math.max.apply(null, g.rects.map(function (r) { return r.y1; }));
+      if (isPointInOwnTerritory({ x: (minX + maxX) / 2, y: (minY + maxY) / 2 }, u.p, mapId, board)) return false;
+      return uPlaced.some(function (m) {
+        var mr = modelRadius(m);
+        return g.rects.some(function (r) {
+          return m.x + mr >= r.x0 - 1e-6 && m.x - mr <= r.x1 + 1e-6 &&
+            m.y + mr >= r.y0 - 1e-6 && m.y - mr <= r.y1 + 1e-6;
+        });
+      });
+    }).map(function (g) {
+      return { id: g.id, label: g.title + ' #' + g.num, rect: g.rects[0], rects: g.rects };
     });
+  }
+
+  function eligibleTemptingObjectives11e(cardOwnerP, ctx) {
+    var cls = classifyObjectives(ctx, cardOwnerP);
+    var objs = (ctx && ctx.terrain && ctx.terrain.obj) || [];
+    if (cls.nmlIndices && cls.nmlIndices.length) return cls.nmlIndices.slice();
+    var nonHome = objs.map(function (_, i) { return i; }).filter(function (i) { return i !== cls.ownHomeIdx; });
+    return nonHome.length ? nonHome : objs.map(function (_, i) { return i; });
+  }
+
+  function beaconUnitStatus11e(u, cardOwnerP, ctx) {
+    var board = (ctx && ctx.board) || { W: 44, H: 44 };
+    var mapId = (ctx && ctx.cfg && ctx.cfg.map) || 'dow';
+    if (!u || u.status !== 'placed' || !placedOf(u).length) {
+      return { zone: 'off_board', vp: 0, label: (u && u.status === 'embarked') ? 'Embarked (0 VP)' : 'In Reserves (0 VP)' };
+    }
+    if (isUnitWhollyOutsideTerritory(u, cardOwnerP, mapId, board)) {
+      return { zone: 'out_territory', vp: 5, label: 'Outside your territory (5 VP)' };
+    }
+    if (isUnitWhollyOutsideDZ(u, cardOwnerP, mapId, board)) {
+      return { zone: 'out_dz', vp: 3, label: 'Outside your DZ (3 VP)' };
+    }
+    return { zone: 'in_dz', vp: 0, label: 'Inside your DZ (move out for 3/5 VP)' };
+  }
+
+  function eligibleBeaconUnits11e(cardOwnerP, ctx) {
+    var units = (ctx && ctx.units) || [];
+    var placed = units.filter(function (u) {
+      return u.p === cardOwnerP && u.status === 'placed' && placedOf(u).length > 0 && !/Aircraft|Fortification/i.test(u.kw || '');
+    });
+    if (placed.length) return placed;
+    return units.filter(function (u) {
+      return u.p === cardOwnerP && u.status !== 'destroyed' && (u.models || []).length > 0 && !/Aircraft|Fortification/i.test(u.kw || '');
+    });
+  }
+
+  function eligibleBurdenGuardsByObj11e(cardOwnerP, ctx, deckOverride) {
+    var M = maps(), terrain = (ctx && ctx.terrain) || { obj: [], ruin: [], crater: [], wall: [] };
+    var cc = computeCtrl(ctx), units = (ctx && ctx.units) || [];
+    var pDeck = deckOverride || (((ctx && ctx.dk) || [{}, {}])[cardOwnerP] || {});
+    var curGuards = pDeck.burdenGuards || {};
+    var out = [];
+    (terrain.obj || []).forEach(function (o, idx) {
+      if (!cc[idx] || cc[idx].h !== cardOwnerP) return;
+      var cands = units.filter(function (u) {
+        return u.p === cardOwnerP && u.status === 'placed' && !u.bs && !/Aircraft|Fortification/i.test(u.kw || '') &&
+          placedOf(u).some(function (m) { return M.objIn && M.objIn(m, o, terrain); });
+      });
+      var curUid = curGuards[idx] && cands.some(function (u) { return u.id === curGuards[idx]; }) ? curGuards[idx] : (cands[0] ? cands[0].id : '');
+      out.push({ objIdx: idx, obj: o, candidates: cands, currentUid: curUid });
+    });
+    return out;
   }
 
   /* ---- 4. Deck Init, Drawing, Swaps & Nominations ---- */
@@ -261,16 +344,33 @@
     return placed.slice().sort(function (a, b) { return scoreU(b) - scoreU(a); })[0].id;
   }
 
-  function assignBurdenGuards11e(deckObj, p, ctx) {
+  function assignBurdenGuards11e(deckObj, p, ctx, opts) {
     if (!deckObj) return deckObj;
     var M = maps(), terrain = (ctx && ctx.terrain) || { obj: [], ruin: [], crater: [], wall: [] };
     var cc = computeCtrl(ctx), units = (ctx && ctx.units) || [], guards = {};
+    var prev = (opts && opts.overwrite) ? {} : (deckObj.burdenGuards || {});
+    var durScore = function (u) {
+      var wTot = placedOf(u).reduce(function (s, m) {
+        return s + (m.w != null ? m.w : (m.mx != null ? m.mx : (R.Wof ? R.Wof(u, m.j) : 1)));
+      }, 0);
+      var sv = (R.Svn && R.Svn(u, ctx)) || 4;
+      return wTot * Math.max(1, 8 - sv);
+    };
     (terrain.obj || []).forEach(function (o, idx) {
       if (!cc[idx] || cc[idx].h !== p) return;
       var onObj = units.filter(function (u) {
-        return u.p === p && u.status === 'placed' && !u.bs && placedOf(u).some(function (m) { return M.objIn && M.objIn(m, o, terrain); });
-      }).sort(function (a, b) { return b.cost - a.cost; });
-      if (onObj.length) guards[idx] = onObj[0].id;
+        return u.p === p && u.status === 'placed' && !u.bs && !/Aircraft|Fortification/i.test(u.kw || '') &&
+          placedOf(u).some(function (m) { return M.objIn && M.objIn(m, o, terrain); });
+      }).sort(function (a, b) { return durScore(b) - durScore(a) || a.cost - b.cost; });
+      if (!onObj.length) return;
+      if (Object.prototype.hasOwnProperty.call(prev, idx)) {
+        if (!prev[idx]) return;
+        if (onObj.some(function (u) { return u.id === prev[idx]; })) {
+          guards[idx] = prev[idx];
+          return;
+        }
+      }
+      guards[idx] = onObj[0].id;
     });
     return Object.assign({}, deckObj, { burdenGuards: guards });
   }
@@ -291,26 +391,39 @@
       scoredByCard: {},
       scoredTurnKey: {},
       temptingObj: null,
+      temptingPending: false,
+      temptingLocked: isFixed,
       beaconUid: null,
+      beaconPending: false,
       beaconLocked: isFixed,
       burdenGuards: {},
+      burdenConfirmedTurn: -1,
       plunderedTurn: -1
     };
   }
 
-  function drawSecondaries11e(deckObj, p, ctx, count) {
+  function drawSecondaries11e(deckObj, p, ctx, count, opts) {
     if (!deckObj) deckObj = initSecondaryDeck(null);
-    if (deckObj.mode === 'fixed') return { deckObj: deckObj, notes: [] };
+    if (deckObj.mode === 'fixed') return { deckObj: deckObj, notes: [], nominations: [] };
 
-    var wantCount = count != null ? count : 2, round = (ctx && ctx.bt && ctx.bt.round) || 1;
-    var deck = (deckObj.deck || []).slice(), hand = (deckObj.hand || []).slice(), disc = (deckObj.disc || []).slice();
-    var notes = [], nextMeta = {
-      temptingObj: deckObj.temptingObj, beaconUid: deckObj.beaconUid,
-      beaconLocked: deckObj.beaconLocked, burdenGuards: Object.assign({}, deckObj.burdenGuards || {})
+    var maxHand = (opts && opts.maxHand) || 2;
+    var curHand = (deckObj.hand || []).slice();
+    var wantCount = count != null ? Math.min(count, Math.max(0, maxHand - curHand.length)) : Math.max(0, maxHand - curHand.length);
+    var round = (ctx && ctx.bt && ctx.bt.round) || 1;
+    var deck = (deckObj.deck || []).slice(), hand = curHand, disc = (deckObj.disc || []).slice();
+    var notes = [], nominations = [], nextMeta = {
+      temptingObj: deckObj.temptingObj,
+      temptingPending: !!deckObj.temptingPending,
+      temptingLocked: !!deckObj.temptingLocked,
+      beaconUid: deckObj.beaconUid,
+      beaconPending: !!deckObj.beaconPending,
+      beaconLocked: !!deckObj.beaconLocked,
+      burdenGuards: Object.assign({}, deckObj.burdenGuards || {}),
+      burdenConfirmedTurn: deckObj.burdenConfirmedTurn != null ? deckObj.burdenConfirmedTurn : -1
     };
 
     var drawn = 0, safety = 0;
-    while (drawn < wantCount && deck.length > 0 && hand.length < 6 && safety++ < 36) {
+    while (drawn < wantCount && deck.length > 0 && hand.length < maxHand && safety++ < 36) {
       var cardId = deck.shift(), def = CARD_BY_ID[cardId];
       if (!def) continue;
 
@@ -338,25 +451,40 @@
 
       hand.push(cardId);
       drawn++;
-      if (cardId === 'tempting_target' && ctx) {
-        nextMeta.temptingObj = autoPickTemptingObj(p, ctx);
-        notes.push('A Tempting Target drawn -> Objective ' + (nextMeta.temptingObj + 1) + ' nominated as Tempting Target.');
-      } else if (cardId === 'beacon' && ctx) {
-        nextMeta.beaconUid = autoPickBeaconUnit(p, ctx);
+      if (cardId === 'tempting_target') {
+        nextMeta.temptingObj = ctx ? autoPickTemptingObj(p, ctx) : 0;
+        nextMeta.temptingPending = true;
+        nextMeta.temptingLocked = false;
+        nominations.push({ type: 'tempting_target', cardOwner: p, chooser: 1 - p, defaultObj: nextMeta.temptingObj });
+        notes.push("A Tempting Target drawn -> opponent nominates a No Man's Land Objective Marker.");
+      } else if (cardId === 'beacon') {
+        nextMeta.beaconUid = ctx ? autoPickBeaconUnit(p, ctx) : null;
+        nextMeta.beaconPending = true;
         nextMeta.beaconLocked = false;
-        var bu = ((ctx && ctx.units) || []).find(function (z) { return z.id === nextMeta.beaconUid; });
-        if (bu) notes.push('Beacon drawn -> ' + bu.label + ' nominated as Beacon unit (can be changed in Command Phase).');
-      } else if (cardId === 'burden_of_trust' && ctx) {
-        nextMeta.burdenGuards = assignBurdenGuards11e(Object.assign({}, deckObj, nextMeta), p, ctx).burdenGuards;
+        nominations.push({ type: 'beacon', cardOwner: p, chooser: p, defaultUid: nextMeta.beaconUid });
+        var bu = ctx ? ((ctx.units || []).find(function (z) { return z.id === nextMeta.beaconUid; })) : null;
+        notes.push('Beacon drawn -> nominate 1 friendly unit' + (bu ? ' (default: ' + bu.label + ')' : '') + '.');
+      } else if (cardId === 'burden_of_trust') {
+        nextMeta.burdenConfirmedTurn = -1;
+        if (ctx) {
+          nextMeta.burdenGuards = assignBurdenGuards11e(Object.assign({}, deckObj, nextMeta), p, ctx).burdenGuards;
+        }
+        nominations.push({ type: 'burden_of_trust', cardOwner: p, chooser: p });
+        notes.push('Burden of Trust drawn -> assign friendly units on controlled objectives to guard them.');
       }
     }
 
-    return { deckObj: Object.assign({}, deckObj, nextMeta, { deck: deck, hand: hand, disc: disc }), notes: notes };
+    return {
+      deckObj: Object.assign({}, deckObj, nextMeta, { deck: deck, hand: hand, disc: disc }),
+      notes: notes,
+      nominations: nominations
+    };
   }
 
   function drawUp(deckObj, p, ctx) {
-    var need = deckObj && Array.isArray(deckObj.hand) && !ctx ? Math.max(0, 2 - deckObj.hand.length) : 2;
-    return drawSecondaries11e(deckObj, p != null ? p : 0, ctx || null, need || 2).deckObj;
+    var curLen = (deckObj && Array.isArray(deckObj.hand)) ? deckObj.hand.length : 0;
+    var need = Math.max(0, 2 - curLen);
+    return drawSecondaries11e(deckObj, p != null ? p : 0, ctx || null, need).deckObj;
   }
 
   function commandRedraw11e(deckObj, cardId, p, ctx) {
@@ -587,7 +715,7 @@
     var vpArr = (ctx && ctx.vp) || [[0, 0], [0, 0]];
     var curSecVp = (vpArr[p] && vpArr[p][1]) || 0;
     var alreadyScored = !!(pDeck.scoredTurnKey && pDeck.scoredTurnKey[cardId + ':' + tNoVal]);
-    var canScoreTiming = def.when === 'either' || (def.when === 'own' ? isOwnTurn : (isOppTurn || (cardId === 'defend_stronghold' && round === 5 && bt.idx === 1)));
+    var canScoreTiming = def.when === 'either' || (def.when === 'own' ? isOwnTurn : (isOppTurn || (round === 5 && bt.idx === 1)));
 
     var terrain = (ctx && ctx.terrain) || { obj: [], ruin: [], crater: [], wall: [] };
     var evalFn = CARD_EVAL[cardId];
@@ -616,13 +744,19 @@
     var bt = (ctx && ctx.bt) || { round: 1, idx: 0 };
     var vpArr = (ctx && ctx.vp) || [[0, 0], [0, 0]];
     var bucket = getSecCacheBucket(units);
+    var burdenSig = Object.keys(pDeck.burdenGuards || {}).sort().map(function (gk) {
+      return gk + ':' + (pDeck.burdenGuards[gk] || '');
+    }).join(',');
+    var cleanseSig = units.filter(function (u) { return u && u.p === p && (u.cl || u.plundered); })
+      .map(function (u) { return u.id + ':' + (u.clObj != null ? u.clObj : '') + ':' + (u.plundered ? 1 : 0); }).join(',');
     var rKey = [
       p, ctx && ctx.turnOwner != null ? ctx.turnOwner : ((ctx && ctx.ap != null) ? ctx.ap : p),
       R.tNo ? R.tNo(ctx) : ((ctx && ctx.tNo) || 0), bt.round, bt.idx, onlyHand ? 1 : 0,
       hand.join(','), ((ctx && ctx.ev) || []).length, ((ctx && ctx.stk) || []).join(','),
       (vpArr[p] && vpArr[p][1]) || 0, (pDeck.scoredByRound && pDeck.scoredByRound[bt.round]) || 0,
       pDeck.temptingObj != null ? pDeck.temptingObj : 'n', pDeck.beaconUid || 'n',
-      pDeck.plunderedTurn != null ? pDeck.plunderedTurn : 'n'
+      pDeck.plunderedTurn != null ? pDeck.plunderedTurn : 'n',
+      burdenSig, cleanseSig
     ].join('|');
 
     if (bucket && bucket.rows[rKey]) return bucket.rows[rKey];
@@ -637,7 +771,12 @@
     initSecondaryDeck: initSecondaryDeck, drawSecondaries11e: drawSecondaries11e, drawUp: drawUp,
     commandRedraw11e: commandRedraw11e, capSecondaryVp: capSecondaryVp,
     canPerformAction11e: canPerformAction11e, eligibleCleanseObjectives11e: eligibleCleanseObjectives11e,
-    eligiblePlunderFeatures11e: eligiblePlunderFeatures11e, assignBurdenGuards11e: assignBurdenGuards11e,
+    eligiblePlunderFeatures11e: eligiblePlunderFeatures11e,
+    eligibleTemptingObjectives11e: eligibleTemptingObjectives11e,
+    eligibleBeaconUnits11e: eligibleBeaconUnits11e, beaconUnitStatus11e: beaconUnitStatus11e,
+    eligibleBurdenGuardsByObj11e: eligibleBurdenGuardsByObj11e,
+    autoPickTemptingObj: autoPickTemptingObj, autoPickBeaconUnit: autoPickBeaconUnit,
+    assignBurdenGuards11e: assignBurdenGuards11e,
     classifyObjectives: classifyObjectives, isPointInOwnTerritory: isPointInOwnTerritory,
     evaluateCardForPlayer: evaluateCardForPlayer, secRows: secRows
   };

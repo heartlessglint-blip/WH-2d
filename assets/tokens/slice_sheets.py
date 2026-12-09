@@ -39,20 +39,30 @@ DEFAULT_SLOTS = [
 
 # Faction-specific 3x3 slot maps (alphabetical; matches every generated 3x3 sheet cell-for-cell)
 FACTION_SLOTS = {
-    "chaosknights": [
-        "war-dog-brigand", "_walker", "war-dog-executioner",
-        "knight-abominant", "_character", "knight-rampager",
-        "knight-ruinator", "knight-despoiler", "knight-tyrant",
-    ],
-    "custodes": [
-        "_infantry", "custodian-guard", "vexilus-praetor",
-        "_mounted", "_character", "_elite",
-        "sagittarum-guard", "_walker", "_tank",
+    "aeldari": [
+        "_infantry", "_elite", "_character",
+        "troupe", "_mounted", "wraithguard",
+        "_walker", "_transport", "_tank",
     ],
     "chaosdaemons": [
         "bloodletters", "plaguebearers", "pink-horrors",
         "daemonettes", "_character", "_beast",
         "_mounted", "_monster", "soul-grinder",
+    ],
+    "chaosknights": [
+        "war-dog-brigand", "_walker", "war-dog-executioner",
+        "knight-abominant", "_character", "knight-rampager",
+        "knight-ruinator", "knight-despoiler", "knight-tyrant",
+    ],
+    "chaosspacemarines": [
+        "_infantry", "cultist-mob", "_character",
+        "_elite", "possessed", "raptors",
+        "_walker", "_monster", "_transport",
+    ],
+    "custodes": [
+        "_infantry", "custodian-guard", "vexilus-praetor",
+        "_mounted", "_character", "_elite",
+        "sagittarum-guard", "_walker", "_tank",
     ],
     "deathguard": [
         "_infantry", "_elite", "_character",
@@ -73,6 +83,11 @@ FACTION_SLOTS = {
         "_infantry", "interceptor-squad", "_elite",
         "paladin-squad", "_character", "castellan-crowe",
         "purgation-squad", "_walker", "_tank",
+    ],
+    "gsc": [
+        "_infantry", "acolyte-hybrids-with-autopistols", "_character",
+        "aberrants", "purestrain-genestealers", "_mounted",
+        "patriarch", "achilles-ridgerunners", "_tank",
     ],
     "ig": [
         "_infantry", "_elite", "_character",
@@ -141,9 +156,62 @@ MULTI_FACTION_SHEETS = {
 
 # Exact unit-slug aliases duplicated from generic fallback cells on single-faction sheets
 FACTION_EXTRA_COPIES = {
+    "aeldari": {
+        "_infantry": ["guardian-defenders", "storm-guardians", "dire-avengers", "rangers", "corsair-voidreavers"],
+        "_elite": ["fire-dragons", "howling-banshees", "striking-scorpions", "dark-reapers", "warp-spiders", "swooping-hawks"],
+        "_character": [
+            "eldrad-ulthran", "farseer", "autarch", "autarch-wayleaper", "spiritseer",
+            "asurmen", "jain-zar", "fuegan", "lhykhis", "maugan-ra", "baharroth", "yvraine", "solitaire",
+        ],
+        "troupe": ["troupe-master", "shadowseer", "death-jester", "corsair-voidscarred"],
+        "_mounted": ["windriders", "shining-spears", "shroud-runners", "skyweavers", "farseer-skyrunner", "autarch-skyrunner", "warlock-skyrunners"],
+        "wraithguard": ["wraithblades"],
+        "_walker": ["wraithlord", "war-walkers", "avatar-of-khaine", "wraithknight"],
+        "_transport": ["wave-serpent", "starweaver"],
+        "_tank": ["fire-prism", "falcon", "night-spinner", "voidweaver", "vyper"],
+    },
+    "chaosdaemons": {
+        "_character": ["belakor"],
+        "_beast": ["flesh-hounds", "fiends", "beasts-of-nurgle", "nurglings", "screamers"],
+        "_mounted": ["bloodcrushers", "seekers", "plague-drones"],
+        "_monster": ["bloodthirster", "skarbrand", "great-unclean-one", "rotigus", "lord-of-change", "kairos-fateweaver", "keeper-of-secrets", "shalaxi-helbane"],
+    },
     "chaosknights": {
         "_walker": ["war-dog-karnivore"],
         "_character": ["knight-desecrator"],
+    },
+    "chaosspacemarines": {
+        "_infantry": ["legionaries", "chosen", "havocs", "nemesis-claw", "chaos-bikers"],
+        "cultist-mob": ["accursed-cultists", "traitor-guardsmen-squad", "fellgor-beastmen"],
+        "_character": [
+            "abaddon-the-despoiler", "chaos-lord", "chaos-lord-in-terminator-armour",
+            "dark-apostle", "dark-commune", "fabius-bile", "huron-blackheart",
+            "master-of-executions", "master-of-possession", "sorcerer",
+            "sorcerer-in-terminator-armour", "warpsmith", "cypher", "vashtorr-the-arkifane",
+        ],
+        "_elite": ["chaos-terminators", "obliterators"],
+        "possessed": ["chaos-spawn"],
+        "raptors": ["warp-talons", "chaos-lord-with-jump-pack", "haarken-worldclaimer", "_flyer"],
+        "_walker": ["helbrute"],
+        "_monster": ["forgefiend", "maulerfiend", "venomcrawler", "defiler", "daemon-prince", "daemon-prince-with-wings"],
+        "_transport": ["_tank", "chaos-rhino", "chaos-land-raider", "chaos-predator-destructor", "chaos-predator-annihilator", "chaos-vindicator"],
+    },
+    "gsc": {
+        "_infantry": ["neophyte-hybrids", "brood-brothers-shock-troops"],
+        "acolyte-hybrids-with-autopistols": ["acolyte-hybrids-with-hand-flamers", "hybrid-metamorphs", "_elite"],
+        "_character": [
+            "primus", "magus", "abominant", "benefictus", "kelermorph",
+            "reductus-saboteur", "acolyte-iconward", "biophagus", "locus",
+            "nexos", "clamavus", "sanctus",
+        ],
+        "purestrain-genestealers": ["_beast"],
+        "_mounted": ["atalan-jackals", "jackal-alphus"],
+        "patriarch": ["_monster"],
+        "achilles-ridgerunners": ["brood-brothers-scout-sentinels", "_walker"],
+        "_tank": [
+            "_transport", "goliath-rockgrinder", "goliath-truck",
+            "brood-brothers-leman-russ", "brood-brothers-hellhound", "brood-brothers-chimera",
+        ],
     },
     "imperialknights": {
         "_walker": ["armiger-warglaive"],
@@ -168,6 +236,20 @@ LARGE_CHARACTER_FALLBACK = {
 
 FACTION_ALIASES = {
     "orks": "orcs",
+    "eldar": "aeldari",
+    "craftworlds": "aeldari",
+    "asuryani": "aeldari",
+    "csm": "chaosspacemarines",
+    "chaos-space-marines": "chaosspacemarines",
+    "chaos_space_marines": "chaosspacemarines",
+    "heretic-astartes": "chaosspacemarines",
+    "heretic_astartes": "chaosspacemarines",
+    "genestealer-cults": "gsc",
+    "genestealer_cults": "gsc",
+    "genestealercults": "gsc",
+    "chaos-daemons": "chaosdaemons",
+    "chaos_daemons": "chaosdaemons",
+    "daemons": "chaosdaemons",
     "chaos-knights": "chaosknights",
     "chaos_knights": "chaosknights",
     "ck": "chaosknights",

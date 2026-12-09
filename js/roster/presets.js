@@ -1647,4 +1647,903 @@
     }
   });
 
+
+  R.registerFactionRules('chaosdaemons', {
+    standaloneUnits: [
+      "Be'lakor", 'Skarbrand', 'Bloodthirster', 'Rotigus', 'Great Unclean One',
+      'Kairos Fateweaver', 'Lord of Change', 'Shalaxi Helbane', 'Keeper of Secrets',
+      'Daemon Prince of Chaos', 'Daemon Prince of Chaos with Wings',
+      'Rendmaster on Blood Throne', 'The Changeling', 'The Masque of Slaanesh'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Soul Grinder' && ctx.preferAT) {
+        return { loadout: hasSqOpt(A, 'Warp gaze (Anti-Vehicle / Monster beam)') };
+      }
+      if (u.name === 'Daemon Prince of Chaos' || u.name === 'Daemon Prince of Chaos with Wings') {
+        if (dets.indexOf('Legion of Excess') >= 0) return { loadout: hasSqOpt(A, 'Daemonic Allegiance: Slaanesh ([Sustained Hits 1] melee)') };
+        if (dets.indexOf('Scintillating Legion') >= 0) return { loadout: hasSqOpt(A, 'Daemonic Allegiance: Tzeentch (+3 Infernal cannon attacks)') };
+        return { loadout: hasSqOpt(A, 'Daemonic Allegiance: Khorne (+2 S on Hellforged weapons)') };
+      }
+      return null;
+    }
+  });
+
+  /* ============================================================================
+   * 9. CHAOS DAEMONS TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  registerFactionPresets('chaosdaemons', 'daemonic-incursion', {
+    'daemonic-incursion': {
+      label: 'Daemonic Incursion & Shadow Legion (Greater Daemons & 6" Warp Rifts)',
+      dets: ['Daemonic Incursion', 'Shadow Legion', 'Warptide', 'Lords of the Warp'],
+      priority: ["Be'lakor", 'Bloodthirster', 'Great Unclean One', 'Lord of Change', 'Bloodletters', 'Skulltaker', 'Plaguebearers', 'Pink Horrors', 'Bloodcrushers', 'Flamers', 'Flesh Hounds', 'Nurglings'],
+      tiers: {
+        500: [
+          { name: 'Bloodletters', lead: 'Bloodmaster' },
+          'Plaguebearers',
+          'Flamers',
+          'Screamers',
+          'Nurglings'
+        ],
+        1000: [
+          { name: "Be'lakor", solo: true },
+          { name: 'Bloodletters', lead: 'Skulltaker' },
+          'Plaguebearers',
+          'Pink Horrors',
+          'Flamers',
+          'Flesh Hounds',
+          'Nurglings'
+        ],
+        2000: [
+          { name: "Be'lakor", solo: true },
+          { name: 'Bloodthirster', solo: true },
+          { name: 'Great Unclean One', solo: true },
+          { name: 'Lord of Change', solo: true },
+          { name: 'Bloodletters', lead: 'Skulltaker' },
+          'Plaguebearers',
+          'Pink Horrors',
+          { name: 'Bloodcrushers', mult: 2 },
+          'Flamers',
+          'Flesh Hounds',
+          'Nurglings'
+        ]
+      }
+    },
+    'blood-legion': {
+      label: 'Blood Legion (Khorne Murdercall & Brass Stampede)',
+      dets: ['Blood Legion', 'Warptide', 'Cavalcade of Chaos'],
+      priority: ['Skarbrand', 'Bloodthirster', 'Rendmaster on Blood Throne', 'Bloodcrushers', 'Skullmaster', 'Bloodletters', 'Skulltaker', 'Bloodmaster', 'Flesh Hounds', 'Karanak', 'Skull Cannon'],
+      tiers: {
+        500: [
+          { name: 'Bloodletters', lead: 'Skulltaker' },
+          { name: 'Bloodcrushers', lead: 'Skullmaster' },
+          'Flesh Hounds'
+        ],
+        1000: [
+          { name: 'Bloodthirster', solo: true },
+          { name: 'Bloodletters', lead: 'Skulltaker' },
+          { name: 'Bloodcrushers', mult: 2, lead: 'Skullmaster' },
+          'Flesh Hounds',
+          'Skull Cannon'
+        ],
+        2000: [
+          { name: 'Skarbrand', solo: true },
+          { name: 'Bloodthirster', solo: true },
+          { name: 'Rendmaster on Blood Throne', solo: true },
+          { name: 'Bloodletters', lead: 'Skulltaker' },
+          'Bloodletters',
+          { name: 'Bloodcrushers', mult: 2, lead: 'Skullmaster' },
+          { name: 'Bloodcrushers', mult: 2 },
+          { name: 'Flesh Hounds', mult: 2 },
+          'Flesh Hounds',
+          'Skull Cannon',
+          'Skull Cannon'
+        ]
+      }
+    },
+    'plague-legion': {
+      label: 'Plague Legion (Nurgle Tally Wall & Melancholic Miasma)',
+      dets: ['Plague Legion', 'Lords of the Warp', 'Warptide'],
+      priority: ['Rotigus', 'Great Unclean One', 'Horticulous Slimux', 'Beasts of Nurgle', 'Plaguebearers', 'Epidemius', 'Spoilpox Scrivener', 'Poxbringer', 'Plague Drones', 'Soul Grinder', 'Nurglings'],
+      tiers: {
+        500: [
+          { name: 'Plaguebearers', lead: 'Spoilpox Scrivener' },
+          'Plague Drones',
+          { name: 'Beasts of Nurgle', mult: 2 },
+          'Nurglings'
+        ],
+        1000: [
+          { name: 'Great Unclean One', solo: true },
+          { name: 'Plaguebearers', lead: 'Epidemius' },
+          { name: 'Plaguebearers', lead: 'Poxbringer' },
+          { name: 'Beasts of Nurgle', mult: 2 },
+          'Plague Drones',
+          { name: 'Nurglings', mult: 2 }
+        ],
+        2000: [
+          { name: 'Rotigus', solo: true },
+          { name: 'Great Unclean One', solo: true },
+          { name: 'Plaguebearers', mult: 2, lead: 'Epidemius' },
+          { name: 'Plaguebearers', mult: 2, lead: 'Spoilpox Scrivener' },
+          { name: 'Beasts of Nurgle', mult: 2, lead: 'Horticulous Slimux' },
+          { name: 'Plague Drones', mult: 2 },
+          { name: 'Soul Grinder', loadout: 'Warp gaze (Anti-Vehicle / Monster beam)' },
+          { name: 'Beasts of Nurgle', mult: 2 },
+          'Nurglings'
+        ]
+      }
+    },
+    'scintillating-legion': {
+      label: 'Scintillating Legion (Tzeentch Fates in Flux & Warpfire)',
+      dets: ['Scintillating Legion', 'Warptide', 'Lords of the Warp'],
+      priority: ['Kairos Fateweaver', 'Lord of Change', 'The Changeling', 'Pink Horrors', 'Fluxmaster', 'Changecaster', 'Blue Horrors', 'Flamers', 'Exalted Flamer', 'Screamers', 'Fateskimmer', 'Burning Chariot'],
+      tiers: {
+        500: [
+          { name: 'Pink Horrors', lead: 'Changecaster' },
+          { name: 'Flamers', mult: 2 },
+          'Screamers',
+          'Exalted Flamer'
+        ],
+        1000: [
+          { name: 'Lord of Change', solo: true },
+          { name: 'Pink Horrors', lead: 'Changecaster' },
+          'Blue Horrors',
+          { name: 'Flamers', mult: 2 },
+          { name: 'Screamers', mult: 2 },
+          { name: 'The Changeling', solo: true }
+        ],
+        2000: [
+          { name: 'Kairos Fateweaver', solo: true },
+          { name: 'Lord of Change', solo: true },
+          { name: 'The Changeling', solo: true },
+          { name: 'Pink Horrors', mult: 2, lead: 'Fluxmaster' },
+          { name: 'Pink Horrors', lead: 'Changecaster' },
+          'Blue Horrors',
+          { name: 'Flamers', mult: 2 },
+          { name: 'Flamers', mult: 2 },
+          { name: 'Screamers', mult: 2 },
+          'Burning Chariot',
+          'Burning Chariot'
+        ]
+      }
+    },
+    'legion-of-excess': {
+      label: 'Legion of Excess & Cavalcade (Slaanesh Seductive Gambit Blitz)',
+      dets: ['Legion of Excess', 'Cavalcade of Chaos', 'Lords of the Warp'],
+      priority: ['Shalaxi Helbane', 'Keeper of Secrets', "Syll'Esske", 'The Masque of Slaanesh', 'Contorted Epitome', 'Tranceweaver', 'Tormentbringer', 'Daemonettes', 'Fiends', 'Seekers', 'Hellflayer', 'Seeker Chariot'],
+      tiers: {
+        500: [
+          { name: 'Daemonettes', lead: 'Tranceweaver' },
+          'Fiends',
+          'Seekers',
+          'Hellflayer',
+          'Seeker Chariot'
+        ],
+        1000: [
+          { name: 'Keeper of Secrets', solo: true },
+          { name: 'Daemonettes', lead: "Syll'Esske" },
+          { name: 'The Masque of Slaanesh', solo: true },
+          { name: 'Fiends', mult: 2 },
+          'Seekers',
+          'Hellflayer'
+        ],
+        2000: [
+          { name: 'Shalaxi Helbane', solo: true },
+          { name: 'Keeper of Secrets', solo: true },
+          { name: 'Daemonettes', mult: 2, lead: "Syll'Esske" },
+          { name: 'Daemonettes', lead: 'Contorted Epitome' },
+          { name: 'The Masque of Slaanesh', solo: true },
+          { name: 'Fiends', mult: 2 },
+          { name: 'Fiends', mult: 2 },
+          { name: 'Seekers', mult: 2 },
+          'Hellflayer',
+          'Seeker Chariot'
+        ]
+      }
+    }
+  });
+
+
+  R.registerFactionRules('chaosspacemarines', {
+    battlelineGrants: [
+      { det: 'Chaos Cult', match: /^(Traitor Guardsmen Squad|Accursed Cultists)$/ }
+    ],
+    standaloneUnits: [
+      'Vashtorr the Arkifane', 'Cypher', 'Daemon Prince', 'Daemon Prince with Wings', 'Warpsmith'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Legionaries') {
+        var specLeg = {};
+        if (hasMdOpt(A, 'Heavy melee weapon')) specLeg['Heavy melee weapon'] = 2 * mult;
+        if (hasMdOpt(A, 'Lascannon') && ctx.preferAT) specLeg['Lascannon'] = mult;
+        else if (hasMdOpt(A, 'Reaper chaincannon')) specLeg['Reaper chaincannon'] = mult;
+        if (hasMdOpt(A, 'Chaos Icon')) specLeg['Chaos Icon'] = 1;
+        return { spec: specLeg };
+      }
+      if (u.name === 'Chosen') {
+        var specCh = {};
+        if (hasMdOpt(A, 'Plasma pistol')) specCh['Plasma pistol'] = 2 * mult;
+        if (hasMdOpt(A, 'Power fist')) specCh['Power fist'] = mult;
+        return { spec: specCh };
+      }
+      if (u.name === 'Forgefiend' && ctx.preferAT) {
+        return { loadout: hasSqOpt(A, '3x Ectoplasma cannons & Forgefiend jaws') };
+      }
+      if (u.name === 'Havocs' && !ctx.preferAT) {
+        return { loadout: hasSqOpt(A, 'Havoc Reaper Chaincannons (Anti-Horde)') };
+      }
+      if (u.name === 'Nemesis Claw') {
+        var specNc = {};
+        if (hasMdOpt(A, 'Nostraman chainglaive')) specNc['Nostraman chainglaive'] = mult;
+        if (hasMdOpt(A, 'Paired accursed weapons')) specNc['Paired accursed weapons'] = mult;
+        if (hasMdOpt(A, 'Voice Eater')) specNc['Voice Eater'] = 1;
+        return { spec: specNc };
+      }
+      return null;
+    }
+  });
+
+  /* ============================================================================
+   * 10. CHAOS SPACE MARINES TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  registerFactionPresets('chaosspacemarines', 'veterans-long-war', {
+    'veterans-long-war': {
+      label: 'Veterans of the Long War (Black Legion Combined Arms & Focus of Hatred)',
+      dets: ['Veterans of the Long War', 'Fellhammer Siege-Host', 'Deceptors'],
+      avoid: ['Heldrake', 'Noctilith Crown', 'Khorne Lord of Skulls'],
+      priority: ['Abaddon the Despoiler', 'Chaos Lord', 'Chosen', 'Legionaries', 'Chaos Terminators', 'Forgefiend', 'Chaos Vindicator', 'Chaos Predator Destructor', 'Havocs', 'Obliterators', 'Chaos Rhino', 'Warp Talons', 'Cultist Mob'],
+      wargear: {
+        'Forgefiend': { loadout: '3x Ectoplasma cannons & Forgefiend jaws' },
+        'Chaos Predator Destructor': { spec: { 'Lascannons (x2)': 1 } },
+        'Chosen': { spec: { 'Plasma pistol': 2, 'Power fist': 1 } },
+        'Legionaries': { spec: { 'Heavy melee weapon': 2, Lascannon: 1, 'Chaos Icon': 1 } }
+      },
+      tiers: {
+        500: [
+          { name: 'Chosen', lead: 'Chaos Lord', transport: 'Chaos Rhino' },
+          'Legionaries',
+          'Chaos Bikers',
+          'Cultist Mob'
+        ],
+        1000: [
+          { name: 'Chosen', lead: 'Chaos Lord', transport: 'Chaos Rhino' },
+          'Legionaries',
+          'Forgefiend',
+          'Chaos Predator Destructor',
+          'Obliterators',
+          'Raptors',
+          'Cultist Mob'
+        ],
+        2000: [
+          { name: 'Chosen', mult: 2, lead: 'Abaddon the Despoiler' },
+          { name: 'Chosen', lead: 'Chaos Lord', transport: 'Chaos Rhino' },
+          { name: 'Legionaries', transport: 'Chaos Rhino' },
+          'Forgefiend',
+          'Forgefiend',
+          'Chaos Vindicator',
+          'Chaos Predator Destructor',
+          'Obliterators',
+          'Warp Talons',
+          'Chaos Bikers',
+          'Cultist Mob'
+        ]
+      }
+    },
+    'renegade-raiders': {
+      label: 'Renegade Raiders (Mechanised Rhino Blitz & Objective +1 AP)',
+      dets: ['Renegade Raiders', 'Deceptors', 'Dread Talons'],
+      avoid: ['Heldrake', 'Noctilith Crown', 'Khorne Lord of Skulls'],
+      priority: ['Chaos Lord', 'Huron Blackheart', 'Master of Executions', 'Cypher', 'Chosen', 'Legionaries', 'Nemesis Claw', 'Chaos Rhino', 'Chaos Bikers', 'Chaos Predator Destructor', 'Chaos Vindicator', 'Venomcrawler', 'Warp Talons', 'Cultist Mob'],
+      wargear: {
+        'Chaos Predator Destructor': { spec: { 'Lascannons (x2)': 1 } },
+        'Chosen': { spec: { 'Plasma pistol': 2, 'Power fist': 1 } },
+        'Legionaries': { spec: { 'Heavy melee weapon': 2, Meltagun: 1, 'Chaos Icon': 1 } },
+        'Chaos Bikers': { spec: { Meltagun: 2 } }
+      },
+      tiers: {
+        500: [
+          { name: 'Legionaries', lead: 'Chaos Lord', transport: 'Chaos Rhino' },
+          'Legionaries',
+          'Chaos Bikers',
+          'Cultist Mob'
+        ],
+        1000: [
+          { name: 'Chosen', lead: 'Chaos Lord', transport: 'Chaos Rhino' },
+          { name: 'Legionaries', lead: 'Huron Blackheart', transport: 'Chaos Rhino' },
+          'Chaos Predator Destructor',
+          'Venomcrawler',
+          'Chaos Bikers',
+          'Raptors',
+          'Cultist Mob'
+        ],
+        2000: [
+          { name: 'Chosen', mult: 2, lead: 'Chaos Lord', transport: 'Chaos Rhino' },
+          { name: 'Legionaries', mult: 2, lead: 'Huron Blackheart', transport: 'Chaos Rhino' },
+          { name: 'Legionaries', lead: 'Master of Executions' },
+          { name: 'Cypher', solo: true },
+          'Chaos Predator Destructor',
+          'Chaos Predator Destructor',
+          'Chaos Vindicator',
+          'Venomcrawler',
+          { name: 'Chaos Bikers', mult: 2 },
+          'Warp Talons',
+          'Raptors',
+          'Cultist Mob'
+        ]
+      }
+    },
+    'pactbound-zealots': {
+      label: 'Pactbound Zealots & Creations of Bile (5+ Crit Pacts & Augmented Infantry)',
+      dets: ['Pactbound Zealots', 'Creations of Bile', 'Fellhammer Siege-Host'],
+      avoid: ['Heldrake', 'Noctilith Crown', 'Khorne Lord of Skulls'],
+      priority: ['Fabius Bile', 'Abaddon the Despoiler', 'Master of Possession', 'Chaos Lord', 'Chosen', 'Possessed', 'Chaos Terminators', 'Helbrute', 'Forgefiend', 'Havocs', 'Obliterators', 'Chaos Rhino', 'Cultist Mob'],
+      wargear: {
+        'Forgefiend': { loadout: '3x Ectoplasma cannons & Forgefiend jaws' },
+        'Chosen': { spec: { 'Plasma pistol': 2, 'Power fist': 1 } },
+        'Legionaries': { spec: { 'Heavy melee weapon': 2, Lascannon: 1, 'Chaos Icon': 1 } }
+      },
+      tiers: {
+        500: [
+          { name: 'Chosen', lead: 'Fabius Bile', transport: 'Chaos Rhino' },
+          'Possessed',
+          'Cultist Mob'
+        ],
+        1000: [
+          { name: 'Chosen', mult: 2, lead: 'Fabius Bile', transport: 'Chaos Rhino' },
+          { name: 'Possessed', lead: 'Master of Possession' },
+          'Helbrute',
+          'Forgefiend',
+          'Cultist Mob'
+        ],
+        2000: [
+          { name: 'Chaos Terminators', lead: 'Abaddon the Despoiler' },
+          { name: 'Chosen', mult: 2, lead: 'Fabius Bile', transport: 'Chaos Rhino' },
+          { name: 'Possessed', mult: 2, lead: 'Master of Possession' },
+          'Helbrute',
+          'Forgefiend',
+          'Forgefiend',
+          'Obliterators',
+          'Legionaries',
+          'Cultist Mob'
+        ]
+      }
+    },
+    'soulforged-warpack': {
+      label: 'Soulforged Warpack (Vashtorr & Daemon Engine Stampede)',
+      dets: ['Soulforged Warpack', 'Fellhammer Siege-Host'],
+      avoid: ['Heldrake', 'Noctilith Crown'],
+      priority: ['Vashtorr the Arkifane', 'Warpsmith', 'Forgefiend', 'Maulerfiend', 'Venomcrawler', 'Defiler', 'Helbrute', 'Obliterators', 'Legionaries', 'Cultist Mob'],
+      wargear: {
+        'Forgefiend': { loadout: '3x Ectoplasma cannons & Forgefiend jaws' },
+        'Legionaries': { spec: { 'Heavy melee weapon': 2, Lascannon: 1, 'Chaos Icon': 1 } }
+      },
+      tiers: {
+        500: [
+          { name: 'Warpsmith', solo: true },
+          'Forgefiend',
+          'Maulerfiend',
+          'Venomcrawler'
+        ],
+        1000: [
+          { name: 'Vashtorr the Arkifane', solo: true },
+          { name: 'Warpsmith', solo: true },
+          'Forgefiend',
+          'Maulerfiend',
+          'Maulerfiend',
+          'Venomcrawler',
+          'Helbrute',
+          'Cultist Mob'
+        ],
+        2000: [
+          { name: 'Vashtorr the Arkifane', solo: true },
+          { name: 'Warpsmith', solo: true },
+          { name: 'Warpsmith', solo: true },
+          'Forgefiend',
+          'Forgefiend',
+          'Defiler',
+          'Maulerfiend',
+          'Maulerfiend',
+          'Venomcrawler',
+          'Venomcrawler',
+          'Helbrute',
+          'Chaos Vindicator',
+          'Obliterators',
+          'Legionaries',
+          'Cultist Mob'
+        ]
+      }
+    },
+    'dread-cult': {
+      label: 'Chaos Cult & Dread Talons (Accursed Horde & Jump Pack Terror)',
+      dets: ['Chaos Cult', 'Dread Talons', 'Deceptors'],
+      avoid: ['Heldrake', 'Noctilith Crown', 'Khorne Lord of Skulls'],
+      priority: ['Dark Commune', 'Accursed Cultists', 'Dark Apostle', 'Haarken Worldclaimer', 'Chaos Lord with Jump Pack', 'Raptors', 'Warp Talons', 'Nemesis Claw', 'Cultist Mob', 'Traitor Guardsmen Squad', 'Fellgor Beastmen'],
+      wargear: {
+        'Raptors': { spec: { Meltagun: 2 } },
+        'Nemesis Claw': { spec: { 'Nostraman chainglaive': 1, 'Paired accursed weapons': 1, 'Voice Eater': 1 } }
+      },
+      tiers: {
+        500: [
+          { name: 'Accursed Cultists', lead: 'Dark Commune' },
+          { name: 'Raptors', lead: 'Chaos Lord with Jump Pack' },
+          'Cultist Mob',
+          'Traitor Guardsmen Squad'
+        ],
+        1000: [
+          { name: 'Accursed Cultists', mult: 2, lead: 'Dark Commune' },
+          { name: 'Raptors', mult: 2, lead: 'Haarken Worldclaimer' },
+          'Warp Talons',
+          'Nemesis Claw',
+          { name: 'Cultist Mob', mult: 2 },
+          'Traitor Guardsmen Squad',
+          'Cultist Mob'
+        ],
+        2000: [
+          { name: 'Accursed Cultists', mult: 2, lead: 'Dark Commune' },
+          { name: 'Accursed Cultists', mult: 2, lead: 'Dark Apostle' },
+          { name: 'Raptors', mult: 2, lead: 'Haarken Worldclaimer' },
+          { name: 'Raptors', mult: 2, lead: 'Chaos Lord with Jump Pack' },
+          { name: 'Warp Talons', mult: 2 },
+          'Warp Talons',
+          { name: 'Nemesis Claw', mult: 2 },
+          { name: 'Cultist Mob', mult: 2 },
+          'Cultist Mob',
+          'Traitor Guardsmen Squad',
+          'Fellgor Beastmen'
+        ]
+      }
+    }
+  });
+
+
+  /* ============================================================================
+   * 11. AELDARI TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  R.registerFactionRules('aeldari', {
+    detachmentConflicts: [['Fateful Performance', 'Twilight Flickers']],
+    battlelineGrants: [
+      { det: 'Spirit Conclave', match: /^(Wraithguard|Wraithblades)$/ },
+      { det: 'Ghosts of the Webway', match: /^Troupe$/ },
+      { det: "Serpent's Brood", match: /^Troupe$/ },
+      { det: 'Corsair Coterie', match: /^Corsair Voidreavers$/ }
+    ],
+    standaloneUnits: [
+      'Avatar of Khaine', 'Solitaire', 'The Yncarne', 'Death Jester', 'Autarch Wayleaper', 'Spiritseer'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Guardian Defenders' && hasMdOpt(A, 'Bright lance')) {
+        return { spec: { 'Bright lance': 1 } };
+      }
+      if (u.name === 'Wraithblades' && hasSqOpt(A, 'Ghostaxe & Forceshield (4+ Invuln)')) {
+        return { loadout: 'Ghostaxe & Forceshield (4+ Invuln)' };
+      }
+      if (u.name === 'Fire Dragons' && hasMdOpt(A, 'Firepike (18" Range, Melta 3)')) {
+        return { spec: { 'Firepike (18" Range, Melta 3)': 1 } };
+      }
+      if (u.name === 'Troupe' && hasMdOpt(A, 'Fusion pistol')) {
+        return { spec: { 'Fusion pistol': 2 * mult } };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('aeldari', 'warhost-combined', {
+    'warhost-combined': {
+      label: 'Craftworld Warhost (Battle Focus Combined Arms & Grav-Tanks)',
+      dets: ['Warhost', 'Armoured Warhost', 'Path of the Outcast'],
+      avoid: ['Crimson Hunter', 'Hemlock Wraithfighter', 'Wraithknight'],
+      priority: ['Eldrad Ulthran', 'Farseer', 'Autarch', 'Guardian Defenders', 'Storm Guardians', 'Fire Dragons', 'Dire Avengers', 'Dark Reapers', 'Warp Spiders', 'Swooping Hawks', 'Wave Serpent', 'Falcon', 'Fire Prism', 'Windriders', 'Wraithlord', 'War Walkers', 'Shroud Runners', 'Rangers'],
+      tiers: {
+        500: [
+          { name: 'Guardian Defenders', lead: 'Farseer' },
+          { name: 'Fire Dragons', transport: 'Falcon' },
+          'Rangers'
+        ],
+        1000: [
+          { name: 'Guardian Defenders', lead: 'Farseer' },
+          { name: 'Fire Dragons', transport: 'Wave Serpent' },
+          { name: 'Dire Avengers', transport: 'Wave Serpent' },
+          'Dark Reapers',
+          'Windriders',
+          'Wraithlord',
+          'War Walkers',
+          'Rangers'
+        ],
+        2000: [
+          { name: 'Guardian Defenders', lead: 'Eldrad Ulthran' },
+          { name: 'Storm Guardians', lead: 'Autarch' },
+          { name: 'Fire Dragons', mult: 2, transport: 'Wave Serpent' },
+          { name: 'Dire Avengers', transport: 'Falcon' },
+          'Dark Reapers',
+          'Warp Spiders',
+          'Swooping Hawks',
+          'Fire Prism',
+          'Fire Prism',
+          { name: 'Windriders', mult: 2 },
+          'Wraithlord',
+          'War Walkers',
+          'Shroud Runners'
+        ]
+      }
+    },
+    'aspect-host': {
+      label: 'Aspect Host (Phoenix Lords, Fire Dragons & Shrine Warriors)',
+      dets: ['Aspect Host', 'Warhost', 'Armoured Warhost'],
+      avoid: ['Crimson Hunter', 'Hemlock Wraithfighter', 'Wraithknight'],
+      priority: ['Avatar of Khaine', 'Asurmen', 'Jain Zar', 'Fuegan', 'Lhykhis', 'Maugan Ra', 'Autarch', 'Fire Dragons', 'Howling Banshees', 'Dire Avengers', 'Warp Spiders', 'Dark Reapers', 'Striking Scorpions', 'Swooping Hawks', 'Shining Spears', 'Wave Serpent', 'Falcon', 'Guardian Defenders'],
+      tiers: {
+        500: [
+          { name: 'Dire Avengers', lead: 'Autarch', transport: 'Wave Serpent' },
+          { name: 'Howling Banshees', transport: 'Wave Serpent' },
+          'Striking Scorpions'
+        ],
+        1000: [
+          { name: 'Dire Avengers', lead: 'Asurmen' },
+          { name: 'Howling Banshees', lead: 'Jain Zar', transport: 'Wave Serpent' },
+          { name: 'Fire Dragons', transport: 'Wave Serpent' },
+          'Striking Scorpions',
+          'Swooping Hawks',
+          'Guardian Defenders'
+        ],
+        2000: [
+          { name: 'Avatar of Khaine', solo: true },
+          { name: 'Dire Avengers', mult: 2, lead: 'Asurmen' },
+          { name: 'Howling Banshees', lead: 'Jain Zar', transport: 'Wave Serpent' },
+          { name: 'Fire Dragons', lead: 'Fuegan', transport: 'Falcon' },
+          { name: 'Warp Spiders', lead: 'Lhykhis' },
+          { name: 'Dark Reapers', lead: 'Maugan Ra' },
+          'Shining Spears',
+          'Striking Scorpions',
+          'Guardian Defenders'
+        ]
+      }
+    },
+    'spirit-conclave': {
+      label: 'Spirit Conclave (Iyanden Wraithguard, Wraithlords & Spiritseers)',
+      dets: ['Spirit Conclave', 'Armoured Warhost', 'Seer Council'],
+      avoid: ['Crimson Hunter', 'Hemlock Wraithfighter'],
+      priority: ['Eldrad Ulthran', 'Spiritseer', 'Wraithguard', 'Wraithblades', 'Wraithlord', 'Wraithknight', 'Wave Serpent', 'Warlock Conclave', 'Warlock Skyrunners', 'Guardian Defenders', 'War Walkers', 'Rangers'],
+      tiers: {
+        500: [
+          { name: 'Wraithguard', lead: 'Spiritseer' },
+          'Wraithblades',
+          'Warlock Skyrunners',
+          'Rangers'
+        ],
+        1000: [
+          { name: 'Wraithguard', lead: 'Spiritseer', transport: 'Wave Serpent' },
+          { name: 'Wraithblades', lead: 'Spiritseer' },
+          'Wraithlord',
+          'Wraithlord',
+          'Guardian Defenders'
+        ],
+        2000: [
+          { name: 'Warlock Conclave', lead: 'Eldrad Ulthran' },
+          { name: 'Wraithguard', lead: 'Spiritseer', transport: 'Wave Serpent' },
+          { name: 'Wraithblades', lead: 'Spiritseer', transport: 'Wave Serpent' },
+          'Wraithguard',
+          'Wraithlord',
+          'Wraithlord',
+          'Wraithknight',
+          'Guardian Defenders',
+          'Warlock Skyrunners',
+          'War Walkers'
+        ]
+      }
+    },
+    'windrider-armoured': {
+      label: 'Windrider & Armoured Host (Jetbikes, Fire Prisms & Falcons)',
+      dets: ['Windrider Host', 'Armoured Warhost', 'Path of the Outcast'],
+      avoid: ['Crimson Hunter', 'Hemlock Wraithfighter', 'Wraithknight'],
+      priority: ['Farseer Skyrunner', 'Autarch Skyrunner', 'Windriders', 'Shining Spears', 'Fire Prism', 'Night Spinner', 'Falcon', 'Fire Dragons', 'Shroud Runners', 'Vyper', 'War Walkers', 'Warlock Skyrunners', 'Guardian Defenders', 'Rangers'],
+      tiers: {
+        500: [
+          { name: 'Windriders', lead: 'Farseer Skyrunner' },
+          'Shining Spears',
+          'Fire Prism',
+          'Vyper'
+        ],
+        1000: [
+          { name: 'Windriders', mult: 2, lead: 'Farseer Skyrunner' },
+          { name: 'Shining Spears', lead: 'Autarch Skyrunner' },
+          'Fire Prism',
+          'Fire Prism',
+          'Shroud Runners',
+          'Guardian Defenders'
+        ],
+        2000: [
+          { name: 'Windriders', mult: 2, lead: 'Farseer Skyrunner' },
+          { name: 'Windriders', mult: 2 },
+          { name: 'Shining Spears', mult: 2, lead: 'Autarch Skyrunner' },
+          'Fire Prism',
+          'Fire Prism',
+          'Night Spinner',
+          { name: 'Fire Dragons', transport: 'Falcon' },
+          'Shroud Runners',
+          'Shroud Runners',
+          'Vyper',
+          'War Walkers',
+          'Guardian Defenders',
+          'Warlock Skyrunners'
+        ]
+      }
+    },
+    'harlequin-masque': {
+      label: 'Ghosts of the Webway & Masque (Harlequin Troupes, Solitaire & Starweavers)',
+      dets: ['Ghosts of the Webway', 'Twilight Flickers', "Serpent's Brood"],
+      avoid: ['Crimson Hunter', 'Hemlock Wraithfighter', 'Wraithknight'],
+      priority: ['Solitaire', 'Troupe Master', 'Shadowseer', 'Death Jester', 'Troupe', 'Starweaver', 'Skyweavers', 'Voidweaver', 'Wave Serpent', 'Corsair Voidreavers', 'Fire Prism', 'War Walkers', 'Rangers'],
+      tiers: {
+        500: [
+          { name: 'Troupe', lead: 'Troupe Master', transport: 'Starweaver' },
+          'Skyweavers',
+          { name: 'Death Jester', solo: true },
+          'Rangers'
+        ],
+        1000: [
+          { name: 'Troupe', lead: 'Troupe Master', transport: 'Starweaver' },
+          { name: 'Troupe', lead: 'Shadowseer', transport: 'Starweaver' },
+          { name: 'Solitaire', solo: true },
+          { name: 'Death Jester', solo: true },
+          { name: 'Skyweavers', mult: 2 },
+          'Voidweaver'
+        ],
+        2000: [
+          { name: 'Troupe', mult: 2, lead: 'Shadowseer', transport: 'Wave Serpent' },
+          { name: 'Troupe', lead: 'Troupe Master', transport: 'Starweaver' },
+          { name: 'Troupe', lead: 'Troupe Master', transport: 'Starweaver' },
+          { name: 'Solitaire', solo: true },
+          { name: 'Death Jester', solo: true },
+          { name: 'Skyweavers', mult: 2 },
+          { name: 'Skyweavers', mult: 2 },
+          'Voidweaver',
+          'Voidweaver',
+          'Corsair Voidreavers',
+          'Fire Prism',
+          'War Walkers'
+        ]
+      }
+    }
+  });
+
+  /* ============================================================================
+   * 12. GENESTEALER CULTS TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  R.registerFactionRules('gsc', {
+    battlelineGrants: [
+      { det: 'Outlander Claw', match: /^Atalan Jackals$/ },
+      { det: 'Brood Brothers Auxilia', match: /^Brood Brothers Shock Troops$/ }
+    ],
+    standaloneUnits: [
+      'Kelermorph', 'Reductus Saboteur', 'Sanctus'
+    ],
+    avoidUnlessDet: [
+      { det: 'Brood Brothers Auxilia', kwMatch: /\bBrood Brothers\b/i, except: [] }
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Neophyte Hybrids') {
+        var specNeo = {};
+        if (hasMdOpt(A, 'Mining laser')) specNeo['Mining laser'] = mult;
+        if (hasMdOpt(A, 'Seismic cannon')) specNeo['Seismic cannon'] = mult;
+        if (hasMdOpt(A, 'Grenade launcher (Krak)')) specNeo['Grenade launcher (Krak)'] = mult;
+        if (hasMdOpt(A, 'Webber')) specNeo['Webber'] = mult;
+        if (hasMdOpt(A, 'Cult Icon')) specNeo['Cult Icon'] = 1;
+        return { spec: specNeo };
+      }
+      if (u.name === 'Acolyte Hybrids with Autopistols') {
+        var specAc = {};
+        if (hasMdOpt(A, 'Heavy mining tool')) specAc['Heavy mining tool'] = 3 * mult;
+        if (hasMdOpt(A, 'Cult Icon')) specAc['Cult Icon'] = 1;
+        return { spec: specAc };
+      }
+      if (u.name === 'Acolyte Hybrids with Hand Flamers') {
+        var specFl = {};
+        if (hasMdOpt(A, 'Demolition charges')) specFl['Demolition charges'] = 2 * mult;
+        if (hasMdOpt(A, 'Cult Icon')) specFl['Cult Icon'] = 1;
+        return { spec: specFl };
+      }
+      if (u.name === 'Hybrid Metamorphs' && hasMdOpt(A, 'Cult Icon')) {
+        return { spec: { 'Cult Icon': 1 } };
+      }
+      if (u.name === 'Atalan Jackals' && hasMdOpt(A, 'Mining laser')) {
+        return { spec: { 'Mining laser': mult } };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('gsc', 'host-of-ascension', {
+    'host-of-ascension': {
+      label: 'Host of Ascension (Deep Strike Crossfire & Demolition Ambush)',
+      dets: ['Host of Ascension', 'Subterranean Uprising'],
+      priority: ['Primus', 'Benefictus', 'Reductus Saboteur', 'Kelermorph', 'Neophyte Hybrids', 'Acolyte Hybrids with Hand Flamers', 'Achilles Ridgerunners', 'Hybrid Metamorphs', 'Biophagus', 'Goliath Truck', 'Purestrain Genestealers', 'Patriarch', 'Atalan Jackals'],
+      tiers: {
+        500: [
+          { name: 'Neophyte Hybrids', lead: 'Primus' },
+          'Acolyte Hybrids with Hand Flamers',
+          'Purestrain Genestealers',
+          'Achilles Ridgerunners',
+          { name: 'Reductus Saboteur', solo: true },
+          { name: 'Kelermorph', solo: true }
+        ],
+        1000: [
+          { name: 'Neophyte Hybrids', mult: 2, lead: 'Primus' },
+          { name: 'Neophyte Hybrids', mult: 2, lead: 'Benefictus' },
+          { name: 'Acolyte Hybrids with Hand Flamers', mult: 2 },
+          'Acolyte Hybrids with Autopistols',
+          'Purestrain Genestealers',
+          'Achilles Ridgerunners',
+          'Achilles Ridgerunners',
+          { name: 'Reductus Saboteur', solo: true }
+        ],
+        2000: [
+          { name: 'Neophyte Hybrids', mult: 2, lead: 'Primus' },
+          { name: 'Neophyte Hybrids', mult: 2, lead: 'Benefictus' },
+          { name: 'Neophyte Hybrids', mult: 2, lead: 'Benefictus' },
+          { name: 'Acolyte Hybrids with Hand Flamers', mult: 2 },
+          { name: 'Acolyte Hybrids with Hand Flamers', mult: 2 },
+          { name: 'Hybrid Metamorphs', mult: 2, lead: 'Biophagus', transport: 'Goliath Truck' },
+          { name: 'Purestrain Genestealers', mult: 2, lead: 'Patriarch' },
+          'Achilles Ridgerunners',
+          'Achilles Ridgerunners',
+          'Achilles Ridgerunners',
+          { name: 'Reductus Saboteur', solo: true },
+          { name: 'Kelermorph', solo: true },
+          'Atalan Jackals'
+        ]
+      }
+    },
+    'biosanctic-broodsurge': {
+      label: 'Biosanctic Broodsurge (Aberrants, Purestrains & Patriarch Blitz)',
+      dets: ['Biosanctic Broodsurge', 'Subterranean Uprising'],
+      priority: ['Abominant', 'Patriarch', 'Biophagus', 'Aberrants', 'Purestrain Genestealers', 'Hybrid Metamorphs', 'Goliath Truck', 'Goliath Rockgrinder', 'Achilles Ridgerunners', 'Acolyte Hybrids with Autopistols', 'Acolyte Hybrids with Hand Flamers', 'Neophyte Hybrids'],
+      tiers: {
+        500: [
+          { name: 'Aberrants', lead: 'Abominant' },
+          { name: 'Purestrain Genestealers', lead: 'Patriarch' },
+          'Acolyte Hybrids with Autopistols'
+        ],
+        1000: [
+          { name: 'Aberrants', lead: 'Abominant', transport: 'Goliath Truck' },
+          { name: 'Purestrain Genestealers', mult: 2, lead: 'Patriarch' },
+          { name: 'Hybrid Metamorphs', mult: 2, lead: 'Biophagus' },
+          'Achilles Ridgerunners',
+          'Purestrain Genestealers',
+          'Acolyte Hybrids with Autopistols'
+        ],
+        2000: [
+          { name: 'Aberrants', mult: 2, lead: 'Abominant' },
+          { name: 'Aberrants', lead: 'Biophagus', transport: 'Goliath Truck' },
+          { name: 'Purestrain Genestealers', mult: 2, lead: 'Patriarch' },
+          { name: 'Purestrain Genestealers', mult: 2 },
+          { name: 'Hybrid Metamorphs', mult: 2, lead: 'Biophagus', transport: 'Goliath Truck' },
+          'Goliath Rockgrinder',
+          'Achilles Ridgerunners',
+          'Achilles Ridgerunners',
+          'Acolyte Hybrids with Hand Flamers',
+          'Acolyte Hybrids with Autopistols',
+          'Neophyte Hybrids'
+        ]
+      }
+    },
+    'outlander-claw': {
+      label: 'Outlander Claw (Jackals, Ridgerunners & Goliath Convoy)',
+      dets: ['Outlander Claw', 'Subterranean Uprising'],
+      priority: ['Jackal Alphus', 'Atalan Jackals', 'Achilles Ridgerunners', 'Goliath Rockgrinder', 'Goliath Truck', 'Reductus Saboteur', 'Benefictus', 'Biophagus', 'Acolyte Hybrids with Hand Flamers', 'Acolyte Hybrids with Autopistols', 'Hybrid Metamorphs', 'Neophyte Hybrids', 'Purestrain Genestealers'],
+      tiers: {
+        500: [
+          { name: 'Atalan Jackals', lead: 'Jackal Alphus' },
+          { name: 'Acolyte Hybrids with Hand Flamers', transport: 'Goliath Rockgrinder' },
+          'Achilles Ridgerunners',
+          'Acolyte Hybrids with Autopistols'
+        ],
+        1000: [
+          { name: 'Atalan Jackals', mult: 2, lead: 'Jackal Alphus' },
+          'Atalan Jackals',
+          { name: 'Acolyte Hybrids with Hand Flamers', transport: 'Goliath Rockgrinder' },
+          { name: 'Neophyte Hybrids', transport: 'Goliath Truck' },
+          'Achilles Ridgerunners',
+          'Achilles Ridgerunners',
+          'Purestrain Genestealers'
+        ],
+        2000: [
+          { name: 'Atalan Jackals', mult: 2, lead: 'Jackal Alphus' },
+          { name: 'Atalan Jackals', mult: 2 },
+          'Atalan Jackals',
+          { name: 'Acolyte Hybrids with Hand Flamers', transport: 'Goliath Rockgrinder' },
+          { name: 'Acolyte Hybrids with Autopistols', transport: 'Goliath Rockgrinder' },
+          { name: 'Hybrid Metamorphs', mult: 2, lead: 'Biophagus', transport: 'Goliath Truck' },
+          { name: 'Neophyte Hybrids', lead: 'Benefictus', transport: 'Goliath Truck' },
+          { name: 'Achilles Ridgerunners', mult: 2 },
+          { name: 'Achilles Ridgerunners', mult: 2 },
+          { name: 'Reductus Saboteur', solo: true },
+          { name: 'Purestrain Genestealers', mult: 2 },
+          'Acolyte Hybrids with Hand Flamers'
+        ]
+      }
+    },
+    'xenocreed-congregation': {
+      label: 'Xenocreed Congregation (Fanatical Character-Led Cult Tide)',
+      dets: ['Xenocreed Congregation', 'Subterranean Uprising'],
+      priority: ['Primus', 'Magus', 'Acolyte Iconward', 'Biophagus', 'Locus', 'Nexos', 'Patriarch', 'Hybrid Metamorphs', 'Acolyte Hybrids with Autopistols', 'Acolyte Hybrids with Hand Flamers', 'Neophyte Hybrids', 'Goliath Truck', 'Purestrain Genestealers', 'Achilles Ridgerunners'],
+      tiers: {
+        500: [
+          { name: 'Hybrid Metamorphs', lead: 'Acolyte Iconward', transport: 'Goliath Truck' },
+          { name: 'Acolyte Hybrids with Autopistols', lead: 'Primus' },
+          'Acolyte Hybrids with Hand Flamers',
+          'Neophyte Hybrids'
+        ],
+        1000: [
+          { name: 'Hybrid Metamorphs', mult: 2, lead: 'Acolyte Iconward', transport: 'Goliath Truck' },
+          { name: 'Acolyte Hybrids with Autopistols', mult: 2, lead: 'Primus' },
+          { name: 'Neophyte Hybrids', mult: 2, lead: 'Magus' },
+          { name: 'Acolyte Hybrids with Hand Flamers', lead: 'Locus' },
+          'Achilles Ridgerunners',
+          'Purestrain Genestealers'
+        ],
+        2000: [
+          { name: 'Hybrid Metamorphs', mult: 2, lead: 'Acolyte Iconward', transport: 'Goliath Truck' },
+          { name: 'Hybrid Metamorphs', mult: 2, lead: 'Biophagus', transport: 'Goliath Truck' },
+          { name: 'Acolyte Hybrids with Autopistols', mult: 2, lead: 'Primus' },
+          { name: 'Acolyte Hybrids with Autopistols', mult: 2, lead: 'Locus' },
+          { name: 'Neophyte Hybrids', mult: 2, lead: 'Magus' },
+          { name: 'Neophyte Hybrids', mult: 2, lead: 'Nexos' },
+          { name: 'Acolyte Hybrids with Hand Flamers', mult: 2 },
+          { name: 'Purestrain Genestealers', mult: 2, lead: 'Patriarch' },
+          'Achilles Ridgerunners',
+          'Achilles Ridgerunners',
+          { name: 'Reductus Saboteur', solo: true }
+        ]
+      }
+    },
+    'brood-brothers': {
+      label: 'Brood Brothers Auxilia (Leman Russes, Sentinels & Cult Guerrillas)',
+      dets: ['Brood Brothers Auxilia', 'Host of Ascension'],
+      priority: ['Brood Brothers Leman Russ', 'Brood Brothers Hellhound', 'Brood Brothers Chimera', 'Brood Brothers Shock Troops', 'Brood Brothers Scout Sentinels', 'Primus', 'Benefictus', 'Patriarch', 'Neophyte Hybrids', 'Acolyte Hybrids with Hand Flamers', 'Achilles Ridgerunners', 'Purestrain Genestealers', 'Reductus Saboteur', 'Kelermorph'],
+      tiers: {
+        500: [
+          'Brood Brothers Leman Russ',
+          'Brood Brothers Shock Troops',
+          'Brood Brothers Scout Sentinels',
+          { name: 'Neophyte Hybrids', lead: 'Benefictus' },
+          'Purestrain Genestealers'
+        ],
+        1000: [
+          'Brood Brothers Leman Russ',
+          'Brood Brothers Hellhound',
+          { name: 'Brood Brothers Shock Troops', transport: 'Brood Brothers Chimera' },
+          'Brood Brothers Scout Sentinels',
+          { name: 'Neophyte Hybrids', mult: 2, lead: 'Primus' },
+          'Acolyte Hybrids with Hand Flamers',
+          'Achilles Ridgerunners',
+          'Purestrain Genestealers'
+        ],
+        2000: [
+          'Brood Brothers Leman Russ',
+          'Brood Brothers Leman Russ',
+          'Brood Brothers Hellhound',
+          { name: 'Brood Brothers Shock Troops', transport: 'Brood Brothers Chimera' },
+          'Brood Brothers Shock Troops',
+          'Brood Brothers Scout Sentinels',
+          'Brood Brothers Scout Sentinels',
+          { name: 'Neophyte Hybrids', mult: 2, lead: 'Primus' },
+          { name: 'Neophyte Hybrids', mult: 2, lead: 'Benefictus' },
+          { name: 'Acolyte Hybrids with Hand Flamers', mult: 2 },
+          { name: 'Purestrain Genestealers', mult: 2, lead: 'Patriarch' },
+          'Achilles Ridgerunners',
+          'Achilles Ridgerunners',
+          { name: 'Reductus Saboteur', solo: true },
+          { name: 'Kelermorph', solo: true }
+        ]
+      }
+    }
+  });
+
 })(typeof globalThis !== 'undefined' ? globalThis : window);
