@@ -1054,7 +1054,7 @@
           setMu(clickedU.id);
           if (clickedU.selectedToShoot) {
             setMsg(clickedU.label + ' has already resolved its shooting this phase.');
-          } else if ((clickedU.cl || clickedU.plundered) && clickedU.kt !== 'con') {
+          } else if ((clickedU.cl || clickedU.plundered) && !(R.canShootWhileDoingAction11e ? R.canShootWhileDoingAction11e(clickedU, ctx) : clickedU.kt === 'con')) {
             setMsg(clickedU.label + ' performed an Objective Action this phase and cannot shoot.');
           } else if (R.cant && R.cant(clickedU, null, ctx)) {
             setMsg(clickedU.label + ': ' + R.cant(clickedU, null, ctx) + '.');
@@ -1068,7 +1068,7 @@
           setMsg('Click one of your units first, then click an enemy unit to target it.');
           return;
         }
-        if (shooter.selectedToShoot || ((shooter.cl || shooter.plundered) && shooter.kt !== 'con')) {
+        if (shooter.selectedToShoot || ((shooter.cl || shooter.plundered) && !(R.canShootWhileDoingAction11e ? R.canShootWhileDoingAction11e(shooter, ctx) : shooter.kt === 'con'))) {
           setMsg(shooter.label + ' can no longer declare shooting this phase.');
           return;
         }
@@ -1562,7 +1562,10 @@
       }
 
       // Consume at most ONE discount source per stratagem activation (self-ability -> Creed -> Hive Tyrant)
+      var isSmCap = !!(WH.smCombined && WH.smCombined.isChapter && WH.smCombined.isChapter(sideNow.f) &&
+        (/^Captain\b/.test(targetU.name || '') || /^Captain\b/.test(targetU.ldr || '') || /\bChapter Master\b/i.test(targetU.kw || '')));
       var selfDiscount = !targetU.freeStratUsed && (
+        isSmCap ||
         /^(Commander Farsight|Kroot War Shaper|Grand Master|Grand Master in Nemesis Dreadknight)$/.test(targetU.name || '') ||
         /^(Commander Farsight|Kroot War Shaper|Grand Master)$/.test(targetU.ldr || '') ||
         (n === 'hi' && (targetU.name === 'Hyperadapted Raveners' || targetU.ldr === 'Hyperadapted Raveners' || targetU.name === "Von Ryan's Leapers"))
@@ -1604,8 +1607,10 @@
       }
     };
 
-    var lordOnBoard = function (p) {
-      return units.some(function (z) {
+    var lordOnBoard = function (p, usList) {
+      var list = usList || units;
+      if (R.hasBonusCommandCp11e) return R.hasBonusCommandCp11e(p, list, arm);
+      return list.some(function (z) {
         return z.p === p && z.status === 'placed' && z.models.some(function (m) {
           return m.n === 'Lord Solar Leontus' || m.n === 'Trajann Valoris' || m.n === 'The Swarmlord';
         });
@@ -3050,7 +3055,7 @@
         patchU(c.uid, function (x) {
           return c.kind === 'shoot'
             ? Object.assign({}, x, {
-                lastShotTurn: tNoVal,
+                lastShotTurn: (R.keepsHiddenOnShoot11e && R.keepsHiddenOnShoot11e(x, ctx)) ? x.lastShotTurn : tNoVal,
                 selectedToShoot: (!c.ow && c.salvoTotal != null) ? true : x.selectedToShoot,
                 shot: c.ow ? (x.shot || []) : (x.shot || []).concat([w.n])
               })
@@ -3228,7 +3233,7 @@
     }
 
     function fireDeclaredSalvo(u) {
-      if (!u || u.p !== ap || u.status !== 'placed' || u.selectedToShoot || ((u.cl || u.plundered) && u.kt !== 'con')) return false;
+      if (!u || u.p !== ap || u.status !== 'placed' || u.selectedToShoot || ((u.cl || u.plundered) && !(R.canShootWhileDoingAction11e ? R.canShootWhileDoingAction11e(u, ctx) : u.kt === 'con'))) return false;
       if (R.cant && R.cant(u, null, ctx)) {
         setMsg(u.label + ' cannot shoot: ' + R.cant(u, null, ctx));
         return false;
@@ -3633,6 +3638,18 @@
         var dmw = dv >= 2 ? R.rx('D3').t : 0;
         say(pl(u.p) + ': Dread Foe: rolled ' + dv + (dmw ? ' -> ' + dmw + ' MW!' : ' -> no effect.'));
         return { name: 'Dread Foe (Contemptor-Achillus)', v: dv, need: 2, mw: dmw, tid: t.id, tlabel: t.label };
+      }
+      if (u.name === 'Brutalis Dreadnought') {
+        var bv = R.r6();
+        var bmw = bv === 6 ? (R.rx('D3').t + 3) : bv >= 4 ? 3 : bv >= 2 ? R.rx('D3').t : 0;
+        say(pl(u.p) + ': Brutalis Charge: rolled ' + bv + (bmw ? ' -> ' + bmw + ' MW!' : ' -> no effect.'));
+        return { name: 'Brutalis Charge (Brutalis Dreadnought)', v: bv, need: 2, mw: bmw, tid: t.id, tlabel: t.label };
+      }
+      if (u.name === 'Assault Intercessors with Jump Packs') {
+        var jRolls = (u.models || []).filter(function (m) { return !m.ld && m.placed !== false; }).map(function () { return R.r6(); });
+        var jMw = jRolls.filter(function (v0) { return v0 >= 4; }).length;
+        say(pl(u.p) + ': Hammer of Wrath: rolled [' + jRolls.join(', ') + '] -> ' + (jMw ? jMw + ' MW!' : 'no effect.'));
+        return { name: 'Hammer of Wrath (Jump Pack Intercessors)', v: jRolls.join(', '), need: 4, mw: jMw, tid: t.id, tlabel: t.label };
       }
       if (u.name === 'Krootox Rampagers') {
         var rRolls = (u.models || []).map(function () { return R.r6(); });
@@ -4756,32 +4773,32 @@
     }
 
     function cleanseAct(u, i) {
-      var isCon = u.kt === 'con';
+      var keepShoot = R.canShootWhileDoingAction11e ? R.canShootWhileDoingAction11e(u, ctx) : (u.kt === 'con');
       patchU(u.id, function (x) {
         return Object.assign({}, x, {
           cl: true,
           clObj: i,
           cd: true,
-          shot: isCon ? (x.shot || []) : R.WPof(x, ctx).filter(function (w) { return w.t === 'r'; }).map(function (w) { return w.n; })
+          shot: keepShoot ? (x.shot || []) : R.WPof(x, ctx).filter(function (w) { return w.t === 'r'; }).map(function (w) { return w.n; })
         });
       });
-      say(pl(u.p) + ': ' + u.label + ' performs Cleanse on Objective ' + (i + 1) + (isCon ? ' (Conservai: may still shoot!).' : ' (gives up shooting & charging).'));
+      say(pl(u.p) + ': ' + u.label + ' performs Cleanse on Objective ' + (i + 1) + (keepShoot ? ' (may still shoot!).' : ' (gives up shooting & charging).'));
     }
 
     function plunderAct(u, featId, featLabel) {
-      var isCon = u.kt === 'con';
+      var keepShoot = R.canShootWhileDoingAction11e ? R.canShootWhileDoingAction11e(u, ctx) : (u.kt === 'con');
       patchU(u.id, function (x) {
         return Object.assign({}, x, {
           plundered: true,
           plunderFeat: featId || 'terrain',
           cd: true,
-          shot: isCon ? (x.shot || []) : R.WPof(x, ctx).filter(function (w) { return w.t === 'r'; }).map(function (w) { return w.n; })
+          shot: keepShoot ? (x.shot || []) : R.WPof(x, ctx).filter(function (w) { return w.t === 'r'; }).map(function (w) { return w.n; })
         });
       });
       syncSetDk(function (d) {
         return d.map(function (x, i) { return i === u.p ? Object.assign({}, x, { plunderedTurn: tNoVal }) : x; });
       });
-      say(pl(u.p) + ': ' + u.label + ' performs Plunder in ' + (featLabel || 'enemy-territory terrain') + ' (+5 VP at End of Turn).');
+      say(pl(u.p) + ': ' + u.label + ' performs Plunder in ' + (featLabel || 'enemy-territory terrain') + ' (+5 VP at End of Turn' + (keepShoot ? ', may still shoot!' : '') + ').');
     }
 
     function endCommand() {

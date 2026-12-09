@@ -43,6 +43,54 @@
       body: '#d7cab0', armor: '#5b2f6e', trim: '#8d3855', accent: '#efe6d4',
       metal: '#e5dac3', glow: '#7fd142', base: '#352d33', skin: '#c8b498'
     },
+    spacemarines: {
+      body: '#2a5699', armor: '#1c3b6e', trim: '#c9a03b', accent: '#e8c766',
+      metal: '#c4cdd6', glow: '#5ad2ff', base: '#33363b', skin: '#d2a88a'
+    },
+    ultramarines: {
+      body: '#2a5699', armor: '#1c3b6e', trim: '#c9a03b', accent: '#e8c766',
+      metal: '#c4cdd6', glow: '#5ad2ff', base: '#33363b', skin: '#d2a88a'
+    },
+    whitescars: {
+      body: '#e6e8ec', armor: '#c7ccd4', trim: '#c42b2b', accent: '#e0b144',
+      metal: '#b8c2cc', glow: '#ff6e54', base: '#383632', skin: '#c99f7e'
+    },
+    bloodangels: {
+      body: '#a82224', armor: '#731518', trim: '#d4a63d', accent: '#1e1e22',
+      metal: '#c8d0d8', glow: '#66dcff', base: '#352f2d', skin: '#d6b094'
+    },
+    darkangels: {
+      body: '#234a34', armor: '#173323', trim: '#c7b893', accent: '#a32626',
+      metal: '#c0c8ce', glow: '#72e0a8', base: '#2f332e', skin: '#d0a88c'
+    },
+    spacewolves: {
+      body: '#6c8396', armor: '#4c5f70', trim: '#d6a83e', accent: '#b5332a',
+      metal: '#cad2da', glow: '#7ce2ff', base: '#34393e', skin: '#d4aa8c'
+    },
+    blacktemplars: {
+      body: '#26282e', armor: '#16181c', trim: '#e6e4dc', accent: '#b82828',
+      metal: '#c2cad2', glow: '#ff7052', base: '#34312d', skin: '#cfa688'
+    },
+    imperialfists: {
+      body: '#d99e26', armor: '#b07b14', trim: '#a62626', accent: '#24262b',
+      metal: '#c4ccd4', glow: '#66d4ff', base: '#36332e', skin: '#cfa688'
+    },
+    ironhands: {
+      body: '#2b2e33', armor: '#1b1d21', trim: '#c7d0d8', accent: '#e0e6ec',
+      metal: '#dce4ec', glow: '#70dcff', base: '#33312e', skin: '#cfa88e'
+    },
+    salamanders: {
+      body: '#2f7a3e', armor: '#1f5429', trim: '#222426', accent: '#e08b26',
+      metal: '#b8c0c6', glow: '#ff9638', base: '#2c2928', skin: '#3b3736'
+    },
+    ravenguard: {
+      body: '#25272c', armor: '#17181c', trim: '#e2e6ec', accent: '#b52a2a',
+      metal: '#bcc4cc', glow: '#78d8ff', base: '#303236', skin: '#e2dad8'
+    },
+    deathwatch: {
+      body: '#24262b', armor: '#15171a', trim: '#c6d0da', accent: '#a82226',
+      metal: '#dfe8f0', glow: '#66d6ff', base: '#323338', skin: '#cfa688'
+    },
     default: {
       body: '#6f7872', armor: '#464d49', trim: '#9e8856', accent: '#c8c4b4',
       metal: '#b5bdc2', glow: '#7fd4ff', base: '#39362e', skin: '#c9a68a'
@@ -52,7 +100,9 @@
   function getPalette(fid) {
     var k = String(fid || '').toLowerCase();
     if (k === 'orks') k = 'orcs';
-    return PALETTES[k] || PALETTES.default;
+    if (PALETTES[k]) return PALETTES[k];
+    if (WH.smCombined && WH.smCombined.isChapter && WH.smCombined.isChapter(k)) return PALETTES.spacemarines;
+    return PALETTES.default;
   }
 
   /* ---- 2. Slugify, Archetype & Large/Small Manifest Resolution ---- */
@@ -113,7 +163,11 @@
     if (!m || !m[bucket]) return null;
     var fk = normFactionKey(fid);
     var altFk = fk === 'orcs' ? 'orks' : fk;
-    var rel = (m[bucket][fk] && m[bucket][fk][key]) || (m[bucket][altFk] && m[bucket][altFk][key]) || null;
+    var isSm = fk === 'spacemarines' || fk === 'sm' || !!(WH.smCombined && WH.smCombined.isChapter && WH.smCombined.isChapter(fk));
+    var rel = (m[bucket][fk] && m[bucket][fk][key]) ||
+      (m[bucket][altFk] && m[bucket][altFk][key]) ||
+      (isSm && ((m[bucket].sm && m[bucket].sm[key]) || (m[bucket].spacemarines && m[bucket].spacemarines[key]))) ||
+      null;
     if (!rel) return null;
     var url = rel.indexOf('assets/') === 0 || rel.indexOf('http') === 0 || rel.indexOf('data:') === 0
       ? rel

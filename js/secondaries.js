@@ -120,14 +120,16 @@
 
   function canPerformAction11e(u, ctx) {
     if (!u || u.status !== 'placed' || !(u.models && u.models.length) || /Aircraft|Fortification/i.test(u.kw || '') || u.cl || u.plundered) return false;
-    var conservai = u.kt === 'con';
-    if (!conservai && (u.bs || (R.eng && R.eng(u, ctx)))) return false;
-    if (!conservai && (R.ocU ? R.ocU(u, u.models[0], ctx) : 1) <= 0) return false;
+    var canKeepShoot = R.canShootWhileDoingAction11e ? R.canShootWhileDoingAction11e(u, ctx) : (u.kt === 'con');
+    if (!canKeepShoot && (u.bs || (R.eng && R.eng(u, ctx)))) return false;
+    if (!canKeepShoot && (R.ocU ? R.ocU(u, u.models[0], ctx) : 1) <= 0) return false;
     if (u.mv && (u.mv.type === 'Advance' || u.mv.type === 'Fall Back')) {
-      var arm = ctx && ctx.arm && ctx.arm[u.p];
-      if (!(conservai && arm && arm.f === 'custodes' && Array.isArray(arm.dets) && arm.dets.indexOf('Emissaries Imperatus') >= 0)) return false;
+      var canActAdv = R.canActAfterAdvanceOrFallBack11e
+        ? R.canActAfterAdvanceOrFallBack11e(u, ctx)
+        : (u.kt === 'con' && ctx && ctx.arm && ctx.arm[u.p] && ctx.arm[u.p].f === 'custodes' && Array.isArray(ctx.arm[u.p].dets) && ctx.arm[u.p].dets.indexOf('Emissaries Imperatus') >= 0);
+      if (!canActAdv) return false;
     }
-    return conservai || (!u.selectedToShoot && !((u.shot || []).length > 0));
+    return canKeepShoot || (!u.selectedToShoot && !((u.shot || []).length > 0));
   }
 
   var _secUnitsCache = typeof WeakMap !== 'undefined' ? new WeakMap() : null;

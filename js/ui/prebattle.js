@@ -131,7 +131,7 @@
     });
   }
 
-  /* ---- Super-Faction Alliance Grouping & Accordion Picker (Chaos / Imperium / Xenos) ---- */
+  /* ---- Super-Faction Alliance Grouping & Accordion Picker (Chaos / Imperium [with Space Marines Sub-Accordion] / Xenos) ---- */
 
   var FACTION_ALLIANCES = [
     { id: 'chaos',    label: 'Chaos',    accent: '#a63232' },
@@ -139,21 +139,51 @@
     { id: 'xenos',    label: 'Xenos',    accent: '#2b8a5a' }
   ];
 
+  var SM_CHAPTER_ID_RE = /^(spacemarines|space_marines|astartes|ultramarines|whitescars|white_scars|imperialfists|imperial_fists|ironhands|iron_hands|salamanders|ravenguard|raven_guard|bloodangels|blood_angels|darkangels|dark_angels|spacewolves|space_wolves|blacktemplars|black_templars|deathwatch)$/i;
+
+  var SM_CHAPTER_ACCENTS = {
+    spacemarines:  '#2a5699',
+    ultramarines:  '#2a5699',
+    whitescars:    '#c42b2b',
+    imperialfists: '#d99e26',
+    ironhands:     '#7c8794',
+    salamanders:   '#2f7a3e',
+    ravenguard:    '#4b515c',
+    bloodangels:   '#a82224',
+    darkangels:    '#234a34',
+    spacewolves:   '#6c8396',
+    blacktemplars: '#26282e',
+    deathwatch:    '#8a96a3'
+  };
+
   var CHAOS_ID_RE = /^(deathguard|worldeaters|chaosknights|csm|chaosspacemarines|chaos_space_marines|thousandsons|thousand_sons|emperorschildren|emperors_children|chaosdaemons|chaos_daemons|daemons)$/i;
-  var IMPERIUM_ID_RE = /^(ig|astramilitarum|astra_militarum|custodes|adeptuscustodes|greyknights|grey_knights|imperialknights|imperial_knights|sororitas|adeptasororitas|adepta_sororitas|sisters|spacemarines|space_marines|astartes|bloodangels|blood_angels|darkangels|dark_angels|spacewolves|space_wolves|blacktemplars|black_templars|deathwatch|admech|adeptusmechanicus|adeptus_mechanicus|imperialagents|imperial_agents|agents)$/i;
+  var IMPERIUM_ID_RE = /^(ig|astramilitarum|astra_militarum|custodes|adeptuscustodes|greyknights|grey_knights|imperialknights|imperial_knights|sororitas|adeptasororitas|adepta_sororitas|sisters|spacemarines|space_marines|astartes|ultramarines|whitescars|white_scars|imperialfists|imperial_fists|ironhands|iron_hands|salamanders|ravenguard|raven_guard|bloodangels|blood_angels|darkangels|dark_angels|spacewolves|space_wolves|blacktemplars|black_templars|deathwatch|admech|adeptusmechanicus|adeptus_mechanicus|imperialagents|imperial_agents|agents)$/i;
   var XENOS_ID_RE = /^(orcs|orks|tau|drukhari|tyranids|votann|leaguesofvotann|necrons|aeldari|eldar|harlequins|gsc|genestealercults|genestealer_cults)$/i;
+
+  function isSpaceMarineFaction(fObj) {
+    if (!fObj) return false;
+    var id = String(fObj.id || '').trim();
+    if (/^grey_?knights$/i.test(id)) return false;
+    if (SM_CHAPTER_ID_RE.test(id)) return true;
+    if (WH.smCombined && typeof WH.smCombined.isChapter === 'function' && WH.smCombined.isChapter(id)) {
+      return true;
+    }
+    var sub = String(fObj.subAlliance || fObj.parentFaction || '').trim().toLowerCase();
+    return sub === 'spacemarines' || sub === 'adeptus_astartes' || sub === 'astartes';
+  }
 
   function classifyFactionAlliance(fObj) {
     if (!fObj) return 'xenos';
     var explicit = String(fObj.alliance || fObj.superFaction || '').trim().toLowerCase();
     if (explicit === 'chaos' || explicit === 'imperium' || explicit === 'xenos') return explicit;
+    if (isSpaceMarineFaction(fObj)) return 'imperium';
 
     var id = String(fObj.id || '').trim();
     var nm = String(fObj.name || '').trim();
     if (CHAOS_ID_RE.test(id) || /\b(Chaos|Death Guard|World Eaters|Thousand Sons|Emperor\u2019s Children|Emperor's Children|Daemon)/i.test(nm)) {
       return 'chaos';
     }
-    if (IMPERIUM_ID_RE.test(id) || /\b(Imperium|Imperial|Astra Militarum|Adeptus|Adepta|Custodes|Grey Knights|Sororitas|Sisters of Battle|Space Marines|Blood Angels|Dark Angels|Space Wolves|Black Templars|Deathwatch|Mechanicus)\b/i.test(nm)) {
+    if (IMPERIUM_ID_RE.test(id) || /\b(Imperium|Imperial|Astra Militarum|Adeptus|Adepta|Custodes|Grey Knights|Sororitas|Sisters of Battle|Space Marines|Ultramarines|White Scars|Imperial Fists|Iron Hands|Salamanders|Raven Guard|Blood Angels|Dark Angels|Space Wolves|Black Templars|Deathwatch|Mechanicus)\b/i.test(nm)) {
       return 'imperium';
     }
     if (XENOS_ID_RE.test(id) || /\b(Ork|Orc|T'au|T\u2019au|Tau|Drukhari|Tyranid|Votann|Necron|Aeldari|Eldar|Genestealer|Harlequin)/i.test(nm)) {
@@ -168,6 +198,15 @@
     return 'xenos';
   }
 
+  function sortSpaceMarineFactions(list) {
+    return (list || []).slice().sort(function (a, b) {
+      var aGeneric = /^space_?marines$/i.test(String(a.id || '')) ? 0 : 1;
+      var bGeneric = /^space_?marines$/i.test(String(b.id || '')) ? 0 : 1;
+      if (aGeneric !== bGeneric) return aGeneric - bGeneric;
+      return String(a.name || a.id).localeCompare(String(b.name || b.id));
+    });
+  }
+
   function groupFactionsByAlliance(factionList) {
     var buckets = { chaos: [], imperium: [], xenos: [] };
     (factionList || []).forEach(function (fObj) {
@@ -178,13 +217,46 @@
       var items = (buckets[al.id] || []).slice().sort(function (a, b) {
         return String(a.name || a.id).localeCompare(String(b.name || b.id));
       });
-      return { id: al.id, label: al.label, accent: al.accent, items: items };
+      if (al.id !== 'imperium') {
+        return { id: al.id, label: al.label, accent: al.accent, items: items, directItems: items, smItems: [] };
+      }
+      var directItems = items.filter(function (fObj) { return !isSpaceMarineFaction(fObj); });
+      var smItems = sortSpaceMarineFactions(items.filter(isSpaceMarineFaction));
+      return { id: al.id, label: al.label, accent: al.accent, items: items, directItems: directItems, smItems: smItems };
     });
+  }
+
+  function renderFactionButton(fObj, effF, onSelect, accentColor) {
+    var isCur = fObj.id === effF;
+    var uCnt = Array.isArray(fObj.units) ? fObj.units.length : 0;
+    var isGenericSm = /^space_?marines$/i.test(String(fObj.id || ''));
+    var btnStyle = {
+      margin: 0,
+      display: 'flex',
+      justifyContent: 'space-between',
+      alignItems: 'center'
+    };
+    if (accentColor && !isCur) {
+      btnStyle.borderLeft = '3px solid ' + accentColor;
+    }
+    return html`<button
+      key=${fObj.id}
+      type="button"
+      className=${'u' + (isCur ? ' go' : '')}
+      style=${btnStyle}
+      onClick=${function () { if (onSelect) onSelect(fObj.id); }}>
+      <span>
+        ${isCur ? '\u2714 ' : ''}${fObj.name}
+        ${isGenericSm ? html` <small className=${isCur ? '' : 'mute'}>(Codex)</small>` : null}
+      </span>
+      <small className=${isCur ? '' : 'mute'}>${uCnt} unit${uCnt === 1 ? '' : 's'}</small>
+    </button>`;
   }
 
   function FactionPicker(props) {
     var useState = global.React.useState;
     var _open = useState(null), openGroup = _open[0], setOpenGroup = _open[1];
+    var _openSm = useState(false), openSm = _openSm[0], setOpenSm = _openSm[1];
 
     var effF = props.effF;
     var fac = props.fac || {};
@@ -199,11 +271,20 @@
 
     var groups = groupFactionsByAlliance(factionList);
     var activeAllianceId = classifyFactionAlliance(fac);
+    var activeIsSm = isSpaceMarineFaction(fac);
     var activeAllianceObj = FACTION_ALLIANCES.find(function (a) { return a.id === activeAllianceId; }) || FACTION_ALLIANCES[0];
 
     var toggleGroup = function (gid) {
       setOpenGroup(function (prev) { return prev === gid ? null : gid; });
     };
+
+    var toggleSmGroup = function () {
+      setOpenSm(function (prev) { return !prev; });
+    };
+
+    var crumbLabel = activeIsSm && !/^space_?marines$/i.test(String(fac.id || ''))
+      ? (activeAllianceObj.label + ' \u00b7 Space Marines')
+      : activeAllianceObj.label;
 
     return html`<div style=${{ marginBottom: '8px' }}>
       <div className="row" style=${{ alignItems: 'center', marginBottom: '4px' }}>
@@ -212,9 +293,9 @@
           padding: '1px 8px',
           fontWeight: 700,
           fontSize: '12px',
-          borderLeft: '3px solid ' + activeAllianceObj.accent
+          borderLeft: '3px solid ' + (activeIsSm ? (SM_CHAPTER_ACCENTS[String(fac.id || '').toLowerCase()] || '#c9a03b') : activeAllianceObj.accent)
         }}>
-          ${fac.name || effF} <small className="mute" style=${{ fontWeight: 400 }}>(${activeAllianceObj.label})</small>
+          ${fac.name || effF} <small className="mute" style=${{ fontWeight: 400 }}>(${crumbLabel})</small>
         </span>
       </div>
 
@@ -223,6 +304,9 @@
           var isOpen = openGroup === grp.id;
           var hasSelected = grp.items.some(function (fObj) { return fObj.id === effF; });
           var isEmpty = !grp.items.length;
+          var smItems = grp.smItems || [];
+          var directItems = grp.directItems || grp.items;
+          var smHasSelected = smItems.some(function (fObj) { return fObj.id === effF; });
 
           return html`<div key=${grp.id} style=${{
             border: '1px solid var(--line)',
@@ -264,18 +348,74 @@
               flexDirection: 'column',
               gap: '3px'
             }}>
-              ${grp.items.map(function (fObj) {
-                var isCur = fObj.id === effF;
-                var uCnt = Array.isArray(fObj.units) ? fObj.units.length : 0;
-                return html`<button
-                  key=${fObj.id}
+              ${smItems.length > 0 ? html`<div style=${{
+                border: '1px solid var(--line)',
+                borderLeft: '3px solid #c9a03b',
+                borderRadius: '4px',
+                overflow: 'hidden',
+                marginBottom: directItems.length ? '2px' : 0
+              }}>
+                <button
                   type="button"
-                  className=${'u' + (isCur ? ' go' : '')}
-                  style=${{ margin: 0, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}
-                  onClick=${function () { if (onSelect) onSelect(fObj.id); }}>
-                  <span>${isCur ? '\u2714 ' : ''}${fObj.name}</span>
-                  <small className=${isCur ? '' : 'mute'}>${uCnt} unit${uCnt === 1 ? '' : 's'}</small>
-                </button>`;
+                  aria-expanded=${openSm}
+                  onClick=${toggleSmGroup}
+                  style=${{
+                    width: '100%',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '5px 8px',
+                    border: 'none',
+                    borderRadius: 0,
+                    textAlign: 'left',
+                    fontWeight: 700,
+                    background: openSm ? 'rgba(201,160,59,0.14)' : 'rgba(128,128,128,0.07)',
+                    cursor: 'pointer'
+                  }}>
+                  <span>
+                    ${openSm ? '\u25be' : '\u25b8'} Space Marines <small className="mute" style=${{ fontWeight: 400 }}>\u2014 Adeptus Astartes (${smItems.length})</small>
+                  </span>
+                  ${smHasSelected && !openSm
+                    ? html`<small className="ok" style=${{ fontWeight: 700 }}>\u2714 ${fac.name}</small>`
+                    : null}
+                </button>
+
+                ${openSm ? (function () {
+                  var poolMap = (WH.smCombined && WH.smCombined.POOL && WH.smCombined.POOL.UNIT_MAP) || {};
+                  var expectedPools = [
+                    ['Captain', 'js/factions/sm/characters.js'],
+                    ['Intercessor Squad', 'js/factions/sm/infantry.js'],
+                    ['Terminator Squad', 'js/factions/sm/elite.js'],
+                    ['Outrider Squad', 'js/factions/sm/mounted_jump.js'],
+                    ['Redemptor Dreadnought', 'js/factions/sm/walkers.js'],
+                    ['Impulsor', 'js/factions/sm/tanks_transports.js'],
+                    ['Stormraven Gunship', 'js/factions/sm/aircraft_fortifications.js']
+                  ];
+                  var missingPools = WH.smCombined
+                    ? expectedPools.filter(function (pair) { return !poolMap[pair[0]]; }).map(function (pair) { return pair[1]; })
+                    : [];
+                  return html`<div style=${{
+                    padding: '5px 6px 6px 10px',
+                    borderTop: '1px solid var(--line)',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '3px'
+                  }}>
+                    ${missingPools.length ? html`<div className="step" style=${{ borderLeft: '3px solid var(--bad)', margin: '0 0 4px', padding: '5px 8px' }}>
+                      <b className="bad">Missing Shared Space Marine Pool Scripts (${missingPools.length}/7):</b><br/>
+                      <small>Add these <code>&lt;script&gt;</code> tags to <code>index.html</code> right after <code>sm_core.js</code>:<br/>
+                      <code>${missingPools.join(', ')}</code></small>
+                    </div>` : null}
+                    ${smItems.map(function (fObj) {
+                      var chAccent = SM_CHAPTER_ACCENTS[String(fObj.id || '').toLowerCase()] || '#2a5699';
+                      return renderFactionButton(fObj, effF, onSelect, chAccent);
+                    })}
+                  </div>`;
+                })() : null}
+              </div>` : null}
+
+              ${directItems.map(function (fObj) {
+                return renderFactionButton(fObj, effF, onSelect, null);
               })}
             </div>` : null}
           </div>`;
@@ -760,8 +900,8 @@
       </label>` : null}
 
       ${armyRule ? html`<div className="step">
-        <b>Army rule: ${armyRule.t}</b><br/>
-        <small>${armyRule.d}</small>
+        <b>Army rule: ${armyRule.t || armyRule.name || 'Faction Rule'}</b>
+        ${armyRule.d ? html`<br/><small>${armyRule.d}</small>` : null}
         ${(effF !== 'tyranids' || (a.dets || []).indexOf('Invasion Fleet') >= 0) ? (armyRule.l || []).map(function (pair) {
           var n = pair[0], x = pair[1];
           var chosen = (effF === 'deathguard' && (a.plague === n || (!a.plague && n === 'Skullsquirm Blight'))) ||
@@ -1091,8 +1231,12 @@
     var CAP = (WH.data && WH.data.CAP) || {};
     var loadCtx = Object.assign({}, ctx, { arm: ctx.arm || state.arm || [] });
 
+    var slotsOf = function (c, t) {
+      var R0 = WH.rules || {};
+      return R0.transportSlots11e ? R0.transportSlots11e(c, t, loadCtx) : (c.models || []).length;
+    };
     var used = function (t) {
-      return units.filter(function (c) { return lq[c.id] === t.id; }).reduce(function (s, c) { return s + (c.models || []).length; }, 0);
+      return units.filter(function (c) { return lq[c.id] === t.id; }).reduce(function (s, c) { return s + slotsOf(c, t); }, 0);
     };
 
     var tog = function (unit, t) {
@@ -1138,18 +1282,21 @@
           ? ts.map(function (t) {
               var cap = CAP[t.name] || 0;
               return html`<div key=${t.id} className="step" ...${hvProps(actions, { t: 'unit', id: t.id }, 1)}>
-                <b>${t.label}</b> <small className="mute">${used(t)} / ${cap} models inside</small>
+                <b>${t.label}</b> <small className="mute">${used(t)} / ${cap} capacity used</small>
                 ${us.map(function (unit) {
                   var here = lq[unit.id] === t.id;
                   var other = !!lq[unit.id] && !here;
                   var incompat = !canUnitEmbark(unit, t, loadCtx);
-                  var over = !here && used(t) + (unit.models || []).length > cap;
+                  var uSlots = slotsOf(unit, t);
+                  var mCnt = (unit.models || []).length;
+                  var over = !here && used(t) + uSlots > cap;
+                  var slotNote = uSlots !== mCnt ? (' (' + uSlots + ' slots)') : '';
                   var note = other ? ', assigned to another Transport' : incompat ? ', cannot embark in this Transport' : over ? ', does not fit' : '';
                   return html`<label key=${unit.id}>
                     <input type="checkbox" checked=${here} disabled=${lk || other || incompat || over}
                       onChange=${function () { tog(unit, t); }}/>
                     ${' '}${unit.label}
-                    <small className="mute"> ${(unit.models || []).length} model${(unit.models || []).length > 1 ? 's' : ''}${note}</small>
+                    <small className="mute"> ${mCnt} model${mCnt > 1 ? 's' : ''}${slotNote}${note}</small>
                   </label>`;
                 })}
               </div>`;
@@ -1185,6 +1332,7 @@
 
   WH.ui.prebattle = {
     FACTION_ALLIANCES: FACTION_ALLIANCES,
+    isSpaceMarineFaction: isSpaceMarineFaction,
     classifyFactionAlliance: classifyFactionAlliance,
     groupFactionsByAlliance: groupFactionsByAlliance,
     UNIT_CATEGORIES: UNIT_CATEGORIES,

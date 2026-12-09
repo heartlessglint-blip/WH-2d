@@ -1387,12 +1387,13 @@
           !(R.hasDeepStrike11e && R.hasDeepStrike11e(u, C)) && u.status === 'pending';
       })
       .forEach(function (u) {
+        var slotOf = function (tr) { return R.transportSlots11e ? R.transportSlots11e(u, tr, C) : (u.models || []).length; };
         var t = C.units.find(function (tr) {
           return tr.p === C.p && /Transport/.test(tr.kw || '') &&
-            used[tr.id] + (u.models || []).length <= (capMap[tr.name] || 0) &&
+            used[tr.id] + slotOf(tr) <= (capMap[tr.name] || 0) &&
             aiLoad(u, tr, C, profile);
         });
-        if (t) { m[u.id] = t.id; used[t.id] += (u.models || []).length; }
+        if (t) { m[u.id] = t.id; used[t.id] += slotOf(t); }
       });
     return m;
   }
@@ -1665,10 +1666,11 @@
       pend.find(inf) || pend[0];
 
     var capMap = D.CAP || {};
+    var slotsIn = function (c, t) { return R.transportSlots11e ? R.transportSlots11e(c, t, C) : (c.models || []).length; };
     var room = function (t) {
       return (capMap[t.name] || 0) - C.units
         .filter(function (c) { return c.inT === t.id && c.status === 'embarked'; })
-        .reduce(function (s, c) { return s + (c.models || []).length; }, 0);
+        .reduce(function (s, c) { return s + slotsIn(c, t); }, 0);
     };
 
     var role = function (x) { return deployRoleOf(x, C, profile); };
@@ -1701,7 +1703,7 @@
     var tr = !ds && !isHomeAnc && !hasInfil && inf(u)
       ? C.units.find(function (t) {
           return t.p === C.p && t.status === 'placed' && (t.kw || '').indexOf('Transport') >= 0 &&
-            room(t) >= (u.models || []).length && aiLoad(u, t, C, profile);
+            room(t) >= slotsIn(u, t) && aiLoad(u, t, C, profile);
         })
       : null;
 

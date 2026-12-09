@@ -2546,4 +2546,2603 @@
     }
   });
 
+
+  /* ============================================================================
+   * 13. SPACE MARINES (CODEX: ADEPTUS ASTARTES) TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  R.registerFactionRules('spacemarines', {
+    detachmentConflicts: [
+      ['Tacticus Attack Force', 'Tacticus Firestorm Force'],
+      ['Phobos Shadow Force', 'Phobos Shock Force'],
+      ['Gravis Linebreaker Force', 'Gravis Siege Force']
+    ],
+    battlelineGrants: [
+      { det: 'Stormlance Task Force', match: /^Outrider Squad$/ },
+      { det: 'Terminator Storm Force', match: /^(Terminator Squad|Terminator Assault Squad)$/ }
+    ],
+    standaloneUnits: [
+      'Lieutenant with Combi-weapon',
+      'Techmarine'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Captain') {
+        return { loadout: hasSqOpt(A, 'Heavy Bolt Pistol, Master-crafted Power Weapon & Relic Shield (+1 W)') || hasSqOpt(A, 'Plasma Pistol & Power Fist') };
+      }
+      if (u.name === 'Captain with Jump Pack') {
+        return { loadout: hasSqOpt(A, 'Thunder Hammer & Relic Shield (+1 W)') };
+      }
+      if (u.name === 'Intercessor Squad') {
+        var specInt = {};
+        if (hasMdOpt(A, 'Astartes grenade launcher')) specInt['Astartes grenade launcher'] = mult;
+        if (hasMdOpt(A, 'Power fist')) specInt['Power fist'] = 1;
+        return { spec: specInt };
+      }
+      if (u.name === 'Assault Intercessor Squad' && hasMdOpt(A, 'Power fist')) {
+        return { spec: { 'Power fist': 1 } };
+      }
+      if (u.name === 'Infiltrator Squad' && hasMdOpt(A, 'Helix Gauntlet')) {
+        return { spec: { 'Helix Gauntlet': 1 } };
+      }
+      if (u.name === 'Eradicator Squad' && hasMdOpt(A, 'Multi-melta')) {
+        return { spec: { 'Multi-melta': mult } };
+      }
+      if (u.name === 'Terminator Squad' && hasMdOpt(A, 'Cyclone missile launcher (Krak)')) {
+        return { spec: { 'Cyclone missile launcher (Krak)': mult } };
+      }
+      if (u.name === 'Eliminator Squad' && ctx.preferAT) {
+        return { loadout: hasSqOpt(A, 'Las Fusils (Anti-Tank)') };
+      }
+      if (u.name === 'Inceptor Squad' && ctx.preferAT) {
+        return { loadout: hasSqOpt(A, 'Plasma Exterminators (Supercharge)') };
+      }
+      if (u.name === 'Outrider Squad' && hasMdOpt(A, 'Thunder hammer')) {
+        return { spec: { 'Thunder hammer': 1 } };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('spacemarines', 'gladius-strike', {
+    'gladius-strike': {
+      label: 'Gladius Strike Force (Combined Arms & Codex Discipline)',
+      dets: ['Gladius Task Force', 'Tactical Brethren', 'Assault Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Captain', 'Lieutenant', 'Apothecary Biologis', 'Bladeguard Veteran Squad', 'Hellblaster Squad', 'Aggressor Squad', 'Intercessor Squad', 'Infiltrator Squad', 'Inceptor Squad', 'Impulsor', 'Land Raider', 'Redemptor Dreadnought', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Bladeguard Veteran Squad', lead: 'Captain', transport: 'Impulsor' },
+          'Intercessor Squad',
+          'Ballistus Dreadnought'
+        ],
+        1000: [
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: 'Captain', transport: 'Impulsor' },
+          { name: 'Hellblaster Squad', lead: 'Lieutenant' },
+          'Intercessor Squad',
+          'Infiltrator Squad',
+          'Gladiator Lancer',
+          'Scout Squad',
+          'Invader ATV'
+        ],
+        2000: [
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: 'Captain', transport: 'Impulsor' },
+          { name: 'Hellblaster Squad', mult: 2, lead: 'Lieutenant' },
+          { name: 'Aggressor Squad', mult: 2, lead: 'Apothecary Biologis', transport: 'Land Raider Crusader' },
+          'Intercessor Squad',
+          'Infiltrator Squad',
+          'Inceptor Squad',
+          'Redemptor Dreadnought',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought'
+        ]
+      }
+    },
+    'ironstorm-armour': {
+      label: 'Ironstorm Armoured Spearhead (Lancers, Dreadnoughts & Techmarine Forge)',
+      dets: ['Ironstorm Spearhead', 'Ironclad Champions', 'Devastator Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Techmarine', 'Captain in Gravis Armour', 'Repulsor Executioner', 'Gladiator Lancer', 'Gladiator Reaper', 'Redemptor Dreadnought', 'Brutalis Dreadnought', 'Ballistus Dreadnought', 'Heavy Intercessor Squad', 'Inceptor Squad', 'Infiltrator Squad', 'Intercessor Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Techmarine', solo: true },
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad',
+          'Invader ATV'
+        ],
+        1000: [
+          { name: 'Techmarine', solo: true },
+          { name: 'Techmarine', solo: true },
+          'Redemptor Dreadnought',
+          'Brutalis Dreadnought',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Intercessor Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Heavy Intercessor Squad', lead: 'Captain in Gravis Armour' },
+          { name: 'Techmarine', solo: true },
+          { name: 'Techmarine', solo: true },
+          'Repulsor Executioner',
+          'Gladiator Lancer',
+          'Gladiator Lancer',
+          'Gladiator Reaper',
+          'Redemptor Dreadnought',
+          'Redemptor Dreadnought',
+          'Brutalis Dreadnought',
+          'Ballistus Dreadnought',
+          'Inceptor Squad',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'stormlance-blitz': {
+      label: 'Stormlance Blitz (Outriders, Jump Packs & Speeder Hunters)',
+      dets: ['Stormlance Task Force', 'Assault Brethren', 'Tacticus Attack Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Chaplain on Bike', 'Captain with Jump Pack', 'Chaplain with Jump Pack', 'Judiciar', 'Outrider Squad', 'Assault Intercessors with Jump Packs', 'Vanguard Veteran Squad with Jump Packs', 'Bladeguard Veteran Squad', 'Impulsor', 'Brutalis Dreadnought', 'Storm Speeder Thunderstrike', 'Storm Speeder Hammerstrike', 'Invader ATV', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Outrider Squad', lead: 'Chaplain on Bike' },
+          { name: 'Assault Intercessors with Jump Packs', lead: 'Captain with Jump Pack' },
+          'Assault Intercessor Squad',
+          'Invader ATV'
+        ],
+        1000: [
+          { name: 'Outrider Squad', mult: 2, lead: 'Chaplain on Bike' },
+          { name: 'Assault Intercessors with Jump Packs', mult: 2, lead: 'Captain with Jump Pack' },
+          'Outrider Squad',
+          'Invader ATV',
+          'Brutalis Dreadnought',
+          'Storm Speeder Thunderstrike'
+        ],
+        2000: [
+          { name: 'Outrider Squad', mult: 2, lead: 'Chaplain on Bike' },
+          { name: 'Outrider Squad', mult: 2 },
+          'Outrider Squad',
+          { name: 'Assault Intercessors with Jump Packs', mult: 2, lead: 'Captain with Jump Pack' },
+          { name: 'Vanguard Veteran Squad with Jump Packs', mult: 2, lead: 'Chaplain with Jump Pack' },
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: 'Judiciar', transport: 'Impulsor' },
+          'Brutalis Dreadnought',
+          'Storm Speeder Thunderstrike',
+          'Storm Speeder Hammerstrike',
+          'Invader ATV',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'vanguard-phobos': {
+      label: 'Phobos Shadow Spearhead (Infiltrators, Warsuits & Precision Recon)',
+      dets: ['Phobos Shadow Force', 'Tacticus Firestorm Force', 'Tactical Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Captain in Phobos Armour', 'Librarian in Phobos Armour', 'Lieutenant in Phobos Armour', 'Lieutenant with Combi-weapon', 'Captain', 'Lieutenant', 'Infiltrator Squad', 'Incursor Squad', 'Eliminator Squad', 'Invictor Tactical Warsuit', 'Sternguard Veteran Squad', 'Hellblaster Squad', 'Inceptor Squad', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Infiltrator Squad', lead: 'Captain in Phobos Armour' },
+          { name: 'Eliminator Squad', lead: 'Librarian in Phobos Armour' },
+          'Invictor Tactical Warsuit',
+          'Invader ATV'
+        ],
+        1000: [
+          { name: 'Infiltrator Squad', lead: 'Captain in Phobos Armour' },
+          { name: 'Incursor Squad', lead: 'Lieutenant in Phobos Armour' },
+          { name: 'Lieutenant with Combi-weapon', solo: true },
+          'Eliminator Squad',
+          'Invictor Tactical Warsuit',
+          { name: 'Sternguard Veteran Squad', lead: 'Librarian' },
+          'Gladiator Lancer',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Infiltrator Squad', lead: 'Captain in Phobos Armour' },
+          { name: 'Infiltrator Squad', lead: 'Librarian in Phobos Armour' },
+          { name: 'Incursor Squad', lead: 'Lieutenant in Phobos Armour' },
+          { name: 'Lieutenant with Combi-weapon', solo: true },
+          { name: 'Sternguard Veteran Squad', mult: 2, lead: 'Captain' },
+          { name: 'Hellblaster Squad', mult: 2, lead: 'Lieutenant' },
+          'Eliminator Squad',
+          'Eliminator Squad',
+          'Invictor Tactical Warsuit',
+          'Invictor Tactical Warsuit',
+          'Inceptor Squad',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Scout Squad'
+        ]
+      }
+    },
+    'first-company-terminators': {
+      label: '1st Company & Gravis Anvil (Terminator Storm & Land Raider Hammer)',
+      dets: ['Terminator Storm Force', 'Gravis Linebreaker Force', 'Assault Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Captain in Terminator Armour', 'Chaplain in Terminator Armour', 'Librarian in Terminator Armour', 'Captain in Gravis Armour', 'Apothecary Biologis', 'Terminator Assault Squad', 'Terminator Squad', 'Land Raider Redeemer', 'Aggressor Squad', 'Eradicator Squad', 'Heavy Intercessor Squad', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Terminator Squad', lead: 'Captain in Terminator Armour' },
+          'Heavy Intercessor Squad',
+          'Eradicator Squad'
+        ],
+        1000: [
+          { name: 'Terminator Squad', lead: 'Captain in Terminator Armour' },
+          { name: 'Terminator Assault Squad', lead: 'Chaplain in Terminator Armour' },
+          { name: 'Aggressor Squad', lead: 'Apothecary Biologis' },
+          'Heavy Intercessor Squad',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Terminator Assault Squad', lead: 'Chaplain in Terminator Armour', transport: 'Land Raider Redeemer' },
+          { name: 'Terminator Squad', mult: 2, lead: 'Captain in Terminator Armour' },
+          { name: 'Terminator Squad', lead: 'Librarian in Terminator Armour' },
+          { name: 'Aggressor Squad', mult: 2, lead: 'Captain in Gravis Armour' },
+          { name: 'Eradicator Squad', mult: 2, lead: 'Apothecary Biologis' },
+          'Heavy Intercessor Squad',
+          'Infiltrator Squad'
+        ]
+      }
+    }
+  });
+
+
+  /* ============================================================================
+   * 14. ULTRAMARINES TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  R.registerFactionRules('ultramarines', {
+    detachmentConflicts: [
+      ['Tacticus Attack Force', 'Tacticus Firestorm Force'],
+      ['Phobos Shadow Force', 'Phobos Shock Force'],
+      ['Gravis Linebreaker Force', 'Gravis Siege Force']
+    ],
+    battlelineGrants: [
+      { det: 'Stormlance Task Force', match: /^Outrider Squad$/ },
+      { det: 'Terminator Storm Force', match: /^(Terminator Squad|Terminator Assault Squad)$/ }
+    ],
+    standaloneUnits: [
+      'Roboute Guilliman',
+      'Lieutenant with Combi-weapon',
+      'Techmarine'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Victrix Honour Guard' && hasMdOpt(A, 'Blades of Honour')) {
+        return { spec: { 'Blades of Honour': 1 } };
+      }
+      if (u.name === 'Captain') {
+        return { loadout: hasSqOpt(A, 'Heavy Bolt Pistol, Master-crafted Power Weapon & Relic Shield (+1 W)') };
+      }
+      if (u.name === 'Intercessor Squad') {
+        var specInt = {};
+        if (hasMdOpt(A, 'Astartes grenade launcher')) specInt['Astartes grenade launcher'] = mult;
+        if (hasMdOpt(A, 'Power fist')) specInt['Power fist'] = 1;
+        return { spec: specInt };
+      }
+      if (u.name === 'Infiltrator Squad' && hasMdOpt(A, 'Helix Gauntlet')) {
+        return { spec: { 'Helix Gauntlet': 1 } };
+      }
+      if (u.name === 'Eradicator Squad' && hasMdOpt(A, 'Multi-melta')) {
+        return { spec: { 'Multi-melta': mult } };
+      }
+      if (u.name === 'Terminator Squad' && hasMdOpt(A, 'Cyclone missile launcher (Krak)')) {
+        return { spec: { 'Cyclone missile launcher (Krak)': mult } };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('ultramarines', 'blades-of-ultramar', {
+    'blades-of-ultramar': {
+      label: 'Blade of Ultramar (Calgar, Victrix Honour Guard & Mastered Doctrines)',
+      dets: ['Blade of Ultramar', 'Tactical Brethren', 'Assault Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Marneus Calgar', 'Cato Sicarius', 'Kaius Konorius', 'Chief Librarian Tigurius', 'Victrix Honour Guard', 'Wardens of Ultramar', 'Bladeguard Veteran Squad', 'Hellblaster Squad', 'Sternguard Veteran Squad', 'Impulsor', 'Land Raider', 'Redemptor Dreadnought', 'Gladiator Lancer', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Victrix Honour Guard', lead: 'Uriel Ventris' },
+          { name: 'Wardens of Ultramar', lead: 'Captain Titus' },
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Victrix Honour Guard', mult: 2, lead: 'Marneus Calgar' },
+          { name: 'Wardens of Ultramar', lead: 'Cato Sicarius', transport: 'Impulsor' },
+          'Assault Intercessor Squad',
+          'Gladiator Lancer'
+        ],
+        2000: [
+          { name: 'Victrix Honour Guard', mult: 2, lead: 'Marneus Calgar' },
+          { name: 'Victrix Honour Guard', lead: 'Kaius Konorius' },
+          { name: 'Wardens of Ultramar', lead: 'Cato Sicarius', transport: 'Impulsor' },
+          { name: 'Sternguard Veteran Squad', mult: 2, lead: 'Chief Librarian Tigurius' },
+          'Redemptor Dreadnought',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Inceptor Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'primarch-gunline': {
+      label: 'Avenging Son Spearhead (Guilliman, Lancers & Redemptor Anvil)',
+      dets: ['Blade of Ultramar', 'Ironstorm Spearhead', 'Devastator Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Roboute Guilliman', 'Lieutenant with Combi-weapon', 'Marneus Calgar', 'Techmarine', 'Victrix Honour Guard', 'Redemptor Dreadnought', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Hellblaster Squad', 'Intercessor Squad', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Wardens of Ultramar', lead: 'Captain' },
+          'Gladiator Lancer',
+          'Ballistus Dreadnought'
+        ],
+        1000: [
+          { name: 'Roboute Guilliman', solo: true },
+          { name: 'Lieutenant with Combi-weapon', solo: true },
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Intercessor Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Roboute Guilliman', solo: true },
+          { name: 'Lieutenant with Combi-weapon', solo: true },
+          { name: 'Victrix Honour Guard', mult: 2, lead: 'Marneus Calgar' },
+          'Redemptor Dreadnought',
+          'Gladiator Lancer',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Intercessor Squad',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'calgar-victrix-spearhead': {
+      label: 'Macragge Honour Phalanx (Calgar, Cato Sicarius, Konorius & Victrix)',
+      dets: ['Assault Brethren', 'Tacticus Attack Force', 'Terminator Storm Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Marneus Calgar', 'Cato Sicarius', 'Kaius Konorius', 'Captain Titus', 'Captain in Terminator Armour', 'Victrix Honour Guard', 'Wardens of Ultramar', 'Bladeguard Veteran Squad', 'Terminator Assault Squad', 'Land Raider Redeemer', 'Impulsor', 'Gladiator Lancer', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Victrix Honour Guard', lead: 'Kaius Konorius' },
+          { name: 'Bladeguard Veteran Squad', lead: 'Captain Titus', transport: 'Impulsor' }
+        ],
+        1000: [
+          { name: 'Victrix Honour Guard', lead: 'Marneus Calgar' },
+          { name: 'Victrix Honour Guard', lead: 'Kaius Konorius' },
+          { name: 'Wardens of Ultramar', lead: 'Cato Sicarius', transport: 'Impulsor' },
+          'Ballistus Dreadnought'
+        ],
+        2000: [
+          { name: 'Victrix Honour Guard', mult: 2, lead: 'Marneus Calgar' },
+          { name: 'Victrix Honour Guard', lead: 'Kaius Konorius', transport: 'Land Raider Redeemer' },
+          { name: 'Wardens of Ultramar', lead: 'Cato Sicarius', transport: 'Impulsor' },
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: 'Captain Titus' },
+          'Terminator Assault Squad',
+          'Gladiator Lancer',
+          'Scout Squad'
+        ]
+      }
+    },
+    'ventris-deep-strike': {
+      label: '4th Company Strike Force (Uriel Ventris Deep-Strike Eradicators & Wardens)',
+      dets: ['Gravis Linebreaker Force', 'Tacticus Firestorm Force', 'Devastator Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Uriel Ventris', 'Apothecary Biologis', 'Captain in Gravis Armour', 'Lieutenant', 'Company Heroes', 'Eradicator Squad', 'Aggressor Squad', 'Wardens of Ultramar', 'Hellblaster Squad', 'Heavy Intercessor Squad', 'Impulsor', 'Gladiator Lancer', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Company Heroes', lead: 'Uriel Ventris' },
+          'Eradicator Squad',
+          'Heavy Intercessor Squad',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Company Heroes', lead: 'Uriel Ventris' },
+          { name: 'Eradicator Squad', mult: 2, lead: 'Apothecary Biologis' },
+          'Aggressor Squad',
+          'Gladiator Lancer',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Company Heroes', lead: 'Uriel Ventris' },
+          { name: 'Eradicator Squad', mult: 2, lead: 'Apothecary Biologis' },
+          { name: 'Aggressor Squad', mult: 2, lead: 'Captain in Gravis Armour' },
+          { name: 'Hellblaster Squad', mult: 2, lead: 'Lieutenant' },
+          'Wardens of Ultramar',
+          'Heavy Intercessor Squad',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Inceptor Squad',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'tigurius-librarius': {
+      label: 'Librarius Prescience Castle (Tigurius, Sternguard & Terminator Storm)',
+      dets: ['Terminator Storm Force', 'Tactical Brethren', 'Devastator Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Chief Librarian Tigurius', 'Librarian in Terminator Armour', 'Captain in Terminator Armour', 'Sternguard Veteran Squad', 'Terminator Squad', 'Terminator Assault Squad', 'Victrix Honour Guard', 'Redemptor Dreadnought', 'Gladiator Lancer', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Sternguard Veteran Squad', lead: 'Chief Librarian Tigurius' },
+          'Terminator Squad',
+          'Infiltrator Squad'
+        ],
+        1000: [
+          { name: 'Sternguard Veteran Squad', mult: 2, lead: 'Chief Librarian Tigurius' },
+          { name: 'Terminator Squad', lead: 'Librarian in Terminator Armour' },
+          'Victrix Honour Guard',
+          'Ballistus Dreadnought',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Sternguard Veteran Squad', mult: 2, lead: 'Chief Librarian Tigurius' },
+          { name: 'Terminator Squad', mult: 2, lead: 'Captain in Terminator Armour' },
+          { name: 'Terminator Assault Squad', lead: 'Librarian in Terminator Armour' },
+          { name: 'Victrix Honour Guard', lead: 'Kaius Konorius' },
+          'Redemptor Dreadnought',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    }
+  });
+
+  /* ============================================================================
+   * 15. WHITE SCARS TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  R.registerFactionRules('whitescars', {
+    detachmentConflicts: [
+      ['Tacticus Attack Force', 'Tacticus Firestorm Force'],
+      ['Phobos Shadow Force', 'Phobos Shock Force'],
+      ['Gravis Linebreaker Force', 'Gravis Siege Force']
+    ],
+    battlelineGrants: [
+      { det: 'Spearpoint Task Force', match: /^Outrider Squad$/ },
+      { det: 'Stormlance Task Force', match: /^Outrider Squad$/ },
+      { det: 'Terminator Storm Force', match: /^(Terminator Squad|Terminator Assault Squad)$/ }
+    ],
+    standaloneUnits: [
+      'Lieutenant with Combi-weapon',
+      'Techmarine'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Outrider Squad' && hasMdOpt(A, 'Thunder hammer')) {
+        return { spec: { 'Thunder hammer': 1 } };
+      }
+      if (u.name === 'Captain on Bike') {
+        return { loadout: hasSqOpt(A, 'Thunder Hammer & Relic Shield (+1 W)') };
+      }
+      if (u.name === 'Chaplain on Bike') {
+        return { loadout: hasSqOpt(A, 'Thunder Hammer & Twin Bolt Rifle') };
+      }
+      if (u.name === 'Captain with Jump Pack') {
+        return { loadout: hasSqOpt(A, 'Thunder Hammer & Relic Shield (+1 W)') };
+      }
+      if (u.name === 'Assault Intercessors with Jump Packs') {
+        var specJp = {};
+        if (hasMdOpt(A, 'Plasma pistol')) specJp['Plasma pistol'] = mult;
+        if (hasMdOpt(A, 'Power fist')) specJp['Power fist'] = 1;
+        return { spec: specJp };
+      }
+      if (u.name === 'Infiltrator Squad' && hasMdOpt(A, 'Helix Gauntlet')) {
+        return { spec: { 'Helix Gauntlet': 1 } };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('whitescars', 'spearpoint-outriders', {
+    'spearpoint-outriders': {
+      label: 'Spearpoint Outrider Brotherhood (Suboden Khan, Battleline Bikes & Speeders)',
+      dets: ['Spearpoint Task Force', 'Stormlance Task Force', 'Assault Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Suboden Khan', "Kor'sarro Khan", 'Chaplain on Bike', 'Captain on Bike', 'Outrider Squad', 'Invader ATV', 'Storm Speeder Thunderstrike', 'Storm Speeder Hammerstrike', 'Land Speeder', 'Assault Intercessors with Jump Packs', 'Bladeguard Veteran Squad', 'Impulsor', 'Brutalis Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Outrider Squad', lead: 'Suboden Khan' },
+          'Outrider Squad',
+          'Assault Intercessor Squad',
+          'Land Speeder',
+          'Invader ATV'
+        ],
+        1000: [
+          { name: 'Outrider Squad', mult: 2, lead: 'Suboden Khan' },
+          { name: 'Outrider Squad', lead: 'Chaplain on Bike' },
+          { name: 'Bladeguard Veteran Squad', lead: "Kor'sarro Khan", transport: 'Impulsor' },
+          'Storm Speeder Thunderstrike',
+          'Invader ATV',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Outrider Squad', mult: 2, lead: 'Suboden Khan' },
+          { name: 'Outrider Squad', mult: 2, lead: 'Chaplain on Bike' },
+          { name: 'Outrider Squad', lead: 'Captain on Bike' },
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: "Kor'sarro Khan", transport: 'Impulsor' },
+          'Assault Intercessors with Jump Packs',
+          'Brutalis Dreadnought',
+          'Storm Speeder Thunderstrike',
+          'Storm Speeder Hammerstrike',
+          'Land Speeder',
+          'Invader ATV',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'stormlance-thunder': {
+      label: 'Chogorian Stormlance (Triple Outriders, ATVs & Jump Pack Blitz)',
+      dets: ['Spearpoint Task Force', 'Stormlance Task Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Suboden Khan', 'Chaplain on Bike', 'Captain on Bike', 'Captain with Jump Pack', 'Chaplain with Jump Pack', 'Outrider Squad', 'Assault Intercessors with Jump Packs', 'Vanguard Veteran Squad with Jump Packs', 'Invader ATV', 'Storm Speeder Thunderstrike', 'Land Speeder', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Outrider Squad', lead: 'Suboden Khan' },
+          { name: 'Outrider Squad', lead: 'Chaplain on Bike' },
+          'Invader ATV',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Outrider Squad', mult: 2, lead: 'Suboden Khan' },
+          { name: 'Outrider Squad', mult: 2, lead: 'Chaplain on Bike' },
+          { name: 'Assault Intercessors with Jump Packs', lead: 'Captain with Jump Pack' },
+          'Storm Speeder Thunderstrike',
+          'Invader ATV',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Outrider Squad', mult: 2, lead: 'Suboden Khan' },
+          { name: 'Outrider Squad', mult: 2, lead: 'Chaplain on Bike' },
+          { name: 'Outrider Squad', mult: 2, lead: 'Captain on Bike' },
+          { name: 'Assault Intercessors with Jump Packs', mult: 2, lead: 'Captain with Jump Pack' },
+          { name: 'Vanguard Veteran Squad with Jump Packs', mult: 2, lead: 'Chaplain with Jump Pack' },
+          'Storm Speeder Thunderstrike',
+          'Land Speeder',
+          'Invader ATV',
+          'Invader ATV',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'korsarro-assault-lance': {
+      label: "Kor'sarro's Headhunters (Impulsor Bladeguard, Suboden & Tacticus Rush)",
+      dets: ['Spearpoint Task Force', 'Tacticus Attack Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ["Kor'sarro Khan", 'Suboden Khan', 'Judiciar', 'Lieutenant', 'Bladeguard Veteran Squad', 'Company Heroes', 'Assault Intercessor Squad', 'Outrider Squad', 'Impulsor', 'Land Raider Redeemer', 'Brutalis Dreadnought', 'Hellblaster Squad', 'Gladiator Lancer', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Bladeguard Veteran Squad', lead: "Kor'sarro Khan", transport: 'Impulsor' },
+          { name: 'Outrider Squad', lead: 'Suboden Khan' },
+          'Invader ATV'
+        ],
+        1000: [
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: "Kor'sarro Khan", transport: 'Impulsor' },
+          { name: 'Outrider Squad', mult: 2, lead: 'Suboden Khan' },
+          'Assault Intercessor Squad',
+          'Brutalis Dreadnought',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: "Kor'sarro Khan", transport: 'Land Raider Redeemer' },
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: 'Judiciar', transport: 'Impulsor' },
+          { name: 'Outrider Squad', mult: 2, lead: 'Suboden Khan' },
+          { name: 'Hellblaster Squad', mult: 2, lead: 'Lieutenant' },
+          'Assault Intercessor Squad',
+          'Brutalis Dreadnought',
+          'Gladiator Lancer',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'chogorian-speeders': {
+      label: 'Sky-Hunter Speeder Wing (Thunderstrikes, Hammerstrikes, Inceptors & Bikes)',
+      dets: ['Spearpoint Task Force', 'Stormlance Task Force', 'Ironstorm Spearhead'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Suboden Khan', 'Chaplain on Bike', 'Techmarine', 'Storm Speeder Thunderstrike', 'Storm Speeder Hammerstrike', 'Storm Speeder Hailstrike', 'Land Speeder', 'Inceptor Squad', 'Outrider Squad', 'Invader ATV', 'Gladiator Lancer', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Outrider Squad', lead: 'Suboden Khan' },
+          'Storm Speeder Thunderstrike',
+          'Storm Speeder Hailstrike',
+          'Invader ATV'
+        ],
+        1000: [
+          { name: 'Outrider Squad', mult: 2, lead: 'Suboden Khan' },
+          'Storm Speeder Thunderstrike',
+          'Storm Speeder Hammerstrike',
+          'Storm Speeder Hailstrike',
+          'Land Speeder',
+          'Inceptor Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Outrider Squad', mult: 2, lead: 'Suboden Khan' },
+          { name: 'Outrider Squad', lead: 'Chaplain on Bike' },
+          'Storm Speeder Thunderstrike',
+          'Storm Speeder Thunderstrike',
+          'Storm Speeder Hammerstrike',
+          'Storm Speeder Hammerstrike',
+          'Storm Speeder Hailstrike',
+          'Land Speeder',
+          'Land Speeder',
+          { name: 'Inceptor Squad', mult: 2 },
+          'Gladiator Lancer',
+          'Invader ATV',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'lightning-recon': {
+      label: 'Steppe Recon & Ambush (Phobos Scouts, Reivers, Warsuits & Outriders)',
+      dets: ['Spearpoint Task Force', 'Phobos Shock Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Suboden Khan', "Kor'sarro Khan", 'Captain in Phobos Armour', 'Lieutenant with Combi-weapon', 'Lieutenant in Phobos Armour', 'Outrider Squad', 'Invictor Tactical Warsuit', 'Infiltrator Squad', 'Incursor Squad', 'Reiver Squad', 'Scout Squad', 'Eliminator Squad', 'Storm Speeder Thunderstrike'],
+      tiers: {
+        500: [
+          { name: 'Outrider Squad', lead: 'Suboden Khan' },
+          { name: 'Infiltrator Squad', lead: 'Captain in Phobos Armour' },
+          'Reiver Squad',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Outrider Squad', mult: 2, lead: 'Suboden Khan' },
+          { name: 'Infiltrator Squad', lead: 'Captain in Phobos Armour' },
+          { name: 'Reiver Squad', lead: 'Lieutenant in Phobos Armour' },
+          { name: 'Lieutenant with Combi-weapon', solo: true },
+          'Invictor Tactical Warsuit',
+          'Storm Speeder Thunderstrike'
+        ],
+        2000: [
+          { name: 'Outrider Squad', mult: 2, lead: 'Suboden Khan' },
+          { name: 'Outrider Squad', lead: 'Chaplain on Bike' },
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: "Kor'sarro Khan", transport: 'Impulsor' },
+          { name: 'Infiltrator Squad', lead: 'Captain in Phobos Armour' },
+          { name: 'Incursor Squad', lead: 'Lieutenant in Phobos Armour' },
+          { name: 'Lieutenant with Combi-weapon', solo: true },
+          'Reiver Squad',
+          'Invictor Tactical Warsuit',
+          'Invictor Tactical Warsuit',
+          'Eliminator Squad',
+          'Storm Speeder Thunderstrike',
+          'Gladiator Lancer',
+          'Scout Squad'
+        ]
+      }
+    }
+  });
+
+
+  /* ============================================================================
+   * 16. IMPERIAL FISTS TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  R.registerFactionRules('imperialfists', {
+    detachmentConflicts: [
+      ['Ceramite Sentinels', "Emperor's Shield"],
+      ['Tacticus Attack Force', 'Tacticus Firestorm Force'],
+      ['Phobos Shadow Force', 'Phobos Shock Force'],
+      ['Gravis Linebreaker Force', 'Gravis Siege Force']
+    ],
+    battlelineGrants: [
+      { det: 'Stormlance Task Force', match: /^Outrider Squad$/ },
+      { det: 'Terminator Storm Force', match: /^(Terminator Squad|Terminator Assault Squad)$/ }
+    ],
+    standaloneUnits: [
+      'Lieutenant with Combi-weapon',
+      'Techmarine'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Heavy Intercessor Squad' && hasMdOpt(A, 'Heavy bolter')) {
+        return { spec: { 'Heavy bolter': mult } };
+      }
+      if (u.name === 'Eradicator Squad' && hasMdOpt(A, 'Multi-melta')) {
+        return { spec: { 'Multi-melta': mult } };
+      }
+      if (u.name === 'Terminator Squad' && hasMdOpt(A, 'Cyclone missile launcher (Krak)')) {
+        return { spec: { 'Cyclone missile launcher (Krak)': mult } };
+      }
+      if (u.name === 'Intercessor Squad') {
+        var specInt = {};
+        if (hasMdOpt(A, 'Astartes grenade launcher')) specInt['Astartes grenade launcher'] = mult;
+        if (hasMdOpt(A, 'Power fist')) specInt['Power fist'] = 1;
+        return { spec: specInt };
+      }
+      if (u.name === 'Infiltrator Squad' && hasMdOpt(A, 'Helix Gauntlet')) {
+        return { spec: { 'Helix Gauntlet': 1 } };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('imperialfists', 'ceramite-sentinels', {
+    'ceramite-sentinels': {
+      label: 'Ceramite Sentinels Siege Wall (Tor Garadon, Heavy Intercessors, Eradicators & Lancers)',
+      dets: ['Ceramite Sentinels', 'Gravis Siege Force', 'Devastator Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker', 'Pedro Kantor'],
+      priority: ['Tor Garadon', 'Apothecary Biologis', 'Captain in Gravis Armour', 'Darnath Lysander', 'Heavy Intercessor Squad', 'Eradicator Squad', 'Aggressor Squad', 'Terminator Squad', 'Redemptor Dreadnought', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Inceptor Squad', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Heavy Intercessor Squad', lead: 'Tor Garadon' },
+          'Heavy Intercessor Squad',
+          'Ballistus Dreadnought'
+        ],
+        1000: [
+          { name: 'Heavy Intercessor Squad', mult: 2, lead: 'Tor Garadon' },
+          { name: 'Eradicator Squad', lead: 'Apothecary Biologis' },
+          'Heavy Intercessor Squad',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Heavy Intercessor Squad', mult: 2, lead: 'Tor Garadon' },
+          { name: 'Eradicator Squad', mult: 2, lead: 'Apothecary Biologis' },
+          { name: 'Aggressor Squad', mult: 2, lead: 'Captain in Gravis Armour' },
+          { name: 'Terminator Squad', lead: 'Darnath Lysander' },
+          'Heavy Intercessor Squad',
+          'Redemptor Dreadnought',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'emperors-shield-terminators': {
+      label: "Emperor's Shield 1st Company (Darnath Lysander, Assault Terminators & Land Raider)",
+      dets: ["Emperor's Shield", 'Terminator Storm Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker', 'Pedro Kantor'],
+      priority: ['Darnath Lysander', 'Chaplain in Terminator Armour', 'Captain in Terminator Armour', 'Librarian in Terminator Armour', 'Terminator Assault Squad', 'Terminator Squad', 'Land Raider Redeemer', 'Sternguard Veteran Squad', 'Bladeguard Veteran Squad', 'Heavy Intercessor Squad', 'Ballistus Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Terminator Assault Squad', lead: 'Darnath Lysander' },
+          'Bladeguard Veteran Squad',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Terminator Assault Squad', lead: 'Darnath Lysander' },
+          { name: 'Terminator Squad', lead: 'Librarian in Terminator Armour' },
+          'Sternguard Veteran Squad',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Terminator Assault Squad', lead: 'Darnath Lysander', transport: 'Land Raider Redeemer' },
+          { name: 'Terminator Squad', mult: 2, lead: 'Captain in Terminator Armour' },
+          { name: 'Terminator Assault Squad', lead: 'Chaplain in Terminator Armour' },
+          'Sternguard Veteran Squad',
+          'Heavy Intercessor Squad',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'crimson-fists-kantor': {
+      label: "Crimson Fists Rynn's World Veterans (Pedro Kantor, Sternguard & Redemptors)",
+      dets: ['Ceramite Sentinels', 'Tacticus Firestorm Force', 'Tactical Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker', 'Darnath Lysander', 'Tor Garadon'],
+      priority: ['Pedro Kantor', 'Lieutenant', 'Captain', 'Judiciar', 'Sternguard Veteran Squad', 'Bladeguard Veteran Squad', 'Company Heroes', 'Hellblaster Squad', 'Intercessor Squad', 'Impulsor', 'Redemptor Dreadnought', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Sternguard Veteran Squad', lead: 'Pedro Kantor' },
+          'Intercessor Squad',
+          'Redemptor Dreadnought'
+        ],
+        1000: [
+          { name: 'Sternguard Veteran Squad', mult: 2, lead: 'Pedro Kantor' },
+          { name: 'Bladeguard Veteran Squad', lead: 'Judiciar', transport: 'Impulsor' },
+          'Intercessor Squad',
+          'Redemptor Dreadnought',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Sternguard Veteran Squad', mult: 2, lead: 'Pedro Kantor' },
+          { name: 'Hellblaster Squad', mult: 2, lead: 'Lieutenant' },
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: 'Judiciar', transport: 'Impulsor' },
+          'Sternguard Veteran Squad',
+          'Intercessor Squad',
+          'Redemptor Dreadnought',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Inceptor Squad',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'dornian-gravis-breach': {
+      label: 'Dornian Gravis Linebreakers (Tor Garadon, Aggressors, Biologis & Centurions)',
+      dets: ['Ceramite Sentinels', 'Gravis Linebreaker Force', 'Devastator Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker', 'Pedro Kantor'],
+      priority: ['Tor Garadon', 'Apothecary Biologis', 'Captain in Gravis Armour', 'Aggressor Squad', 'Eradicator Squad', 'Heavy Intercessor Squad', 'Centurion Devastator Squad', 'Centurion Assault Squad', 'Land Raider Redeemer', 'Inceptor Squad', 'Ballistus Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Aggressor Squad', lead: 'Tor Garadon' },
+          'Heavy Intercessor Squad',
+          'Eradicator Squad'
+        ],
+        1000: [
+          { name: 'Aggressor Squad', mult: 2, lead: 'Tor Garadon' },
+          { name: 'Eradicator Squad', lead: 'Apothecary Biologis' },
+          'Heavy Intercessor Squad',
+          'Centurion Devastator Squad',
+          'Inceptor Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Aggressor Squad', mult: 2, lead: 'Tor Garadon', transport: 'Land Raider Redeemer' },
+          { name: 'Eradicator Squad', mult: 2, lead: 'Apothecary Biologis' },
+          { name: 'Heavy Intercessor Squad', mult: 2, lead: 'Captain in Gravis Armour' },
+          'Heavy Intercessor Squad',
+          'Centurion Devastator Squad',
+          'Inceptor Squad',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'fortress-dreadnought-anvil': {
+      label: 'Praetorian Armoured Anvil (Ballistus, Vindicators, Lancers & Techmarines)',
+      dets: ['Ceramite Sentinels', 'Ironstorm Spearhead', 'Devastator Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker', 'Pedro Kantor'],
+      priority: ['Tor Garadon', 'Techmarine', 'Heavy Intercessor Squad', 'Vindicator', 'Gladiator Lancer', 'Redemptor Dreadnought', 'Ballistus Dreadnought', 'Whirlwind', 'Firestrike Servo-turrets', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Techmarine', solo: true },
+          'Heavy Intercessor Squad',
+          'Vindicator',
+          'Ballistus Dreadnought'
+        ],
+        1000: [
+          { name: 'Heavy Intercessor Squad', lead: 'Tor Garadon' },
+          { name: 'Techmarine', solo: true },
+          'Vindicator',
+          'Gladiator Lancer',
+          'Redemptor Dreadnought',
+          'Ballistus Dreadnought'
+        ],
+        2000: [
+          { name: 'Heavy Intercessor Squad', lead: 'Tor Garadon' },
+          { name: 'Techmarine', solo: true },
+          { name: 'Techmarine', solo: true },
+          'Vindicator',
+          'Vindicator',
+          'Gladiator Lancer',
+          'Gladiator Lancer',
+          'Redemptor Dreadnought',
+          'Redemptor Dreadnought',
+          'Ballistus Dreadnought',
+          'Heavy Intercessor Squad',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    }
+  });
+
+  /* ============================================================================
+   * 17. IRON HANDS TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  R.registerFactionRules('ironhands', {
+    detachmentConflicts: [
+      ["Medusa's Wrath", 'Hammer of Avernii'],
+      ["Medusa's Wrath", 'Ironstorm Spearhead'],
+      ['Tacticus Attack Force', 'Tacticus Firestorm Force'],
+      ['Phobos Shadow Force', 'Phobos Shock Force'],
+      ['Gravis Linebreaker Force', 'Gravis Siege Force']
+    ],
+    battlelineGrants: [
+      { det: 'Stormlance Task Force', match: /^Outrider Squad$/ },
+      { det: 'Terminator Storm Force', match: /^(Terminator Squad|Terminator Assault Squad)$/ }
+    ],
+    standaloneUnits: [
+      'Iron Father Feirros',
+      'Lieutenant with Combi-weapon',
+      'Techmarine'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Heavy Intercessor Squad' && hasMdOpt(A, 'Heavy bolter')) {
+        return { spec: { 'Heavy bolter': mult } };
+      }
+      if (u.name === 'Eradicator Squad' && hasMdOpt(A, 'Multi-melta')) {
+        return { spec: { 'Multi-melta': mult } };
+      }
+      if (u.name === 'Terminator Squad' && hasMdOpt(A, 'Cyclone missile launcher (Krak)')) {
+        return { spec: { 'Cyclone missile launcher (Krak)': mult } };
+      }
+      if (u.name === 'Inceptor Squad' && ctx.preferAT) {
+        return { loadout: hasSqOpt(A, 'Plasma Exterminators (Supercharge)') };
+      }
+      if (u.name === 'Infiltrator Squad' && hasMdOpt(A, 'Helix Gauntlet')) {
+        return { spec: { 'Helix Gauntlet': 1 } };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('ironhands', 'medusas-wrath-armour', {
+    'medusas-wrath-armour': {
+      label: "Medusa's Wrath Armoured Spearhead (Feirros, Redemptors, Lancers & Executioner)",
+      dets: ["Medusa's Wrath", 'Devastator Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Iron Father Feirros', 'Techmarine', 'Caanok Var', 'Heavy Intercessor Squad', 'Repulsor Executioner', 'Gladiator Lancer', 'Gladiator Reaper', 'Redemptor Dreadnought', 'Brutalis Dreadnought', 'Ballistus Dreadnought', 'Eradicator Squad', 'Inceptor Squad', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Heavy Intercessor Squad', lead: 'Iron Father Feirros' },
+          'Gladiator Lancer',
+          'Ballistus Dreadnought'
+        ],
+        1000: [
+          { name: 'Heavy Intercessor Squad', lead: 'Iron Father Feirros' },
+          { name: 'Techmarine', solo: true },
+          'Repulsor Executioner',
+          'Redemptor Dreadnought',
+          'Gladiator Lancer',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Heavy Intercessor Squad', lead: 'Iron Father Feirros' },
+          { name: 'Techmarine', solo: true },
+          { name: 'Techmarine', solo: true },
+          'Repulsor Executioner',
+          'Gladiator Lancer',
+          'Gladiator Lancer',
+          'Gladiator Reaper',
+          'Redemptor Dreadnought',
+          'Redemptor Dreadnought',
+          'Brutalis Dreadnought',
+          'Ballistus Dreadnought',
+          'Inceptor Squad',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'hammer-of-avernii': {
+      label: 'Hammer of Avernii Clan Veterans (Caanok Var, Terminators & Brutalis Dreadnoughts)',
+      dets: ['Hammer of Avernii', 'Terminator Storm Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Caanok Var', 'Iron Father Feirros', 'Chaplain in Terminator Armour', 'Librarian in Terminator Armour', 'Terminator Assault Squad', 'Terminator Squad', 'Land Raider Redeemer', 'Redemptor Dreadnought', 'Brutalis Dreadnought', 'Ballistus Dreadnought', 'Heavy Intercessor Squad', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Terminator Squad', lead: 'Caanok Var' },
+          'Ballistus Dreadnought',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Terminator Assault Squad', lead: 'Caanok Var' },
+          { name: 'Heavy Intercessor Squad', lead: 'Iron Father Feirros' },
+          'Terminator Squad',
+          'Redemptor Dreadnought',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Terminator Assault Squad', lead: 'Caanok Var', transport: 'Land Raider Redeemer' },
+          { name: 'Terminator Squad', mult: 2, lead: 'Librarian in Terminator Armour' },
+          { name: 'Heavy Intercessor Squad', lead: 'Iron Father Feirros' },
+          'Redemptor Dreadnought',
+          'Brutalis Dreadnought',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'iron-father-gravis': {
+      label: 'Gorgon Gravis Phalanx (Feirros, Heavy Intercessors, Eradicators & Aggressors)',
+      dets: ["Medusa's Wrath", 'Gravis Linebreaker Force', 'Devastator Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Iron Father Feirros', 'Apothecary Biologis', 'Captain in Gravis Armour', 'Techmarine', 'Heavy Intercessor Squad', 'Eradicator Squad', 'Aggressor Squad', 'Inceptor Squad', 'Redemptor Dreadnought', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Heavy Intercessor Squad', lead: 'Iron Father Feirros' },
+          'Eradicator Squad',
+          'Aggressor Squad',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Heavy Intercessor Squad', mult: 2, lead: 'Iron Father Feirros' },
+          { name: 'Eradicator Squad', lead: 'Apothecary Biologis' },
+          'Aggressor Squad',
+          'Redemptor Dreadnought',
+          'Gladiator Lancer'
+        ],
+        2000: [
+          { name: 'Heavy Intercessor Squad', mult: 2, lead: 'Iron Father Feirros' },
+          { name: 'Eradicator Squad', mult: 2, lead: 'Apothecary Biologis' },
+          { name: 'Aggressor Squad', mult: 2, lead: 'Captain in Gravis Armour' },
+          { name: 'Techmarine', solo: true },
+          'Heavy Intercessor Squad',
+          'Redemptor Dreadnought',
+          'Gladiator Lancer',
+          'Gladiator Lancer',
+          'Inceptor Squad',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'march-of-the-ancients': {
+      label: 'March of the Ancients Dreadnought Wall (Redemptor, Brutalis, Ballistus & Techmarines)',
+      dets: ["Medusa's Wrath", 'Ironclad Champions'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Iron Father Feirros', 'Techmarine', 'Redemptor Dreadnought', 'Brutalis Dreadnought', 'Ballistus Dreadnought', 'Dreadnought', 'Dreadnought', 'Heavy Intercessor Squad', 'Gladiator Lancer', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Techmarine', solo: true },
+          'Redemptor Dreadnought',
+          'Ballistus Dreadnought',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Iron Father Feirros', solo: true },
+          { name: 'Techmarine', solo: true },
+          'Redemptor Dreadnought',
+          'Brutalis Dreadnought',
+          'Ballistus Dreadnought',
+          'Dreadnought',
+          'Heavy Intercessor Squad'
+        ],
+        2000: [
+          { name: 'Heavy Intercessor Squad', lead: 'Iron Father Feirros' },
+          { name: 'Techmarine', solo: true },
+          { name: 'Techmarine', solo: true },
+          'Redemptor Dreadnought',
+          'Redemptor Dreadnought',
+          'Redemptor Dreadnought',
+          'Brutalis Dreadnought',
+          'Brutalis Dreadnought',
+          'Ballistus Dreadnought',
+          'Ballistus Dreadnought',
+          'Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'cogitated-firestorm': {
+      label: 'Cogitated Mechanised Firestorm (Caanok Var, Impulsor Hellblasters & Gladiators)',
+      dets: ['Hammer of Avernii', 'Tacticus Firestorm Force', 'Devastator Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Caanok Var', 'Iron Father Feirros', 'Lieutenant', 'Techmarine', 'Terminator Squad', 'Hellblaster Squad', 'Sternguard Veteran Squad', 'Impulsor', 'Redemptor Dreadnought', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Hellblaster Squad', lead: 'Lieutenant', transport: 'Impulsor' },
+          { name: 'Techmarine', solo: true },
+          'Ballistus Dreadnought'
+        ],
+        1000: [
+          { name: 'Terminator Squad', lead: 'Caanok Var' },
+          { name: 'Hellblaster Squad', lead: 'Lieutenant', transport: 'Impulsor' },
+          { name: 'Techmarine', solo: true },
+          'Gladiator Lancer',
+          'Redemptor Dreadnought'
+        ],
+        2000: [
+          { name: 'Terminator Squad', mult: 2, lead: 'Caanok Var' },
+          { name: 'Heavy Intercessor Squad', lead: 'Iron Father Feirros' },
+          { name: 'Hellblaster Squad', mult: 2, lead: 'Lieutenant' },
+          { name: 'Sternguard Veteran Squad', transport: 'Impulsor' },
+          { name: 'Techmarine', solo: true },
+          'Redemptor Dreadnought',
+          'Gladiator Lancer',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    }
+  });
+
+
+  /* ============================================================================
+   * 18. SALAMANDERS TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  R.registerFactionRules('salamanders', {
+    detachmentConflicts: [
+      ['Tacticus Attack Force', 'Tacticus Firestorm Force'],
+      ['Phobos Shadow Force', 'Phobos Shock Force'],
+      ['Gravis Linebreaker Force', 'Gravis Siege Force']
+    ],
+    battlelineGrants: [
+      { det: 'Stormlance Task Force', match: /^Outrider Squad$/ },
+      { det: 'Terminator Storm Force', match: /^(Terminator Squad|Terminator Assault Squad)$/ }
+    ],
+    standaloneUnits: [
+      'Lieutenant with Combi-weapon',
+      'Techmarine'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Eradicator Squad' && hasMdOpt(A, 'Multi-melta')) {
+        return { spec: { 'Multi-melta': mult } };
+      }
+      if (u.name === 'Sternguard Veteran Squad' && hasMdOpt(A, 'Pyrecannon')) {
+        return { spec: { 'Pyrecannon': mult } };
+      }
+      if (u.name === 'Assault Intercessor Squad' && hasMdOpt(A, 'Thunder hammer')) {
+        return { spec: { 'Thunder hammer': 1 } };
+      }
+      if (u.name === 'Redemptor Dreadnought' && hasMdOpt(A, 'Heavy flamer')) {
+        return { spec: { 'Heavy flamer': 1 } };
+      }
+      if (u.name === 'Infiltrator Squad' && hasMdOpt(A, 'Helix Gauntlet')) {
+        return { spec: { 'Helix Gauntlet': 1 } };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('salamanders', 'forgefathers-seekers', {
+    'forgefathers-seekers': {
+      label: "Forgefather's Seekers Pyroclast Host (Vulkan He'stan, Adrax, Infernus & Eradicators)",
+      dets: ["Forgefather's Seekers", 'Gravis Linebreaker Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ["Vulkan He'stan", 'Adrax Agatone', 'Apothecary Biologis', 'Infernus Squad', 'Eradicator Squad', 'Bladeguard Veteran Squad', 'Aggressor Squad', 'Company Heroes', 'Land Raider Redeemer', 'Impulsor', 'Gladiator Lancer', 'Invader ATV', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Infernus Squad', lead: "Vulkan He'stan" },
+          'Eradicator Squad',
+          'Assault Intercessor Squad',
+          'Invader ATV'
+        ],
+        1000: [
+          { name: 'Infernus Squad', mult: 2, lead: "Vulkan He'stan" },
+          { name: 'Bladeguard Veteran Squad', lead: 'Adrax Agatone', transport: 'Impulsor' },
+          'Eradicator Squad',
+          'Gladiator Lancer',
+          'Invader ATV'
+        ],
+        2000: [
+          { name: 'Infernus Squad', mult: 2, lead: "Vulkan He'stan" },
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: 'Adrax Agatone', transport: 'Land Raider Redeemer' },
+          { name: 'Eradicator Squad', mult: 2, lead: 'Apothecary Biologis' },
+          'Aggressor Squad',
+          'Infernus Squad',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Invader ATV',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'redeemer-anvil-assault': {
+      label: 'Nocturne Land Raider Redeemer Anvil (Adrax Bladeguard, Aggressors & Redeemer)',
+      dets: ["Forgefather's Seekers", 'Assault Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Adrax Agatone', "Vulkan He'stan", 'Captain in Gravis Armour', 'Bladeguard Veteran Squad', 'Aggressor Squad', 'Infernus Squad', 'Eradicator Squad', 'Land Raider Redeemer', 'Impulsor', 'Brutalis Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Bladeguard Veteran Squad', lead: 'Adrax Agatone', transport: 'Impulsor' },
+          'Infernus Squad',
+          'Eradicator Squad'
+        ],
+        1000: [
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: 'Adrax Agatone', transport: 'Land Raider Redeemer' },
+          { name: 'Infernus Squad', lead: "Vulkan He'stan" },
+          'Eradicator Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: 'Adrax Agatone', transport: 'Land Raider Redeemer' },
+          { name: 'Aggressor Squad', mult: 2, lead: 'Captain in Gravis Armour', transport: 'Land Raider Redeemer' },
+          { name: 'Infernus Squad', mult: 2, lead: "Vulkan He'stan" },
+          'Eradicator Squad',
+          'Brutalis Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'eradicator-melta-wall': {
+      label: 'Promethium Melta Linebreakers (Vulkan, Double Eradicators, ATVs & Valiant)',
+      dets: ["Forgefather's Seekers", 'Gravis Linebreaker Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ["Vulkan He'stan", 'Apothecary Biologis', 'Captain in Gravis Armour', 'Eradicator Squad', 'Aggressor Squad', 'Company Heroes', 'Heavy Intercessor Squad', 'Gladiator Valiant', 'Gladiator Lancer', 'Repulsor', 'Invader ATV', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Eradicator Squad', lead: "Vulkan He'stan" },
+          'Heavy Intercessor Squad',
+          'Invader ATV',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Company Heroes', lead: "Vulkan He'stan" },
+          { name: 'Eradicator Squad', mult: 2, lead: 'Apothecary Biologis' },
+          'Eradicator Squad',
+          'Gladiator Valiant',
+          'Invader ATV',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Company Heroes', lead: "Vulkan He'stan" },
+          { name: 'Eradicator Squad', mult: 2, lead: 'Apothecary Biologis', transport: 'Repulsor' },
+          { name: 'Aggressor Squad', mult: 2, lead: 'Captain in Gravis Armour' },
+          'Eradicator Squad',
+          'Heavy Intercessor Squad',
+          'Gladiator Valiant',
+          'Gladiator Lancer',
+          'Invader ATV',
+          'Invader ATV',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'pyroclast-drop-assault': {
+      label: 'Drop Pod & Impulsor Pyroclast Blitz (Infernus Squads, Warsuits & Hammerstrikes)',
+      dets: ["Forgefather's Seekers", 'Gauntlet Task Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ["Vulkan He'stan", 'Adrax Agatone', 'Infernus Squad', 'Bladeguard Veteran Squad', 'Eradicator Squad', 'Drop Pod', 'Impulsor', 'Invictor Tactical Warsuit', 'Storm Speeder Hammerstrike', 'Gladiator Lancer', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Infernus Squad', lead: "Vulkan He'stan", transport: 'Drop Pod' },
+          'Infernus Squad',
+          'Invictor Tactical Warsuit'
+        ],
+        1000: [
+          { name: 'Infernus Squad', mult: 2, lead: "Vulkan He'stan" },
+          { name: 'Infernus Squad', lead: 'Adrax Agatone', transport: 'Impulsor' },
+          'Eradicator Squad',
+          'Invictor Tactical Warsuit',
+          'Storm Speeder Hammerstrike'
+        ],
+        2000: [
+          { name: 'Infernus Squad', mult: 2, transport: 'Drop Pod' },
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: 'Adrax Agatone', transport: 'Impulsor' },
+          { name: 'Infernus Squad', lead: "Vulkan He'stan", transport: 'Impulsor' },
+          { name: 'Eradicator Squad', mult: 2 },
+          'Invictor Tactical Warsuit',
+          'Invictor Tactical Warsuit',
+          'Storm Speeder Hammerstrike',
+          'Storm Speeder Hammerstrike',
+          'Gladiator Lancer',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'drakescale-terminators': {
+      label: 'Firedrake Terminator & Brutalis Hammer (Assault Terminators, Brutalis & Vulkan)',
+      dets: ["Forgefather's Seekers", 'Terminator Storm Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ["Vulkan He'stan", 'Adrax Agatone', 'Chaplain in Terminator Armour', 'Captain in Terminator Armour', 'Terminator Assault Squad', 'Terminator Squad', 'Land Raider Redeemer', 'Brutalis Dreadnought', 'Infernus Squad', 'Eradicator Squad', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Infernus Squad', lead: "Vulkan He'stan" },
+          'Terminator Assault Squad',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Terminator Assault Squad', lead: 'Chaplain in Terminator Armour' },
+          { name: 'Infernus Squad', lead: "Vulkan He'stan" },
+          'Brutalis Dreadnought',
+          'Eradicator Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Terminator Assault Squad', lead: 'Chaplain in Terminator Armour', transport: 'Land Raider Redeemer' },
+          { name: 'Terminator Squad', lead: 'Captain in Terminator Armour' },
+          { name: 'Infernus Squad', mult: 2, lead: "Vulkan He'stan" },
+          { name: 'Bladeguard Veteran Squad', lead: 'Adrax Agatone' },
+          'Brutalis Dreadnought',
+          'Eradicator Squad',
+          'Eradicator Squad',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    }
+  });
+
+  /* ============================================================================
+   * 19. RAVEN GUARD TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  R.registerFactionRules('ravenguard', {
+    detachmentConflicts: [
+      ['Shadowmark Talon', 'Phobos Shadow Force'],
+      ['Shadowmark Talon', 'Phobos Shock Force'],
+      ['Phobos Shadow Force', 'Phobos Shock Force'],
+      ['Tacticus Attack Force', 'Tacticus Firestorm Force'],
+      ['Gravis Linebreaker Force', 'Gravis Siege Force']
+    ],
+    battlelineGrants: [
+      { det: 'Stormlance Task Force', match: /^Outrider Squad$/ },
+      { det: 'Terminator Storm Force', match: /^(Terminator Squad|Terminator Assault Squad)$/ }
+    ],
+    standaloneUnits: [
+      'Aethon Shaan',
+      'Lieutenant with Combi-weapon',
+      'Techmarine'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Captain with Jump Pack') {
+        return { loadout: hasSqOpt(A, 'Thunder Hammer & Relic Shield (+1 W)') };
+      }
+      if (u.name === 'Assault Intercessors with Jump Packs') {
+        var specJp = {};
+        if (hasMdOpt(A, 'Plasma pistol')) specJp['Plasma pistol'] = mult;
+        if (hasMdOpt(A, 'Power fist')) specJp['Power fist'] = 1;
+        return { spec: specJp };
+      }
+      if (u.name === 'Inceptor Squad' && ctx.preferAT) {
+        return { loadout: hasSqOpt(A, 'Plasma Exterminators (Supercharge)') };
+      }
+      if (u.name === 'Eliminator Squad' && ctx.preferAT) {
+        return { loadout: hasSqOpt(A, 'Las Fusils (Anti-Tank)') };
+      }
+      if (u.name === 'Eradicator Squad' && hasMdOpt(A, 'Multi-melta')) {
+        return { spec: { 'Multi-melta': mult } };
+      }
+      if (u.name === 'Infiltrator Squad' && hasMdOpt(A, 'Helix Gauntlet')) {
+        return { spec: { 'Helix Gauntlet': 1 } };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('ravenguard', 'shadowmark-talon', {
+    'shadowmark-talon': {
+      label: 'Shadowmark Talon Guerrilla Host (Aethon Shaan, Kayvaan Shrike, VanVets & Inceptors)',
+      dets: ['Shadowmark Talon', 'Assault Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Aethon Shaan', 'Kayvaan Shrike', 'Lieutenant with Combi-weapon', 'Librarian in Phobos Armour', 'Vanguard Veteran Squad with Jump Packs', 'Assault Intercessors with Jump Packs', 'Inceptor Squad', 'Infiltrator Squad', 'Incursor Squad', 'Eliminator Squad', 'Invictor Tactical Warsuit', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Aethon Shaan', solo: true },
+          { name: 'Assault Intercessors with Jump Packs', lead: 'Kayvaan Shrike' },
+          'Infiltrator Squad',
+          'Eliminator Squad'
+        ],
+        1000: [
+          { name: 'Aethon Shaan', solo: true },
+          { name: 'Vanguard Veteran Squad with Jump Packs', mult: 2, lead: 'Kayvaan Shrike' },
+          { name: 'Lieutenant with Combi-weapon', solo: true },
+          'Inceptor Squad',
+          'Infiltrator Squad',
+          'Gladiator Lancer',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Aethon Shaan', solo: true },
+          { name: 'Vanguard Veteran Squad with Jump Packs', mult: 2, lead: 'Kayvaan Shrike' },
+          { name: 'Lieutenant with Combi-weapon', solo: true },
+          { name: 'Eliminator Squad', lead: 'Librarian in Phobos Armour' },
+          { name: 'Inceptor Squad', mult: 2 },
+          'Assault Intercessors with Jump Packs',
+          'Infiltrator Squad',
+          'Incursor Squad',
+          'Invictor Tactical Warsuit',
+          'Gladiator Lancer',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Scout Squad'
+        ]
+      }
+    },
+    'trifold-jump-assault': {
+      label: 'Ravenspire Jump Pack Wing (Shaan, Shrike, Jump Captains & Double Vanguard Vets)',
+      dets: ['Shadowmark Talon', 'Assault Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Aethon Shaan', 'Kayvaan Shrike', 'Captain with Jump Pack', 'Chaplain with Jump Pack', 'Vanguard Veteran Squad with Jump Packs', 'Assault Intercessors with Jump Packs', 'Inceptor Squad', 'Storm Speeder Thunderstrike', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Vanguard Veteran Squad with Jump Packs', lead: 'Kayvaan Shrike' },
+          'Assault Intercessors with Jump Packs',
+          'Inceptor Squad',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Aethon Shaan', solo: true },
+          { name: 'Vanguard Veteran Squad with Jump Packs', mult: 2, lead: 'Kayvaan Shrike' },
+          { name: 'Assault Intercessors with Jump Packs', mult: 2, lead: 'Captain with Jump Pack' },
+          'Inceptor Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Aethon Shaan', solo: true },
+          { name: 'Vanguard Veteran Squad with Jump Packs', mult: 2, lead: 'Kayvaan Shrike' },
+          { name: 'Vanguard Veteran Squad with Jump Packs', mult: 2, lead: 'Chaplain with Jump Pack' },
+          { name: 'Assault Intercessors with Jump Packs', mult: 2, lead: 'Captain with Jump Pack' },
+          { name: 'Inceptor Squad', mult: 2 },
+          'Assault Intercessors with Jump Packs',
+          'Storm Speeder Thunderstrike',
+          'Gladiator Lancer',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'mor-deythan-snipers': {
+      label: 'Deliverance Shadow Ambush (Eliminators, Infiltrators, Warsuits & Lancers)',
+      dets: ['Shadowmark Talon', 'Devastator Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Aethon Shaan', 'Kayvaan Shrike', 'Captain in Phobos Armour', 'Librarian in Phobos Armour', 'Lieutenant in Phobos Armour', 'Lieutenant with Combi-weapon', 'Eliminator Squad', 'Infiltrator Squad', 'Incursor Squad', 'Reiver Squad', 'Invictor Tactical Warsuit', 'Suppressor Squad', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Infiltrator Squad', lead: 'Captain in Phobos Armour' },
+          'Eliminator Squad',
+          'Eliminator Squad',
+          'Invictor Tactical Warsuit'
+        ],
+        1000: [
+          { name: 'Aethon Shaan', solo: true },
+          { name: 'Infiltrator Squad', lead: 'Captain in Phobos Armour' },
+          { name: 'Eliminator Squad', lead: 'Librarian in Phobos Armour' },
+          { name: 'Lieutenant with Combi-weapon', solo: true },
+          'Eliminator Squad',
+          'Invictor Tactical Warsuit',
+          'Gladiator Lancer',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Aethon Shaan', solo: true },
+          { name: 'Assault Intercessors with Jump Packs', mult: 2, lead: 'Kayvaan Shrike' },
+          { name: 'Infiltrator Squad', lead: 'Captain in Phobos Armour' },
+          { name: 'Eliminator Squad', lead: 'Librarian in Phobos Armour' },
+          { name: 'Incursor Squad', lead: 'Lieutenant in Phobos Armour' },
+          { name: 'Lieutenant with Combi-weapon', solo: true },
+          'Eliminator Squad',
+          'Eliminator Squad',
+          'Reiver Squad',
+          'Invictor Tactical Warsuit',
+          'Invictor Tactical Warsuit',
+          'Gladiator Lancer',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Scout Squad'
+        ]
+      }
+    },
+    'darkwing-dread-ambush': {
+      label: 'Shadowclad Dreadnought Talon (Shaan, Stealth Redemptors, Brutalis & Inceptors)',
+      dets: ['Shadowmark Talon', 'Ironclad Champions'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Aethon Shaan', 'Kayvaan Shrike', 'Techmarine', 'Lieutenant with Combi-weapon', 'Vanguard Veteran Squad with Jump Packs', 'Redemptor Dreadnought', 'Brutalis Dreadnought', 'Ballistus Dreadnought', 'Invictor Tactical Warsuit', 'Inceptor Squad', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Aethon Shaan', solo: true },
+          'Brutalis Dreadnought',
+          'Invictor Tactical Warsuit',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Aethon Shaan', solo: true },
+          { name: 'Vanguard Veteran Squad with Jump Packs', lead: 'Kayvaan Shrike' },
+          'Redemptor Dreadnought',
+          'Brutalis Dreadnought',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Aethon Shaan', solo: true },
+          { name: 'Vanguard Veteran Squad with Jump Packs', mult: 2, lead: 'Kayvaan Shrike' },
+          { name: 'Lieutenant with Combi-weapon', solo: true },
+          { name: 'Techmarine', solo: true },
+          'Redemptor Dreadnought',
+          'Redemptor Dreadnought',
+          'Brutalis Dreadnought',
+          'Brutalis Dreadnought',
+          'Ballistus Dreadnought',
+          'Invictor Tactical Warsuit',
+          'Inceptor Squad',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'blackwing-drop-strike': {
+      label: 'Into Darkness Reserves Strike (Shaan, Plasma Inceptors, Eradicators & Sternguard)',
+      dets: ['Shadowmark Talon', 'Tacticus Firestorm Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Aethon Shaan', 'Kayvaan Shrike', 'Apothecary Biologis', 'Lieutenant', 'Lieutenant with Combi-weapon', 'Inceptor Squad', 'Eradicator Squad', 'Sternguard Veteran Squad', 'Hellblaster Squad', 'Assault Intercessors with Jump Packs', 'Gladiator Lancer', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Aethon Shaan', solo: true },
+          'Inceptor Squad',
+          'Eradicator Squad',
+          'Sternguard Veteran Squad',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Aethon Shaan', solo: true },
+          { name: 'Assault Intercessors with Jump Packs', lead: 'Kayvaan Shrike' },
+          { name: 'Eradicator Squad', mult: 2, lead: 'Apothecary Biologis' },
+          'Inceptor Squad',
+          'Sternguard Veteran Squad',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Aethon Shaan', solo: true },
+          { name: 'Assault Intercessors with Jump Packs', mult: 2, lead: 'Kayvaan Shrike' },
+          { name: 'Eradicator Squad', mult: 2, lead: 'Apothecary Biologis' },
+          { name: 'Hellblaster Squad', mult: 2, lead: 'Lieutenant' },
+          { name: 'Lieutenant with Combi-weapon', solo: true },
+          { name: 'Inceptor Squad', mult: 2 },
+          { name: 'Sternguard Veteran Squad', mult: 2 },
+          'Gladiator Lancer',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    }
+  });
+
+
+  /* ============================================================================
+   * 20. BLOOD ANGELS TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  R.registerFactionRules('bloodangels', {
+    detachmentConflicts: [
+      ['Tacticus Attack Force', 'Tacticus Firestorm Force'],
+      ['Phobos Shadow Force', 'Phobos Shock Force'],
+      ['Gravis Linebreaker Force', 'Gravis Siege Force']
+    ],
+    battlelineGrants: [
+      { det: 'Stormlance Task Force', match: /^Outrider Squad$/ },
+      { det: 'Terminator Storm Force', match: /^(Terminator Squad|Terminator Assault Squad)$/ }
+    ],
+    standaloneUnits: [
+      'Chief Librarian Mephiston',
+      'The Sanguinor',
+      'Lieutenant with Combi-weapon',
+      'Techmarine'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Sanguinary Guard' && hasMdOpt(A, 'Inferno pistol')) {
+        return { spec: { 'Inferno pistol': mult } };
+      }
+      if (u.name === 'Death Company Marines with Jump Packs') {
+        var specDcJp = {};
+        if (hasMdOpt(A, 'Eviscerator')) specDcJp['Eviscerator'] = mult;
+        if (hasMdOpt(A, 'Power fist')) specDcJp['Power fist'] = 2 * mult;
+        if (hasMdOpt(A, 'Plasma pistol')) specDcJp['Plasma pistol'] = mult;
+        return { spec: specDcJp };
+      }
+      if (u.name === 'Death Company Marines') {
+        var specDc = {};
+        if (hasMdOpt(A, 'Eviscerator')) specDc['Eviscerator'] = mult;
+        if (hasMdOpt(A, 'Power fist')) specDc['Power fist'] = mult;
+        return { spec: specDc };
+      }
+      if (u.name === 'Assault Intercessor Squad' && hasMdOpt(A, 'Power fist')) {
+        return { spec: { 'Power fist': 1 } };
+      }
+      if (u.name === 'Infiltrator Squad' && hasMdOpt(A, 'Helix Gauntlet')) {
+        return { spec: { 'Helix Gauntlet': 1 } };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('bloodangels', 'angelic-inheritors', {
+    'angelic-inheritors': {
+      label: 'Angelic Inheritors (Dante, Mephiston, Sanguinary Guard & Character Scalpels)',
+      dets: ['Angelic Inheritors'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Commander Dante', 'Chief Librarian Mephiston', 'The Sanguinor', 'Blood Angels Captain', 'Sanguinary Priest', 'Captain with Jump Pack', 'Sanguinary Guard', 'Assault Intercessor Squad', 'Bladeguard Veteran Squad', 'Impulsor', 'Baal Predator', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Sanguinary Guard', lead: 'Commander Dante' },
+          { name: 'Assault Intercessor Squad', lead: 'Sanguinary Priest' },
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Sanguinary Guard', lead: 'Commander Dante' },
+          { name: 'Chief Librarian Mephiston', solo: true },
+          { name: 'Assault Intercessor Squad', lead: 'Sanguinary Priest', transport: 'Impulsor' },
+          'Baal Predator',
+          'Gladiator Lancer'
+        ],
+        2000: [
+          { name: 'Sanguinary Guard', mult: 2, lead: 'Commander Dante' },
+          { name: 'Sanguinary Guard', lead: 'Captain with Jump Pack' },
+          { name: 'Chief Librarian Mephiston', solo: true },
+          { name: 'The Sanguinor', solo: true },
+          { name: 'Assault Intercessor Squad', lead: 'Blood Angels Captain', transport: 'Impulsor' },
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: 'Sanguinary Priest', transport: 'Impulsor' },
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'encarmine-speartip': {
+      label: 'Encarmine Speartip (Dante, Double Sanguinary Guard & Baal Predators)',
+      dets: ['Encarmine Speartip', 'Assault Brethren', 'Tacticus Attack Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Commander Dante', 'Captain with Jump Pack', 'The Sanguinor', 'Blood Angels Captain', 'Sanguinary Guard', 'Assault Intercessors with Jump Packs', 'Baal Predator', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Sanguinary Guard', lead: 'Commander Dante' },
+          'Baal Predator',
+          'Assault Intercessor Squad'
+        ],
+        1000: [
+          { name: 'Sanguinary Guard', mult: 2, lead: 'Commander Dante' },
+          { name: 'Sanguinary Guard', lead: 'Captain with Jump Pack' },
+          'Baal Predator',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad'
+        ],
+        2000: [
+          { name: 'Sanguinary Guard', mult: 2, lead: 'Commander Dante' },
+          { name: 'Sanguinary Guard', mult: 2, lead: 'Captain with Jump Pack' },
+          { name: 'The Sanguinor', solo: true },
+          { name: 'Assault Intercessors with Jump Packs', mult: 2 },
+          'Baal Predator',
+          'Baal Predator',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Inceptor Squad',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'wrath-of-the-doomed': {
+      label: 'Wrath of the Doomed (Lemartes, Astorath & Jump Death Company Horde)',
+      dets: ['Wrath of the Doomed', 'Assault Brethren', 'Ironclad Champions'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Lemartes', 'Astorath', 'Death Company Captain with Jump Pack', 'Death Company Captain', 'Chaplain', 'Death Company Marines with Jump Packs', 'Death Company Marines', 'Death Company Dreadnought', 'Baal Predator', 'Impulsor', 'Gladiator Lancer', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Death Company Marines with Jump Packs', lead: 'Lemartes' },
+          'Death Company Dreadnought',
+          'Death Company Marines'
+        ],
+        1000: [
+          { name: 'Death Company Marines with Jump Packs', mult: 2, lead: 'Lemartes' },
+          { name: 'Death Company Marines with Jump Packs', lead: 'Astorath' },
+          'Death Company Dreadnought',
+          'Baal Predator',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Death Company Marines with Jump Packs', mult: 2, lead: 'Lemartes' },
+          { name: 'Death Company Marines with Jump Packs', mult: 2, lead: 'Astorath' },
+          { name: 'Death Company Marines with Jump Packs', lead: 'Death Company Captain with Jump Pack' },
+          { name: 'Death Company Marines', lead: 'Death Company Captain', transport: 'Impulsor' },
+          'Death Company Dreadnought',
+          'Death Company Dreadnought',
+          'Baal Predator',
+          'Gladiator Lancer',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'baal-flamestorm': {
+      label: 'Baal Flamestorm Spearhead (Baal Predators, Impulsor Bladeguard & Sanguinary Priest)',
+      dets: ['Encarmine Speartip', 'Gauntlet Task Force', 'Ironstorm Spearhead'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Blood Angels Captain', 'Sanguinary Priest', 'Commander Dante', 'Judiciar', 'Bladeguard Veteran Squad', 'Assault Intercessor Squad', 'Sanguinary Guard', 'Baal Predator', 'Impulsor', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Bladeguard Veteran Squad', lead: 'Sanguinary Priest', transport: 'Impulsor' },
+          'Baal Predator',
+          'Assault Intercessor Squad'
+        ],
+        1000: [
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: 'Sanguinary Priest', transport: 'Impulsor' },
+          { name: 'Assault Intercessor Squad', lead: 'Blood Angels Captain', transport: 'Impulsor' },
+          'Baal Predator',
+          'Baal Predator',
+          'Ballistus Dreadnought'
+        ],
+        2000: [
+          { name: 'Sanguinary Guard', mult: 2, lead: 'Commander Dante' },
+          { name: 'Bladeguard Veteran Squad', mult: 2, lead: 'Sanguinary Priest', transport: 'Impulsor' },
+          { name: 'Assault Intercessor Squad', lead: 'Blood Angels Captain', transport: 'Impulsor' },
+          { name: 'Bladeguard Veteran Squad', lead: 'Judiciar', transport: 'Impulsor' },
+          'Baal Predator',
+          'Baal Predator',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'crimson-terminators': {
+      label: '1st Company Archangels (Mephiston, Sanguinor, Assault Terminators & Land Raider)',
+      dets: ['Terminator Storm Force', 'Assault Brethren', 'Encarmine Speartip'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Chief Librarian Mephiston', 'The Sanguinor', 'Commander Dante', 'Chaplain in Terminator Armour', 'Captain in Terminator Armour', 'Terminator Assault Squad', 'Terminator Squad', 'Sanguinary Guard', 'Land Raider Redeemer', 'Baal Predator', 'Ballistus Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Chief Librarian Mephiston', solo: true },
+          'Terminator Assault Squad',
+          'Baal Predator'
+        ],
+        1000: [
+          { name: 'Chief Librarian Mephiston', solo: true },
+          { name: 'Terminator Assault Squad', lead: 'Chaplain in Terminator Armour' },
+          { name: 'Sanguinary Guard', lead: 'Commander Dante' },
+          'Baal Predator',
+          'Infiltrator Squad'
+        ],
+        2000: [
+          { name: 'Chief Librarian Mephiston', solo: true },
+          { name: 'The Sanguinor', solo: true },
+          { name: 'Terminator Assault Squad', lead: 'Chaplain in Terminator Armour', transport: 'Land Raider Redeemer' },
+          { name: 'Terminator Squad', lead: 'Captain in Terminator Armour' },
+          { name: 'Sanguinary Guard', mult: 2, lead: 'Commander Dante' },
+          'Baal Predator',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    }
+  });
+
+  /* ============================================================================
+   * 21. DARK ANGELS TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  R.registerFactionRules('darkangels', {
+    detachmentConflicts: [
+      ['Wrath of the Rock', 'Terminator Storm Force'],
+      ['Tacticus Attack Force', 'Tacticus Firestorm Force'],
+      ['Phobos Shadow Force', 'Phobos Shock Force'],
+      ['Gravis Linebreaker Force', 'Gravis Siege Force']
+    ],
+    battlelineGrants: [
+      { det: 'Darkflight Pursuit', match: /^Outrider Squad$/ },
+      { det: 'Stormlance Task Force', match: /^Outrider Squad$/ },
+      { det: 'Terminator Storm Force', match: /^(Terminator Squad|Terminator Assault Squad|Deathwing Terminator Squad)$/ }
+    ],
+    standaloneUnits: [
+      "Lion El'Jonson",
+      'Lieutenant with Combi-weapon',
+      'Techmarine'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Deathwing Terminator Squad' && hasMdOpt(A, 'Cyclone missile launcher (Krak)')) {
+        return { spec: { 'Cyclone missile launcher (Krak)': mult } };
+      }
+      if (u.name === 'Outrider Squad' && hasMdOpt(A, 'Thunder hammer')) {
+        return { spec: { 'Thunder hammer': 1 } };
+      }
+      if (u.name === 'Intercessor Squad') {
+        var specInt = {};
+        if (hasMdOpt(A, 'Astartes grenade launcher')) specInt['Astartes grenade launcher'] = mult;
+        if (hasMdOpt(A, 'Power fist')) specInt['Power fist'] = 1;
+        return { spec: specInt };
+      }
+      if (u.name === 'Infiltrator Squad' && hasMdOpt(A, 'Helix Gauntlet')) {
+        return { spec: { 'Helix Gauntlet': 1 } };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('darkangels', 'wrath-of-the-rock', {
+    'wrath-of-the-rock': {
+      label: "Wrath of the Rock (Lion El'Jonson, Azrael, Deathwing Knights & Companions)",
+      dets: ['Wrath of the Rock', 'Inner Circle Task Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Nephilim Jetfighter', 'Ravenwing Dark Talon', 'Hammerfall Bunker'],
+      priority: ["Lion El'Jonson", 'Azrael', 'Judiciar', 'Lieutenant with Combi-weapon', 'Deathwing Knights', 'Inner Circle Companions', 'Hellblaster Squad', 'Deathwing Terminator Squad', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Inner Circle Companions', lead: 'Azrael' },
+          'Deathwing Knights'
+        ],
+        1000: [
+          { name: 'Inner Circle Companions', mult: 2, lead: 'Azrael' },
+          'Deathwing Knights',
+          'Deathwing Knights',
+          'Scout Squad',
+          'Infiltrator Squad'
+        ],
+        2000: [
+          { name: "Lion El'Jonson", solo: true },
+          { name: 'Hellblaster Squad', mult: 2, lead: 'Azrael' },
+          { name: 'Inner Circle Companions', mult: 2, lead: 'Judiciar', transport: 'Impulsor' },
+          'Deathwing Knights',
+          'Deathwing Knights',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Scout Squad'
+        ]
+      }
+    },
+    'inner-circle-deathwing': {
+      label: 'Inner Circle Deathwing Anvil (Belial, Double Deathwing Knights & Terminators)',
+      dets: ['Wrath of the Rock', 'Inner Circle Task Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Nephilim Jetfighter', 'Ravenwing Dark Talon', 'Hammerfall Bunker'],
+      priority: ['Belial', 'Chaplain in Terminator Armour', 'Librarian in Terminator Armour', 'Azrael', 'Deathwing Knights', 'Deathwing Terminator Squad', 'Inner Circle Companions', 'Land Raider', 'Redemptor Dreadnought', 'Ballistus Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Deathwing Knights', lead: 'Belial' },
+          'Inner Circle Companions'
+        ],
+        1000: [
+          { name: 'Deathwing Knights', lead: 'Belial' },
+          { name: 'Deathwing Terminator Squad', lead: 'Librarian in Terminator Armour' },
+          'Deathwing Knights',
+          'Inceptor Squad'
+        ],
+        2000: [
+          { name: 'Deathwing Knights', lead: 'Belial', transport: 'Land Raider' },
+          { name: 'Deathwing Knights', lead: 'Chaplain in Terminator Armour' },
+          { name: 'Deathwing Terminator Squad', mult: 2, lead: 'Librarian in Terminator Armour' },
+          { name: 'Inner Circle Companions', mult: 2, lead: 'Azrael' },
+          'Ballistus Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'darkflight-ravenwing': {
+      label: 'Darkflight Ravenwing Pursuit (Sammael, Black Knights, Outriders & Vengeance)',
+      dets: ['Darkflight Pursuit', 'Stormlance Task Force', 'Assault Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Sammael', 'Ravenwing Command Squad', 'Chaplain on Bike', 'Ravenwing Black Knights', 'Outrider Squad', 'Land Speeder Vengeance', 'Ravenwing Darkshroud', 'Storm Speeder Thunderstrike', 'Invader ATV', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Ravenwing Black Knights', lead: 'Sammael' },
+          'Outrider Squad',
+          'Land Speeder Vengeance',
+          'Invader ATV'
+        ],
+        1000: [
+          { name: 'Ravenwing Black Knights', mult: 2, lead: 'Sammael' },
+          { name: 'Ravenwing Black Knights', mult: 2, lead: 'Ravenwing Command Squad' },
+          'Outrider Squad',
+          'Land Speeder Vengeance',
+          'Ravenwing Darkshroud',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Ravenwing Black Knights', mult: 2, lead: 'Sammael' },
+          { name: 'Ravenwing Black Knights', mult: 2, lead: 'Ravenwing Command Squad' },
+          { name: 'Outrider Squad', mult: 2, lead: 'Chaplain on Bike' },
+          'Outrider Squad',
+          'Land Speeder Vengeance',
+          'Land Speeder Vengeance',
+          'Ravenwing Darkshroud',
+          'Storm Speeder Thunderstrike',
+          'Storm Speeder Thunderstrike',
+          'Invader ATV',
+          'Invader ATV',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'azrael-hellblaster-castle': {
+      label: 'Unforgiven Plasma Castle (Azrael Hellblasters, Darkshroud & Companions)',
+      dets: ['Wrath of the Rock', 'Devastator Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Nephilim Jetfighter', 'Ravenwing Dark Talon', 'Hammerfall Bunker'],
+      priority: ['Azrael', 'Ezekiel', 'Lazarus', 'Lieutenant', 'Hellblaster Squad', 'Sternguard Veteran Squad', 'Inner Circle Companions', 'Deathwing Knights', 'Ravenwing Darkshroud', 'Land Speeder Vengeance', 'Redemptor Dreadnought', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Hellblaster Squad', lead: 'Azrael' },
+          'Ravenwing Darkshroud',
+          'Inner Circle Companions'
+        ],
+        1000: [
+          { name: 'Hellblaster Squad', mult: 2, lead: 'Azrael' },
+          { name: 'Inner Circle Companions', lead: 'Lazarus' },
+          'Ravenwing Darkshroud',
+          'Land Speeder Vengeance',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Hellblaster Squad', mult: 2, lead: 'Azrael' },
+          { name: 'Inner Circle Companions', mult: 2, lead: 'Ezekiel' },
+          { name: 'Sternguard Veteran Squad', mult: 2, lead: 'Lazarus' },
+          'Deathwing Knights',
+          'Ravenwing Darkshroud',
+          'Land Speeder Vengeance',
+          'Redemptor Dreadnought',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'lion-blade-vanguard': {
+      label: "First Legion Primarch Spearhead (Lion El'Jonson, Asmodai, Companions & Land Raider)",
+      dets: ['Inner Circle Task Force', 'Assault Brethren', 'Tacticus Attack Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Nephilim Jetfighter', 'Ravenwing Dark Talon', 'Hammerfall Bunker'],
+      priority: ["Lion El'Jonson", 'Asmodai', 'Ezekiel', 'Azrael', 'Lieutenant with Combi-weapon', 'Inner Circle Companions', 'Deathwing Knights', 'Land Raider Redeemer', 'Impulsor', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Inner Circle Companions', mult: 2, lead: 'Asmodai' },
+          { name: 'Inner Circle Companions', lead: 'Lazarus' },
+          'Scout Squad'
+        ],
+        1000: [
+          { name: "Lion El'Jonson", solo: true },
+          { name: 'Inner Circle Companions', lead: 'Asmodai', transport: 'Impulsor' },
+          'Deathwing Knights',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: "Lion El'Jonson", solo: true },
+          { name: 'Inner Circle Companions', mult: 2, lead: 'Asmodai', transport: 'Impulsor' },
+          { name: 'Inner Circle Companions', mult: 2, lead: 'Ezekiel', transport: 'Impulsor' },
+          { name: 'Deathwing Knights', transport: 'Land Raider Redeemer' },
+          'Deathwing Knights',
+          'Scout Squad'
+        ]
+      }
+    }
+  });
+
+
+  /* ============================================================================
+   * 22. SPACE WOLVES TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  R.registerFactionRules('spacewolves', {
+    detachmentConflicts: [
+      ['Tacticus Attack Force', 'Tacticus Firestorm Force'],
+      ['Phobos Shadow Force', 'Phobos Shock Force'],
+      ['Gravis Linebreaker Force', 'Gravis Siege Force']
+    ],
+    battlelineGrants: [
+      { det: 'Stormlance Task Force', match: /^Outrider Squad$/ },
+      { det: 'Terminator Storm Force', match: /^(Terminator Squad|Terminator Assault Squad|Wolf Guard Terminators)$/ }
+    ],
+    standaloneUnits: [
+      'Bjorn the Fell-Handed',
+      'Murderfang',
+      'Lieutenant with Combi-weapon',
+      'Techmarine'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Blood Claws' && hasMdOpt(A, 'Power fist')) {
+        return { spec: { 'Power fist': 1 } };
+      }
+      if (u.name === 'Grey Hunters') {
+        var specGh = {};
+        if (hasMdOpt(A, 'Plasma gun (Supercharge)')) specGh['Plasma gun (Supercharge)'] = mult;
+        if (hasMdOpt(A, 'Power fist')) specGh['Power fist'] = 1;
+        return { spec: specGh };
+      }
+      if (u.name === 'Wolf Guard Terminators') {
+        var specWg = {};
+        if (hasMdOpt(A, 'Assault cannon')) specWg['Assault cannon'] = mult;
+        if (hasMdOpt(A, 'Relic greataxe')) specWg['Relic greataxe'] = mult;
+        return { spec: specWg };
+      }
+      if (u.name === 'Infiltrator Squad' && hasMdOpt(A, 'Helix Gauntlet')) {
+        return { spec: { 'Helix Gauntlet': 1 } };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('spacewolves', 'champions-of-russ', {
+    'champions-of-russ': {
+      label: 'Champions of Russ (Logan, Ragnar, Blood Claws, Headtakers & Bjorn)',
+      dets: ['Champions of Russ', 'Saga of the Bold'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Logan Grimnar', 'Ragnar Blackmane', 'Bjorn the Fell-Handed', 'Wolf Priest', 'Njal Stormcaller', 'Blood Claws', 'Wolf Guard Headtakers', 'Wolf Guard Terminators', 'Grey Hunters', 'Wulfen', 'Impulsor', 'Land Raider Redeemer', 'Gladiator Lancer', 'Fenrisian Wolves', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Blood Claws', lead: 'Ragnar Blackmane' },
+          'Wolf Guard Headtakers',
+          'Grey Hunters',
+          'Fenrisian Wolves'
+        ],
+        1000: [
+          { name: 'Blood Claws', lead: 'Ragnar Blackmane' },
+          { name: 'Wolf Guard Headtakers', mult: 2, lead: 'Wolf Priest', transport: 'Impulsor' },
+          { name: 'Bjorn the Fell-Handed', solo: true },
+          'Grey Hunters',
+          'Wulfen',
+          'Fenrisian Wolves'
+        ],
+        2000: [
+          { name: 'Wolf Guard Terminators', lead: 'Logan Grimnar' },
+          { name: 'Blood Claws', lead: 'Ragnar Blackmane', transport: 'Land Raider Redeemer' },
+          { name: 'Wolf Guard Headtakers', mult: 2, lead: 'Wolf Priest', transport: 'Impulsor' },
+          { name: 'Bjorn the Fell-Handed', solo: true },
+          { name: 'Grey Hunters', lead: 'Njal Stormcaller' },
+          'Wulfen',
+          'Gladiator Lancer',
+          'Infiltrator Squad',
+          'Fenrisian Wolves'
+        ]
+      }
+    },
+    'thunderwolf-stormlance': {
+      label: 'Thunderwolf Stormpack (Wolf Lords, Double Thunderwolves, Wulfen & Speeders)',
+      dets: ['Stormlance Task Force', 'Saga of the Hunter', 'Assault Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Wolf Lord on Thunderwolf', 'Chaplain on Bike', 'Thunderwolf Cavalry', 'Wulfen', 'Outrider Squad', 'Storm Speeder Thunderstrike', 'Grey Hunters', 'Fenrisian Wolves', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Thunderwolf Cavalry', lead: 'Wolf Lord on Thunderwolf' },
+          'Thunderwolf Cavalry',
+          'Grey Hunters',
+          'Fenrisian Wolves'
+        ],
+        1000: [
+          { name: 'Thunderwolf Cavalry', mult: 2, lead: 'Wolf Lord on Thunderwolf' },
+          { name: 'Thunderwolf Cavalry', mult: 2, lead: 'Wolf Lord on Thunderwolf' },
+          'Wulfen',
+          'Storm Speeder Thunderstrike',
+          'Fenrisian Wolves'
+        ],
+        2000: [
+          { name: 'Thunderwolf Cavalry', mult: 2, lead: 'Wolf Lord on Thunderwolf' },
+          { name: 'Thunderwolf Cavalry', mult: 2, lead: 'Wolf Lord on Thunderwolf' },
+          { name: 'Thunderwolf Cavalry', mult: 2, lead: 'Wolf Lord on Thunderwolf' },
+          { name: 'Outrider Squad', mult: 2, lead: 'Chaplain on Bike' },
+          { name: 'Wulfen', mult: 2 },
+          'Storm Speeder Thunderstrike',
+          'Storm Speeder Thunderstrike',
+          'Gladiator Lancer',
+          'Grey Hunters',
+          'Invader ATV',
+          'Fenrisian Wolves'
+        ]
+      }
+    },
+    'great-wolf-terminators': {
+      label: 'Kingsguard Terminator Anvil (Logan, Arjac, Wolf Guard Terminators & Land Raider)',
+      dets: ['Champions of Russ', 'Terminator Storm Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Logan Grimnar', 'Arjac Rockfist', 'Bjorn the Fell-Handed', 'Librarian in Terminator Armour', 'Wolf Guard Terminators', 'Land Raider', 'Land Raider Redeemer', 'Grey Hunters', 'Ballistus Dreadnought', 'Fenrisian Wolves', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Wolf Guard Terminators', lead: 'Arjac Rockfist' },
+          'Grey Hunters',
+          'Scout Squad',
+          'Fenrisian Wolves'
+        ],
+        1000: [
+          { name: 'Wolf Guard Terminators', lead: 'Logan Grimnar' },
+          { name: 'Wolf Guard Terminators', lead: 'Arjac Rockfist' },
+          { name: 'Bjorn the Fell-Handed', solo: true },
+          'Grey Hunters',
+          'Fenrisian Wolves'
+        ],
+        2000: [
+          { name: 'Wolf Guard Terminators', lead: 'Logan Grimnar', transport: 'Land Raider' },
+          { name: 'Wolf Guard Terminators', mult: 2, lead: 'Arjac Rockfist' },
+          { name: 'Wolf Guard Terminators', lead: 'Librarian in Terminator Armour' },
+          { name: 'Bjorn the Fell-Handed', solo: true },
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Grey Hunters',
+          'Scout Squad',
+          'Fenrisian Wolves'
+        ]
+      }
+    },
+    'ancients-of-fenris': {
+      label: 'Ancients of the Fang (Bjorn, Murderfang, Venerable & Redemptor Dreadnoughts)',
+      dets: ['Champions of Russ', 'Ironclad Champions'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Bjorn the Fell-Handed', 'Murderfang', 'Techmarine', 'Space Wolves Venerable Dreadnought', 'Redemptor Dreadnought', 'Brutalis Dreadnought', 'Ballistus Dreadnought', 'Grey Hunters', 'Wulfen', 'Infiltrator Squad', 'Fenrisian Wolves'],
+      tiers: {
+        500: [
+          { name: 'Bjorn the Fell-Handed', solo: true },
+          { name: 'Murderfang', solo: true },
+          'Grey Hunters',
+          'Fenrisian Wolves'
+        ],
+        1000: [
+          { name: 'Bjorn the Fell-Handed', solo: true },
+          { name: 'Murderfang', solo: true },
+          { name: 'Techmarine', solo: true },
+          'Space Wolves Venerable Dreadnought',
+          'Redemptor Dreadnought',
+          'Grey Hunters',
+          'Fenrisian Wolves'
+        ],
+        2000: [
+          { name: 'Bjorn the Fell-Handed', solo: true },
+          { name: 'Murderfang', solo: true },
+          { name: 'Techmarine', solo: true },
+          { name: 'Techmarine', solo: true },
+          'Space Wolves Venerable Dreadnought',
+          'Space Wolves Venerable Dreadnought',
+          'Redemptor Dreadnought',
+          'Redemptor Dreadnought',
+          'Brutalis Dreadnought',
+          'Brutalis Dreadnought',
+          'Ballistus Dreadnought',
+          'Wulfen',
+          'Grey Hunters',
+          'Infiltrator Squad',
+          'Scout Squad',
+          'Fenrisian Wolves'
+        ]
+      }
+    },
+    'saga-of-the-hunter': {
+      label: 'Pack Hunters & Headtakers (Ragnar, Wolf Priest, Headtakers, Wulfen & Impulsors)',
+      dets: ['Saga of the Hunter', 'Saga of the Bold', 'Assault Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Ragnar Blackmane', 'Wolf Priest', 'Wolf Guard Battle Leader', 'Wolf Guard Headtakers', 'Blood Claws', 'Wulfen', 'Grey Hunters', 'Impulsor', 'Land Raider Crusader', 'Gladiator Lancer', 'Fenrisian Wolves', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Wolf Guard Headtakers', lead: 'Ragnar Blackmane', transport: 'Impulsor' },
+          'Wulfen',
+          'Grey Hunters',
+          'Fenrisian Wolves'
+        ],
+        1000: [
+          { name: 'Wolf Guard Headtakers', mult: 2, lead: 'Ragnar Blackmane', transport: 'Impulsor' },
+          { name: 'Blood Claws', lead: 'Wolf Priest' },
+          'Wulfen',
+          'Gladiator Lancer',
+          'Fenrisian Wolves'
+        ],
+        2000: [
+          { name: 'Wolf Guard Headtakers', mult: 2, lead: 'Ragnar Blackmane', transport: 'Impulsor' },
+          { name: 'Wolf Guard Headtakers', mult: 2, lead: 'Wolf Guard Battle Leader', transport: 'Impulsor' },
+          { name: 'Blood Claws', lead: 'Wolf Priest', transport: 'Land Raider Crusader' },
+          { name: 'Wulfen', mult: 2 },
+          'Wulfen',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Grey Hunters',
+          'Scout Squad',
+          'Fenrisian Wolves',
+          'Fenrisian Wolves'
+        ]
+      }
+    }
+  });
+
+  /* ============================================================================
+   * 23. BLACK TEMPLARS TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  R.registerFactionRules('blacktemplars', {
+    detachmentConflicts: [
+      ['Tacticus Attack Force', 'Tacticus Firestorm Force'],
+      ['Phobos Shadow Force', 'Phobos Shock Force'],
+      ['Gravis Linebreaker Force', 'Gravis Siege Force']
+    ],
+    battlelineGrants: [
+      { det: 'Stormlance Task Force', match: /^Outrider Squad$/ },
+      { det: 'Terminator Storm Force', match: /^(Terminator Squad|Terminator Assault Squad)$/ }
+    ],
+    standaloneUnits: [
+      'Lieutenant with Combi-weapon',
+      'Techmarine'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Primaris Crusader Squad') {
+        var specPcs = {};
+        if (hasMdOpt(A, 'Power fist')) specPcs['Power fist'] = 2 * mult;
+        if (hasMdOpt(A, 'Pyreblaster')) specPcs['Pyreblaster'] = 2 * mult;
+        return { spec: specPcs };
+      }
+      if (u.name === 'Primaris Sword Brethren') {
+        var specSb = {};
+        if (hasMdOpt(A, 'Thunder hammer')) specSb['Thunder hammer'] = mult;
+        if (hasMdOpt(A, 'Twin lightning claws')) specSb['Twin lightning claws'] = mult;
+        if (hasMdOpt(A, 'Pyre pistol')) specSb['Pyre pistol'] = 2 * mult;
+        if (hasMdOpt(A, 'Plasma pistol')) specSb['Plasma pistol'] = mult;
+        return { spec: specSb };
+      }
+      if (u.name === 'Crusader Squad' && hasMdOpt(A, 'Lascannon')) {
+        return { spec: { 'Lascannon': 1 } };
+      }
+      if (u.name === 'Infiltrator Squad' && hasMdOpt(A, 'Helix Gauntlet')) {
+        return { spec: { 'Helix Gauntlet': 1 } };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('blacktemplars', 'righteous-crusaders', {
+    'righteous-crusaders': {
+      label: 'Righteous Crusaders (Helbrecht Sword Brethren, Grimaldus 20-Crusader Brick & Lancers)',
+      dets: ['Righteous Crusaders', 'Wrathful Procession'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['High Marshal Helbrecht', 'Chaplain Grimaldus', "The Emperor's Champion", 'Marshal', 'Castellan', 'Primaris Sword Brethren', 'Primaris Crusader Squad', 'Crusader Squad', 'Black Templars Impulsor', 'Land Raider Redeemer', 'Black Templars Gladiator Lancer', 'Ballistus Dreadnought', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Primaris Sword Brethren', lead: "The Emperor's Champion", transport: 'Black Templars Impulsor' },
+          'Primaris Crusader Squad'
+        ],
+        1000: [
+          { name: 'Primaris Sword Brethren', lead: 'High Marshal Helbrecht', transport: 'Black Templars Impulsor' },
+          { name: 'Primaris Crusader Squad', lead: 'Chaplain Grimaldus' },
+          'Black Templars Gladiator Lancer',
+          'Crusader Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Primaris Sword Brethren', mult: 2, lead: 'High Marshal Helbrecht', transport: 'Land Raider Redeemer' },
+          { name: 'Primaris Crusader Squad', mult: 2, lead: 'Chaplain Grimaldus' },
+          { name: 'Primaris Sword Brethren', lead: "The Emperor's Champion", transport: 'Black Templars Impulsor' },
+          'Black Templars Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Crusader Squad',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'sword-brethren-armada': {
+      label: "Sword Brethren Impulsor Armada (Helbrecht, Emperor's Champion, Marshals & Multi-Melta Impulsors)",
+      dets: ['Righteous Crusaders', 'Gauntlet Task Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['High Marshal Helbrecht', "The Emperor's Champion", 'Marshal', 'Castellan', 'Primaris Sword Brethren', 'Black Templars Impulsor', 'Black Templars Repulsor Executioner', 'Black Templars Gladiator Lancer', 'Crusader Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Primaris Sword Brethren', lead: 'Marshal', transport: 'Black Templars Impulsor' },
+          'Crusader Squad',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Primaris Sword Brethren', lead: 'High Marshal Helbrecht', transport: 'Black Templars Impulsor' },
+          { name: 'Primaris Sword Brethren', lead: "The Emperor's Champion", transport: 'Black Templars Impulsor' },
+          'Black Templars Gladiator Lancer',
+          'Scout Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Primaris Sword Brethren', lead: 'High Marshal Helbrecht', transport: 'Black Templars Impulsor' },
+          { name: 'Primaris Sword Brethren', lead: "The Emperor's Champion", transport: 'Black Templars Impulsor' },
+          { name: 'Primaris Sword Brethren', lead: 'Marshal', transport: 'Black Templars Repulsor Executioner' },
+          'Black Templars Gladiator Lancer',
+          'Black Templars Gladiator Lancer',
+          'Primaris Crusader Squad',
+          'Inceptor Squad',
+          'Crusader Squad',
+          'Infiltrator Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'black-tide-horde': {
+      label: 'Eternal Crusade Black Tide (Grimaldus, Triple Primaris Crusader Bricks & Land Raider Crusader)',
+      dets: ['Righteous Crusaders', 'Wrathful Procession'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Chaplain Grimaldus', 'High Marshal Helbrecht', 'Marshal', 'Castellan', 'Primaris Crusader Squad', 'Primaris Sword Brethren', 'Land Raider Crusader', 'Black Templars Gladiator Lancer', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Primaris Crusader Squad', lead: 'Chaplain Grimaldus' },
+          'Primaris Crusader Squad',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Primaris Crusader Squad', mult: 2, lead: 'Chaplain Grimaldus' },
+          { name: 'Primaris Crusader Squad', lead: 'Marshal' },
+          'Primaris Crusader Squad',
+          'Black Templars Gladiator Lancer'
+        ],
+        2000: [
+          { name: 'Primaris Crusader Squad', mult: 2, lead: 'Chaplain Grimaldus' },
+          { name: 'Primaris Crusader Squad', mult: 2, lead: 'Marshal' },
+          { name: 'Primaris Crusader Squad', mult: 2, lead: 'Castellan' },
+          { name: 'Primaris Sword Brethren', lead: 'High Marshal Helbrecht', transport: 'Land Raider Crusader' },
+          'Black Templars Gladiator Lancer',
+          'Scout Squad'
+        ]
+      }
+    },
+    'sigismund-iron-crusade': {
+      label: 'Armoured Crusade Spearhead (BT Lancers, BT Executioners, Redemptors & Techmarines)',
+      dets: ['Ironstorm Spearhead', 'Wrathful Procession', 'Devastator Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Techmarine', "The Emperor's Champion", 'Marshal', 'Primaris Sword Brethren', 'Black Templars Repulsor Executioner', 'Black Templars Gladiator Lancer', 'Black Templars Impulsor', 'Redemptor Dreadnought', 'Brutalis Dreadnought', 'Ballistus Dreadnought', 'Crusader Squad', 'Infiltrator Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Techmarine', solo: true },
+          'Black Templars Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Crusader Squad'
+        ],
+        1000: [
+          { name: 'Primaris Sword Brethren', lead: "The Emperor's Champion", transport: 'Black Templars Impulsor' },
+          { name: 'Techmarine', solo: true },
+          'Black Templars Repulsor Executioner',
+          'Black Templars Gladiator Lancer',
+          'Crusader Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Primaris Sword Brethren', lead: "The Emperor's Champion", transport: 'Black Templars Impulsor' },
+          { name: 'Primaris Sword Brethren', lead: 'Marshal', transport: 'Black Templars Repulsor Executioner' },
+          { name: 'Techmarine', solo: true },
+          { name: 'Techmarine', solo: true },
+          'Black Templars Repulsor Executioner',
+          'Black Templars Gladiator Lancer',
+          'Black Templars Gladiator Lancer',
+          'Redemptor Dreadnought',
+          'Ballistus Dreadnought',
+          'Crusader Squad',
+          'Scout Squad'
+        ]
+      }
+    },
+    'wrathful-terminators': {
+      label: 'High Marshal Terminator Crusade (Assault Terminators, Helbrecht Redeemer & Sword Brethren)',
+      dets: ['Righteous Crusaders', 'Terminator Storm Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['High Marshal Helbrecht', "The Emperor's Champion", 'Chaplain in Terminator Armour', 'Captain in Terminator Armour', 'Primaris Sword Brethren', 'Terminator Assault Squad', 'Terminator Squad', 'Land Raider Redeemer', 'Black Templars Impulsor', 'Black Templars Gladiator Lancer', 'Crusader Squad', 'Scout Squad'],
+      tiers: {
+        500: [
+          { name: 'Terminator Assault Squad', lead: 'Chaplain in Terminator Armour' },
+          'Primaris Crusader Squad',
+          'Scout Squad'
+        ],
+        1000: [
+          { name: 'Primaris Sword Brethren', lead: 'High Marshal Helbrecht', transport: 'Black Templars Impulsor' },
+          { name: 'Terminator Assault Squad', lead: 'Chaplain in Terminator Armour' },
+          'Black Templars Gladiator Lancer',
+          'Crusader Squad',
+          'Scout Squad'
+        ],
+        2000: [
+          { name: 'Primaris Sword Brethren', mult: 2, lead: 'High Marshal Helbrecht', transport: 'Land Raider Redeemer' },
+          { name: 'Primaris Sword Brethren', lead: "The Emperor's Champion", transport: 'Black Templars Impulsor' },
+          { name: 'Terminator Assault Squad', lead: 'Chaplain in Terminator Armour' },
+          { name: 'Terminator Squad', lead: 'Captain in Terminator Armour' },
+          'Black Templars Gladiator Lancer',
+          'Crusader Squad',
+          'Scout Squad'
+        ]
+      }
+    }
+  });
+
+
+  /* ============================================================================
+   * 24. DEATHWATCH TOURNAMENT PRESETS (500 / 1000 / 2000 pts)
+   * ============================================================================ */
+
+  R.registerFactionRules('deathwatch', {
+    detachmentConflicts: [
+      ['Tacticus Attack Force', 'Tacticus Firestorm Force'],
+      ['Phobos Shadow Force', 'Phobos Shock Force'],
+      ['Gravis Linebreaker Force', 'Gravis Siege Force']
+    ],
+    battlelineGrants: [
+      { det: 'Stormlance Task Force', match: /^Outrider Squad$/ },
+      { det: 'Terminator Storm Force', match: /^Deathwatch Terminator Squad$/ }
+    ],
+    standaloneUnits: [
+      'Kill Team Cassius',
+      'Lieutenant with Combi-weapon',
+      'Techmarine'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Deathwatch Veterans') {
+        var specDw = {};
+        if (hasMdOpt(A, 'Deathwatch thunder hammer')) specDw['Deathwatch thunder hammer'] = 2 * mult;
+        if (hasMdOpt(A, 'Frag cannon')) specDw['Frag cannon'] = mult;
+        if (hasMdOpt(A, 'Infernus heavy bolter')) specDw['Infernus heavy bolter'] = mult;
+        if (hasMdOpt(A, 'Xenophase blade')) specDw['Xenophase blade'] = 1;
+        return { spec: specDw };
+      }
+      if (u.name === 'Decimus Kill Team') {
+        var specDec = {};
+        if (hasMdOpt(A, 'Frag cannon')) specDec['Frag cannon'] = mult;
+        if (hasMdOpt(A, 'Heavy thunder hammer')) specDec['Heavy thunder hammer'] = mult;
+        if (hasMdOpt(A, 'Plasma incinerator')) specDec['Plasma incinerator'] = mult;
+        return { spec: specDec };
+      }
+      if (u.name === 'Deathwatch Terminator Squad' && hasMdOpt(A, 'Cyclone missile launcher (Krak)')) {
+        return { spec: { 'Cyclone missile launcher (Krak)': 3 * mult } };
+      }
+      if (u.name === 'Fortis Kill Team') {
+        var specFor = {};
+        if (hasMdOpt(A, 'Vengor launcher')) specFor['Vengor launcher'] = 1;
+        if (hasMdOpt(A, 'Superkrak rocket launcher')) specFor['Superkrak rocket launcher'] = 1;
+        if (hasMdOpt(A, 'Plasma incinerator')) specFor['Plasma incinerator'] = 2;
+        if (hasMdOpt(A, 'Power fist')) specFor['Power fist'] = 1;
+        return { spec: specFor };
+      }
+      if (u.name === 'Indomitor Kill Team') {
+        var specInd = {};
+        if (hasMdOpt(A, 'Deathwatch heavy bolter')) specInd['Deathwatch heavy bolter'] = 2;
+        if (hasMdOpt(A, 'Multi-melta')) specInd['Multi-melta'] = 1;
+        if (hasMdOpt(A, 'Melta rifle')) specInd['Melta rifle'] = 2;
+        if (hasMdOpt(A, 'Power fists (Twin-linked)')) specInd['Power fists (Twin-linked)'] = 3;
+        return { spec: specInd };
+      }
+      if (u.name === 'Spectrus Kill Team') {
+        var specSp = {};
+        if (hasMdOpt(A, 'Las fusil')) specSp['Las fusil'] = 2;
+        if (hasMdOpt(A, 'Helix Gauntlet')) specSp['Helix Gauntlet'] = 1;
+        return { spec: specSp };
+      }
+      if (u.name === 'Talonstrike Kill Team' && hasMdOpt(A, 'Plasma exterminators (Supercharge)')) {
+        return { spec: { 'Plasma exterminators (Supercharge)': 5, 'Power fist': 1 } };
+      }
+      if (u.name === 'Infiltrator Squad' && hasMdOpt(A, 'Helix Gauntlet')) {
+        return { spec: { 'Helix Gauntlet': 1 } };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('deathwatch', 'black-spear-kill-teams', {
+    'black-spear-kill-teams': {
+      label: 'Black Spear Task Force (Watch Master, Artemis, Indomitor, Talonstrike & DW Terminators)',
+      dets: ['Black Spear Task Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Watch Master', 'Watch Captain Artemis', 'Apothecary Biologis', 'Indomitor Kill Team', 'Talonstrike Kill Team', 'Deathwatch Terminator Squad', 'Fortis Kill Team', 'Deathwatch Veterans', 'Decimus Kill Team', 'Spectrus Kill Team', 'Gladiator Lancer', 'Infiltrator Squad'],
+      tiers: {
+        500: [
+          { name: 'Deathwatch Veterans', lead: 'Watch Master' },
+          { name: 'Decimus Kill Team', lead: 'Watch Captain Artemis' },
+          'Infiltrator Squad'
+        ],
+        1000: [
+          { name: 'Deathwatch Veterans', mult: 2, lead: 'Watch Master' },
+          { name: 'Decimus Kill Team', lead: 'Watch Captain Artemis' },
+          'Indomitor Kill Team',
+          'Deathwatch Terminator Squad'
+        ],
+        2000: [
+          { name: 'Deathwatch Veterans', mult: 2, lead: 'Watch Master' },
+          { name: 'Indomitor Kill Team', lead: 'Apothecary Biologis' },
+          { name: 'Fortis Kill Team', lead: 'Watch Captain Artemis' },
+          'Talonstrike Kill Team',
+          'Deathwatch Terminator Squad',
+          'Deathwatch Terminator Squad',
+          'Spectrus Kill Team',
+          'Gladiator Lancer',
+          'Techmarine'
+        ]
+      }
+    },
+    'corvus-air-cavalry': {
+      label: 'Ordo Xenos Air Wing (Double Corvus Blackstars, Watch Masters & Hammer Veterans)',
+      dets: ['Black Spear Task Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Watch Master', 'Watch Captain Artemis', 'Corvus Blackstar', 'Deathwatch Veterans', 'Decimus Kill Team', 'Deathwatch Terminator Squad', 'Talonstrike Kill Team', 'Spectrus Kill Team', 'Gladiator Lancer', 'Infiltrator Squad'],
+      tiers: {
+        500: [
+          { name: 'Deathwatch Veterans', lead: 'Watch Captain Artemis', transport: 'Corvus Blackstar' },
+          'Decimus Kill Team'
+        ],
+        1000: [
+          { name: 'Deathwatch Veterans', mult: 2, lead: 'Watch Master', transport: 'Corvus Blackstar' },
+          { name: 'Decimus Kill Team', lead: 'Watch Captain Artemis' },
+          'Deathwatch Terminator Squad',
+          'Infiltrator Squad'
+        ],
+        2000: [
+          { name: 'Deathwatch Veterans', mult: 2, lead: 'Watch Master', transport: 'Corvus Blackstar' },
+          { name: 'Decimus Kill Team', mult: 2, lead: 'Watch Master', transport: 'Corvus Blackstar' },
+          { name: 'Fortis Kill Team', lead: 'Watch Captain Artemis' },
+          'Talonstrike Kill Team',
+          'Deathwatch Terminator Squad',
+          'Gladiator Lancer',
+          'Infiltrator Squad'
+        ]
+      }
+    },
+    'indomitor-heavy-anvil': {
+      label: 'Indomitor & Cyclone Anvil (Biologis Indomitors, Triple-CML DW Terminators & Lancers)',
+      dets: ['Black Spear Task Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Captain in Gravis Armour', 'Apothecary Biologis', 'Watch Master', 'Librarian in Terminator Armour', 'Indomitor Kill Team', 'Deathwatch Terminator Squad', 'Fortis Kill Team', 'Decimus Kill Team', 'Gladiator Lancer', 'Ballistus Dreadnought', 'Infiltrator Squad'],
+      tiers: {
+        500: [
+          { name: 'Indomitor Kill Team', lead: 'Apothecary Biologis' },
+          'Decimus Kill Team'
+        ],
+        1000: [
+          { name: 'Indomitor Kill Team', lead: 'Apothecary Biologis' },
+          { name: 'Deathwatch Terminator Squad', lead: 'Librarian in Terminator Armour' },
+          'Decimus Kill Team',
+          'Gladiator Lancer',
+          'Infiltrator Squad'
+        ],
+        2000: [
+          { name: 'Indomitor Kill Team', lead: 'Captain in Gravis Armour' },
+          { name: 'Indomitor Kill Team', lead: 'Apothecary Biologis' },
+          { name: 'Decimus Kill Team', mult: 2, lead: 'Watch Master' },
+          'Deathwatch Terminator Squad',
+          'Deathwatch Terminator Squad',
+          'Deathwatch Terminator Squad',
+          'Gladiator Lancer',
+          'Ballistus Dreadnought',
+          'Infiltrator Squad'
+        ]
+      }
+    },
+    'talonstrike-teleport': {
+      label: 'Teleportarium Strike Force (Talonstrike Jump Teams, Spectrus Recon & DW Terminators)',
+      dets: ['Black Spear Task Force'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Captain with Jump Pack', 'Watch Master', 'Watch Captain Artemis', 'Lieutenant with Combi-weapon', 'Talonstrike Kill Team', 'Spectrus Kill Team', 'Deathwatch Terminator Squad', 'Decimus Kill Team', 'Deathwatch Veterans', 'Gladiator Lancer', 'Infiltrator Squad'],
+      tiers: {
+        500: [
+          { name: 'Talonstrike Kill Team', lead: 'Captain with Jump Pack' },
+          'Decimus Kill Team'
+        ],
+        1000: [
+          { name: 'Talonstrike Kill Team', lead: 'Captain with Jump Pack' },
+          { name: 'Decimus Kill Team', lead: 'Watch Captain Artemis' },
+          'Deathwatch Terminator Squad',
+          'Spectrus Kill Team'
+        ],
+        2000: [
+          { name: 'Talonstrike Kill Team', lead: 'Captain with Jump Pack' },
+          'Talonstrike Kill Team',
+          { name: 'Deathwatch Veterans', mult: 2, lead: 'Watch Master' },
+          { name: 'Decimus Kill Team', lead: 'Watch Captain Artemis' },
+          'Deathwatch Terminator Squad',
+          'Spectrus Kill Team',
+          'Spectrus Kill Team',
+          'Gladiator Lancer',
+          'Infiltrator Squad'
+        ]
+      }
+    },
+    'ordo-xenos-brethren': {
+      label: 'Xenos-Hunter Firestorm (Decimus & Fortis Kill Teams, Cassius & Executioner)',
+      dets: ['Deathwatch Support', 'Tacticus Firestorm Force', 'Devastator Brethren'],
+      avoid: ['Stormhawk Interceptor', 'Stormtalon Gunship', 'Hammerfall Bunker'],
+      priority: ['Kill Team Cassius', 'Watch Master', 'Watch Captain Artemis', 'Fortis Kill Team', 'Decimus Kill Team', 'Deathwatch Veterans', 'Deathwatch Terminator Squad', 'Repulsor Executioner', 'Gladiator Lancer', 'Infiltrator Squad'],
+      tiers: {
+        500: [
+          { name: 'Kill Team Cassius', solo: true },
+          'Deathwatch Veterans',
+          'Decimus Kill Team'
+        ],
+        1000: [
+          { name: 'Kill Team Cassius', solo: true },
+          { name: 'Fortis Kill Team', lead: 'Watch Master' },
+          { name: 'Decimus Kill Team', lead: 'Watch Captain Artemis' },
+          'Gladiator Lancer',
+          'Infiltrator Squad'
+        ],
+        2000: [
+          { name: 'Kill Team Cassius', solo: true },
+          { name: 'Fortis Kill Team', lead: 'Watch Master' },
+          { name: 'Deathwatch Veterans', mult: 2, lead: 'Watch Captain Artemis' },
+          'Fortis Kill Team',
+          'Decimus Kill Team',
+          'Deathwatch Terminator Squad',
+          'Deathwatch Terminator Squad',
+          'Repulsor Executioner',
+          'Gladiator Lancer',
+          'Infiltrator Squad'
+        ]
+      }
+    }
+  });
+
 })(typeof globalThis !== 'undefined' ? globalThis : window);

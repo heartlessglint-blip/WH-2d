@@ -353,7 +353,7 @@
   }
 
   function Tn(u, ctx) { var m = /T(\d+)/.exec((u && u.stats) || ''); return m ? applyStatHooks(u, 'T', +m[1], ctx) : NaN; }
-  function Svn(u, ctx) { var m = /Sv(\d)\+/.exec((u && u.stats) || ''); return m ? applyStatHooks(u, 'Sv', +m[1], ctx) : NaN; }
+  function Svn(u, ctx) { var m = /Sv(\d)\+/.exec((u && u.stats) || ''); return m ? Math.max(2, applyStatHooks(u, 'Sv', +m[1], ctx)) : NaN; }
   function Ldn(u, ctx) { var m = /Ld(\d)\+/.exec((u && u.stats) || ''); return m ? applyStatHooks(u, 'Ld', +m[1], ctx) : NaN; }
 
   function ocKw(k) {
@@ -584,14 +584,83 @@
     });
   }
 
+  function transportSlots11e(u, transport, ctx) {
+    if (!u) return 0;
+    if (ctx) {
+      var C0 = normCtx(ctx);
+      var fid = (C0.arm[u.p] && C0.arm[u.p].f) || (transport && C0.arm[transport.p] && C0.arm[transport.p].f);
+      var fh = getFactionHooks(fid);
+      if (fh && typeof fh.transportSlots === 'function') return fh.transportSlots(u, transport, C0);
+    }
+    if (WH.smCombined && typeof WH.smCombined.transportSlotsFor === 'function' &&
+        (/\bAdeptus Astartes\b/i.test(u.kw || '') || (transport && /\bAdeptus Astartes\b/i.test(transport.kw || '')))) {
+      return WH.smCombined.transportSlotsFor(u, transport);
+    }
+    return (u.models && u.models.length) ? u.models.length : (u.n || 1);
+  }
+
+  function hasBonusCommandCp11e(pIdx, unitsList, armPair) {
+    var us = unitsList || [];
+    var hasClassicLord = us.some(function (z) {
+      return z && z.p === pIdx && z.status === 'placed' && (z.models || []).some(function (m) {
+        return m.n === 'Lord Solar Leontus' || m.n === 'Trajann Valoris' || m.n === 'The Swarmlord';
+      });
+    });
+    if (hasClassicLord) return true;
+    var side = armPair && armPair[pIdx];
+    var fh = side && getFactionHooks(side.f);
+    if (fh && typeof fh.hasTranshumanStrategistCp === 'function') {
+      return !!fh.hasTranshumanStrategistCp(pIdx, us, armPair);
+    }
+    return false;
+  }
+
+  function keepsHiddenOnShoot11e(u, ctx) {
+    if (!u || !ctx) return false;
+    var C = normCtx(ctx), fh = getFactionHooks(C.arm[u.p] && C.arm[u.p].f);
+    return !!(fh && typeof fh.keepsHiddenOnShoot === 'function' && fh.keepsHiddenOnShoot(u, buildCompatCtx(C, true)));
+  }
+
+  function canShootWhileDoingAction11e(u, ctx) {
+    if (!u) return false;
+    if (u.kt === 'con') return true;
+    if (ctx) {
+      var C = normCtx(ctx), fh = getFactionHooks(C.arm[u.p] && C.arm[u.p].f);
+      if (fh && typeof fh.canPerformActionWhileEngagedOrShocked === 'function' && fh.canPerformActionWhileEngagedOrShocked(u, buildCompatCtx(C, true))) {
+        return true;
+      }
+    }
+    return u.name === 'Intercessor Squad';
+  }
+
+  function canActAfterAdvanceOrFallBack11e(u, ctx) {
+    if (!u) return false;
+    if (ctx) {
+      var C = normCtx(ctx), side = C.arm[u.p];
+      if (u.kt === 'con' && side && side.f === 'custodes' && Array.isArray(side.dets) && side.dets.indexOf('Emissaries Imperatus') >= 0) {
+        return true;
+      }
+      var fh = side && getFactionHooks(side.f);
+      if (fh && typeof fh.canPerformActionAfterAdvanceOrFallBack === 'function' && fh.canPerformActionAfterAdvanceOrFallBack(u, buildCompatCtx(C, true))) {
+        return true;
+      }
+    }
+    return u.name === 'Scout Squad';
+  }
+
   function normalizeUnitForHeavy(u, C) {
     var G = geo(), ct = C.tNo, tn = C.bt.round * 2 + C.bt.idx;
     var arrived = !!(u.arrivedThisTurn || u.ra === ct || u.js || (u.dt != null && u.dt === tn) ||
       (u.mv && /Deep Strike|Ingress|Disembark|Reserves/i.test(u.mv.type || '')));
+    var fh = getFactionHooks(C.arm[u.p] && C.arm[u.p].f);
+    var countsStat = !arrived && fh && typeof fh.countsStationaryForHeavy === 'function' &&
+      fh.countsStationaryForHeavy(u, buildCompatCtx(C, true));
     var models = (u.models || []).map(function (m) {
-      var dm = u.mv
-        ? (u.mv.moved === false ? 0 : (m.distMoved != null ? m.distMoved : (u.mv.start && u.mv.start[m.id] && G.dist ? G.dist(u.mv.start[m.id], m) : (u.mv.moved ? 99 : 0))))
-        : (m.distMoved || 0);
+      var dm = countsStat
+        ? 0
+        : (u.mv
+            ? (u.mv.moved === false ? 0 : (m.distMoved != null ? m.distMoved : (u.mv.start && u.mv.start[m.id] && G.dist ? G.dist(u.mv.start[m.id], m) : (u.mv.moved ? 99 : 0))))
+            : (m.distMoved || 0));
       return dm === m.distMoved ? m : Object.assign({}, m, { distMoved: dm });
     });
     return Object.assign({}, u, { arrivedThisTurn: arrived, models: models });
@@ -642,7 +711,9 @@
     var bk = brk(u);
 
     var owMin = 6;
-    if (c.ow && u.name === 'Hive Guard') {
+    if (c.ow && u.name === 'Firestrike Servo-turrets') {
+      owMin = 4;
+    } else if (c.ow && u.name === 'Hive Guard') {
       var objsOw = terrain.obj || [];
       var ctrlOw = M.computeObjectiveControl
         ? M.computeObjectiveControl({ units: C.units, objectives: objsOw, terrain: terrain, sticky: C.stk, ocOfModel: function (u0, m0) { return ocU(u0, m0, C); } })
@@ -662,7 +733,7 @@
       r1: false, rha: false, wr1: false, wra: false, sr1: false,
       ow: !!c.ow, owMin: owMin, kx: kw, sh: 0, shd: false, lh: false, dw: false, dm: false,
       hz: 0, hzt: 1, anti: 0, sg: false, mk2: false,
-      ch: owMin < 6 ? [['ok', 'Defensive Stance (Hive Guard): Fire Overwatch hits on unmodified ' + owMin + '+.']] : [],
+      ch: owMin < 6 ? [['ok', (u.name === 'Firestrike Servo-turrets' ? 'Sentinel Protocols (Firestrike)' : 'Defensive Stance (Hive Guard)') + ': Fire Overwatch hits on unmodified ' + owMin + '+.']] : [],
       cw: [], cs: []
     };
 
@@ -766,7 +837,7 @@
   function seq(arr, a) {
     var hasMakari = !!(a && a.mk), m = hasMakari;
     return (arr || []).map(function (x) {
-      var need = hasMakari ? (m ? a.sn : a.snG) : a.sn, ok = x.v >= need, mk = false;
+      var need = hasMakari ? (m ? a.sn : a.snG) : a.sn, ok = x.v !== 1 && x.v >= need, mk = false;
       if (!ok && m) { m = false; mk = true; }
       return Object.assign({}, x, { ok: ok, mk: mk, need: need });
     });
@@ -1027,6 +1098,24 @@
       return { ok: false, why: 'Bio-minefield: cannot start an Advance move within 6" of enemy Spore Mines.' };
     }
     return { ok: true, why: '' };
+  }
+
+  function canUnitFallBack11e(u, ctx) {
+    if (!u) return { ok: false, why: 'No unit selected.' };
+    var C = normCtx(ctx), fh = getFactionHooks(C.arm[u.p] && C.arm[u.p].f);
+    if (fh && typeof fh.cannotFallBack === 'function' && fh.cannotFallBack(u, buildCompatCtx(C, true))) {
+      return { ok: false, why: 'Black Rage: Death Company cannot Fall Back unless within 6" of a Blood Angels Character (or 12" of a Chaplain).' };
+    }
+    return { ok: true, why: '' };
+  }
+
+  function forcesDesperateEscape11e(u, ctx) {
+    if (!u) return false;
+    var C = normCtx(ctx), oppH = getFactionHooks(C.arm[1 - u.p] && C.arm[1 - u.p].f);
+    if (oppH && typeof oppH.forcesDesperateEscape === 'function' && oppH.forcesDesperateEscape(u, buildCompatCtx(C, true))) {
+      return true;
+    }
+    return false;
   }
 
   function blockers(u, ctx) {
@@ -1450,7 +1539,10 @@
     if (u.wingedSwarmMoved) return 'used Winged Swarm move this turn';
     if (u.seededSpores) return 'seeded Spore Mines this turn';
     if (u.cd) return 'already declared a charge';
-    if ((u.cl || u.plundered) && u.kt !== 'con') return 'performed an action this turn (16.01)';
+    if (u.arrivedThisTurn && u.name === 'Inceptor Squad' && C.units.some(function (e) {
+      return e.p !== u.p && e.status === 'placed' && (e.models || []).length && edU(u, e, C) <= 8 + 1e-6;
+    })) return 'Meteoric Descent (6" Deep Strike): cannot declare a Charge this turn';
+    if ((u.cl || u.plundered) && !canShootWhileDoingAction11e(u, C)) return 'performed an action this turn (16.01)';
     if (engNonAircraft(u, C)) return 'already In Combat';
     var mv = getMoveMod(u, C);
     if (u.mv) {
@@ -1894,7 +1986,8 @@
     var compat = buildCompatCtx(C, true);
     fids.forEach(function (fid) {
       var h = getFactionHooks(fid);
-      if (h && typeof h.onStratCost === 'function') {
+      if (!h) return;
+      if (C.arm[p] && C.arm[p].f === fid && typeof h.onStratCost === 'function') {
         if (isPlayerFirstStratSig(h.onStratCost)) {
           var delta = h.onStratCost(p, u, cost, compat, stratName || null);
           if (typeof delta === 'number' && !isNaN(delta)) cost += delta;
@@ -1902,6 +1995,10 @@
           var nextCost = h.onStratCost(u, stratName || null, cost, compat);
           if (typeof nextCost === 'number' && !isNaN(nextCost)) cost = nextCost;
         }
+      }
+      if (C.arm[1 - p] && C.arm[1 - p].f === fid && typeof h.onEnemyStratCost === 'function') {
+        var tax = h.onEnemyStratCost(u, stratName || null, cost, compat);
+        if (typeof tax === 'number' && !isNaN(tax)) cost += tax;
       }
     });
     return Math.max(0, cost);
@@ -1964,7 +2061,7 @@
     cant: cant, tgtsB: tgtsB, tgts: tgts,
     overwatchWeapons11e: overwatchWeapons11e, buildOverwatchChain11e: buildOverwatchChain11e,
     Mof: Mof, maxMv: maxMv, eng: eng, engU: engU, hasM: hasM, blockers: blockers,
-    moveCheck: moveCheck, rotSweep: rotSweep, wePileLimit: wePileLimit, pileErr: pileErr, canUnitAdvance11e: canUnitAdvance11e,
+    moveCheck: moveCheck, rotSweep: rotSweep, wePileLimit: wePileLimit, pileErr: pileErr, canUnitAdvance11e: canUnitAdvance11e, canUnitFallBack11e: canUnitFallBack11e, forcesDesperateEscape11e: forcesDesperateEscape11e,
     disMode11e: disMode11e, disembarkWhy: disembarkWhy,
     hasFriendlyTunnelAt11e: hasFriendlyTunnelAt11e, formationResOk11e: formationResOk11e,
     placeTunnelMarker11e: placeTunnelMarker11e, collapseTunnels11e: collapseTunnels11e,
@@ -1975,6 +2072,9 @@
     eligibleChargeTargets11e: eligibleChargeTargets11e, chargeBlockers11e: chargeBlockers11e,
     chargeModelErr11e: chargeModelErr11e, validateChargeEnd11e: validateChargeEnd11e,
     placeOneChargeModel11e: placeOneChargeModel11e, chTargets: chTargets, chargeMove: chargeMove,
+    transportSlots11e: transportSlots11e, hasBonusCommandCp11e: hasBonusCommandCp11e,
+    keepsHiddenOnShoot11e: keepsHiddenOnShoot11e, canShootWhileDoingAction11e: canShootWhileDoingAction11e,
+    canActAfterAdvanceOrFallBack11e: canActAfterAdvanceOrFallBack11e,
     stratKey: stratKey, stratUnitKey: stratUnitKey, stratCost11e: stratCost11e, canS: canS, quarters: quarters
   });
 
