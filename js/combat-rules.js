@@ -441,7 +441,7 @@
     var C = normCtx(ctx), candidates = [];
 
     C.units.filter(function (c) { return c.inT === tr.id && c.status === 'embarked'; }).forEach(function (c) {
-      var rws = WPb(c).filter(function (w) { return w.t === 'r' && usable(w); });
+      var rws = WPb(c).filter(function (w) { return w.t === 'r' && usable(w) && !isOneShotWeapon(w); });
       if (!rws.length) return;
       (c.models || []).forEach(function (m) {
         if (!armed(c, m)) return;
@@ -725,7 +725,7 @@
     }
 
     var R = {
-      tor: false, mtX: 0, mtn: 0, models: models, tm: tm, tModels: tPlaced,
+      tor: hasKw(kw, 'Torrent') || /\b(?:Torrent|TOR)\b/i.test(kw), mtX: 0, mtn: 0, models: models, tm: tm, tModels: tPlaced,
       tKw: t.kw, tLdk: t.ldk, tBgk: t.bgk, tGg: !!t.gg,
       indSpotted: indSpotted, indMode: indMode, T: Tval, sv: SvL, lp: lp, lo: lo,
       ap: ap, wn: wnf(w.S, Tval), S: w.S, hm: (bg ? -1 : 0) + (bk ? -1 : 0), wm: 0,
@@ -908,19 +908,85 @@
     return { models: alive, destroyed: destroyed, lostWounds: lostWounds, overflowLost: overflowLost, fnpSaved: fnpSaved };
   }
 
+  function isOneShotWeapon(w) {
+    return !!(w && (hasKw(w.kw, 'One Shot') || /\bOne[- ]?Shot\b/i.test(w.kw || '')));
+  }
+
+  function isOneShotExpended(u, w) {
+    if (!u || !w || !isOneShotWeapon(w)) return false;
+    var map = u.oneShotUsed;
+    return !!(map && (map[w.n] || (w.tag && map[w.tag])));
+  }
+
+  function deadlyDemiseOf11e(u) {
+    if (!u) return null;
+    var kw = u.kw || '';
+    var D = data();
+    var abList = [].concat((D.AB && D.AB[u.name]) || [], u.ldr ? ((D.AB && D.AB[u.ldr]) || []) : []);
+    for (var i = 0; i < abList.length; i++) {
+      var txt = Array.isArray(abList[i]) ? abList[i].join(' ') : String(abList[i] || '');
+      var m = /Deadly Demise\s+([0-9]*D[0-9]+(?:\+[0-9]+)?|[0-9]+)/i.exec(txt);
+      if (m) return m[1].toUpperCase();
+    }
+    var mKw = /Deadly Demise\s+([0-9]*D[0-9]+(?:\+[0-9]+)?|[0-9]+)/i.exec(kw);
+    if (mKw) return mKw[1].toUpperCase();
+    if (/\bFortification\b/i.test(kw) || /\bSwarm\b/i.test(kw)) return null;
+    if (/\b(Vehicle|Monster|Titanic)\b/i.test(kw)) {
+      var w0 = Wof(u, 0);
+      if (/\bTitanic\b/i.test(kw) || w0 >= 20) return 'D6+2';
+      if (w0 >= 14) return 'D6';
+      if (w0 >= 9) return 'D3';
+      if (w0 >= 6 || /\b(Transport|Walker|Dreadnought)\b/i.test(kw)) return '1';
+    }
+    return null;
+  }
+
+  function isAssaultWeapon(w) {
+    return !!(w && (hasKw(w.kw, 'Assault') || /\b(?:Assault|ASS)\b/i.test(w.kw || '')));
+  }
+
+  function isPistolWeapon(w) {
+    return !!(w && (hasKw(w.kw, 'PIS') || /\b(?:PIS|Pistol)\b/i.test(w.kw || '')));
+  }
+
   function cant(u, w, ctx) {
     if (!u) return '';
     if (u.seededSpores) return 'Seeded Spore Mines this phase';
+    if (w && isOneShotExpended(u, w)) return '[One Shot] already expended this battle (24.26)';
     var C = normCtx(ctx), mvMod = getMoveMod(u, C);
+    if (!w) {
+      var allRanged = WPof(u, C).filter(function (rw) { return rw.t === 'r' && usable(rw); });
+      if (allRanged.length && allRanged.every(function (rw) { return isOneShotExpended(u, rw); })) {
+        return 'All [One Shot] weapons expended';
+      }
+    }
     if (u.mv) {
-      if ((u.mv.type === 'Fall Back' && !mvMod.canShootAfterFallBack) ||
-          (u.mv.type === 'Advance' && !mvMod.canShootAfterAdvance && !(w && hasKw(w.kw, 'Assault')))) {
-        return 'Advanced or fell back: cannot shoot';
+      if (u.mv.type === 'Fall Back' && !mvMod.canShootAfterFallBack) {
+        return 'Fell back: cannot shoot';
+      }
+      if (u.mv.type === 'Advance' && !mvMod.canShootAfterAdvance) {
+        if (w) {
+          if (!isAssaultWeapon(w)) return 'Advanced: only [Assault] weapons may shoot';
+        } else {
+          var hasAssaultWpn = WPof(u, C).some(function (rw) {
+            return rw.t === 'r' && usable(rw) && !isOneShotExpended(u, rw) && isAssaultWeapon(rw);
+          });
+          if (!hasAssaultWpn) return 'Advanced or fell back: cannot shoot';
+        }
       }
     }
     var isMV = /Vehicle|Monster/i.test(u.kw || '');
-    if (eng(u, C) && !isMV && !(w && hasKw(w.kw, 'PIS'))) {
-      return 'In Combat: only Close-Quarters/Pistols (or Vehicles and Monsters) may shoot (10.06)';
+    if (eng(u, C) && !isMV) {
+      if (w) {
+        if (!isPistolWeapon(w)) return 'In Combat: only Close-Quarters/Pistols (or Vehicles and Monsters) may shoot (10.06)';
+      } else {
+        var hasEligiblePis = WPof(u, C).some(function (rw) {
+          if (rw.t !== 'r' || !usable(rw) || isOneShotExpended(u, rw) || !isPistolWeapon(rw)) return false;
+          if (u.mv && u.mv.type === 'Advance' && !mvMod.canShootAfterAdvance && !isAssaultWeapon(rw)) return false;
+          return true;
+        });
+        if (!hasEligiblePis) return 'In Combat: only Close-Quarters/Pistols (or Vehicles and Monsters) may shoot (10.06)';
+      }
     }
     if (w && !isMV && (u.shot || []).length) {
       var rws = WPof(u, C).filter(function (z) { return z.t === 'r'; });
@@ -992,7 +1058,7 @@
 
     // 18.08 Firing Deck only works in your own Shooting Phase: use WPb(u) (unit's own ranged weapons only)
     var ownRanged = WPb(u).filter(function (w) {
-      if (w.t !== 'r' || !usable(w)) return false;
+      if (w.t !== 'r' || !usable(w) || isOneShotExpended(u, w)) return false;
       var firing = uPlaced.filter(function (m) {
         return modelHasWeapon(u, m, w) &&
           minDistToModels(m, tPlaced, G) <= w.R + 1e-9 &&
@@ -1195,6 +1261,70 @@
       if (C.all.some(function (o) { return o.placed !== false && !ownIds.has(o.id) && G.ovl(o, Q); })) return m.n + ' would hit another model' + at;
     }
     return '';
+  }
+
+  function checkUnitPose11e(u, modelsOverride, ctx) {
+    var G = geo(), C = normCtx(ctx), B = C.board, T = C.terrain;
+    var ms = modelsOverride || (u && u.models) || [];
+    if (!u || !ms.length) return { ok: true, badIds: [], msg: '' };
+    var ownIds = new Set(ms.map(function (z) { return z.id; }));
+    var others = C.all.filter(function (o) { return o.placed !== false && !ownIds.has(o.id); });
+    var badSet = new Set();
+    var reasons = [];
+    var mv = u.mv || null;
+    var mx = mv ? maxMv(u, C) : 0;
+    var sky = !!(mv && mv.sky);
+    var bl = mv ? ((sky || mv.desperate) ? [] : blockers(u, C)) : [];
+    var kwEff = sky ? ((u.kw || '') + ' Fly') : (u.kw || '');
+
+    for (var i = 0; i < ms.length; i++) {
+      var m = ms[i];
+      if (!m || m.placed === false) continue;
+      var rad = G.rOf ? G.rOf(m) : (m.r || 0.7);
+      var shapeArg = G.isR && G.isR(m) ? m : rad;
+      if (!inBoardCheck(m, B, rad)) {
+        badSet.add(m.id);
+        reasons.push(m.n + ' overhangs the board edge');
+        continue;
+      }
+      if (G.hitW && G.hitW(m, m, shapeArg, T)) {
+        badSet.add(m.id);
+        reasons.push(m.n + ' overlaps a wall');
+        continue;
+      }
+      if (others.some(function (o) { return G.ovl && G.ovl(o, m); })) {
+        badSet.add(m.id);
+        reasons.push(m.n + ' overlaps another model');
+        continue;
+      }
+      for (var j = i + 1; j < ms.length; j++) {
+        if (ms[j] && ms[j].placed !== false && G.ovl && G.ovl(m, ms[j])) {
+          badSet.add(m.id);
+          badSet.add(ms[j].id);
+          reasons.push(m.n + ' overlaps a unit mate');
+        }
+      }
+      if (mv && others.some(function (o) { return o.p !== u.p && G.inER && G.inER(o, m); })) {
+        badSet.add(m.id);
+        reasons.push(m.n + ' is within 2" Engagement Range of an enemy');
+        continue;
+      }
+      if (mv && mv.start && mv.start[m.id] && G.findPath) {
+        var s0 = mv.start[m.id];
+        if (Math.hypot(m.x - s0.x, m.y - s0.y) > 1e-6) {
+          var f0 = G.findPath(s0, { x: m.x, y: m.y }, 1e9, m, bl, kwEff, B, T);
+          if (!f0 || f0.len > mx + 1e-9) {
+            badSet.add(m.id);
+            reasons.push(m.n + (f0 ? (' moved ' + f0.len.toFixed(1) + '" (limit ' + mx + '")') : ' has no legal path'));
+          }
+        }
+      }
+    }
+    return {
+      ok: badSet.size === 0,
+      badIds: Array.from(badSet),
+      msg: reasons.slice(0, 2).join('; ')
+    };
   }
 
   function wePileLimit(u, ctx) {
@@ -2058,7 +2188,7 @@
     WPb: WPb, fdWeapons: fdWeapons, WPof: WPof, armed: armed, usable: usable, chain: chain, shuf: shuf,
     hitOk: hitOk, wndOk: wndOk, clampA: clampA, calcAtk: calcAtk, expA: expA, expDmg: expDmg, seq: seq,
     resolveHazardRolls11e: resolveHazardRolls11e, applyDamagePackets11e: applyDamagePackets11e,
-    cant: cant, tgtsB: tgtsB, tgts: tgts,
+    cant: cant, isOneShotWeapon: isOneShotWeapon, isOneShotExpended: isOneShotExpended, deadlyDemiseOf11e: deadlyDemiseOf11e, checkUnitPose11e: checkUnitPose11e, tgtsB: tgtsB, tgts: tgts,
     overwatchWeapons11e: overwatchWeapons11e, buildOverwatchChain11e: buildOverwatchChain11e,
     Mof: Mof, maxMv: maxMv, eng: eng, engU: engU, hasM: hasM, blockers: blockers,
     moveCheck: moveCheck, rotSweep: rotSweep, wePileLimit: wePileLimit, pileErr: pileErr, canUnitAdvance11e: canUnitAdvance11e, canUnitFallBack11e: canUnitFallBack11e, forcesDesperateEscape11e: forcesDesperateEscape11e,

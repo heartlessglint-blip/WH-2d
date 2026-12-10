@@ -132,6 +132,11 @@
     var _openPop = useState(null), openPop = _openPop[0], setOpenPop = _openPop[1];
     var _lastAiRep = useState(null), lastAiRep = _lastAiRep[0], setLastAiRep = _lastAiRep[1];
     var _secQueue = useState([]), secQueue = _secQueue[0], setSecQueue = _secQueue[1];
+    var _pendingEndPhase = useState(null), pendingEndPhase = _pendingEndPhase[0], setPendingEndPhase = _pendingEndPhase[1];
+    var _panMode = useState(false), panMode = _panMode[0], setPanMode = _panMode[1];
+    var _spaceHeld = useState(false), spaceHeld = _spaceHeld[0], setSpaceHeld = _spaceHeld[1];
+    var spaceHeldRef = useRef(false);
+    var kbHandlerRef = useRef(null);
     var sporeSeq = useRef(0);
     var terrainRef = useRef(null);
     var camRef = useRef({ zoom: 1, vx: 0, vy: 0 });
@@ -188,6 +193,18 @@
       var z0 = { zoom: 1, vx: 0, vy: 0 };
       camRef.current = z0;
       setCam(z0);
+      setPanMode(false);
+    };
+
+    var panBoardByPixels = function (dxPx, dyPx) {
+      var cur = camRef.current || { zoom: 1, vx: 0, vy: 0 };
+      if ((cur.zoom || 1) <= 1.01 || !svg.current) return;
+      var ctm = svg.current.getScreenCTM();
+      var sx = ctm && ctm.a ? (1 / ctm.a) : 0.05;
+      var sy = ctm && ctm.d ? (1 / ctm.d) : 0.05;
+      var nextC = clampCam(cur.zoom, cur.vx + dxPx * sx, cur.vy + dyPx * sy);
+      camRef.current = nextC;
+      setCam(nextC);
     };
 
     var zoomBoardAt = function (factor, clientX, clientY) {
@@ -417,7 +434,18 @@
       if (!el || typeof el.addEventListener !== 'function') return;
       var onWheel = function (e) {
         e.preventDefault();
-        var factor = e.deltaY < 0 ? 1.18 : (1 / 1.18);
+        if (e.ctrlKey) {
+          var pinchF = Math.exp(-e.deltaY * 0.012);
+          zoomBoardAt(pinchF, e.clientX, e.clientY);
+          return;
+        }
+        var curZ = (camRef.current && camRef.current.zoom) || 1;
+        if (curZ > 1.01 && (e.shiftKey || Math.abs(e.deltaX) > Math.max(4, Math.abs(e.deltaY) * 0.45))) {
+          panBoardByPixels(e.shiftKey && !e.deltaX ? e.deltaY : e.deltaX, e.shiftKey && !e.deltaX ? 0 : e.deltaY);
+          return;
+        }
+        var smoothTrackpad = e.deltaMode === 0 && Math.abs(e.deltaY) > 0 && Math.abs(e.deltaY) < 42;
+        var factor = smoothTrackpad ? Math.exp(-e.deltaY * 0.0085) : (e.deltaY < 0 ? 1.18 : (1 / 1.18));
         zoomBoardAt(factor, e.clientX, e.clientY);
       };
       el.addEventListener('wheel', onWheel, { passive: false });
@@ -541,6 +569,19 @@
       aiCbCheckedRef.current = chkKey;
       WH.aiStrats.onCombatModalOpen(cb, qa, uiState, buildCtx(), uiActions);
     }, [cb, ai]);
+
+    useEffect(function () {
+      if (!pendingEndPhase || step !== 'battle' || over) return;
+      if (pendingEndPhase !== eKey()) {
+        setPendingEndPhase(null);
+        return;
+      }
+      if (cb || qa || al || ex || fx || aiRep || cg || sc || stkPop || secPrompt || dis || sporeSeed) return;
+      var t = setTimeout(function () {
+        nextPhase(true);
+      }, 60);
+      return function () { clearTimeout(t); };
+    }, [pendingEndPhase, step, over, bt.round, bt.idx, bt.ph, cb, qa, al, ex, fx, aiRep, cg, sc, stkPop, secPrompt, dis, sporeSeed]);
 
     useEffect(function () {
       if (!ai || step !== 'battle' || over || phase !== 'Fight' || ap !== 0 || lf !== 0) return;
@@ -883,29 +924,52 @@
           return Object.assign({}, x, { models: x.models.map(function (m) { return Object.assign({}, m, { placed: false }); }) });
         });
       }
+      setBadB([]);
       setActive(u.id);
       setSel(null);
       setMsg('Click inside your zone to place model 1 of ' + u.n + ', or use Deploy Full Unit.');
     }
 
     function finish(u, status, note) {
+      if (status === 'placed') {
+        var depBad = [];
+        var depWhy = '';
+        (u.models || []).forEach(function (m) {
+          if (!m.placed) return;
+          var w = R.okPos11e(cfg.map, u.p, m.x, m.y, ctx, m.id, m.r, u.kw, m, u);
+          if (w) { depBad.push(m.id); if (!depWhy) depWhy = w; }
+        });
+        if (depBad.length) {
+          setBadB(depBad);
+          setMsg('Cannot confirm ' + u.label + ': ' + depWhy + '.');
+          return;
+        }
+      }
+      setBadB([]);
       var us = units.map(function (x) { return x.id === u.id ? Object.assign({}, x, { status: status }) : x; });
       setUnits(us);
       say(pl(u.p) + ': ' + u.label + ' ' + note);
       advance(us, u.p);
     }
 
-    function rotDep() {
+    function rotDep(stepArg) {
       if (!au) return;
-      var nm = au.models.map(function (m) { return Object.assign({}, m, { a: (((m.a || 0) + 90) % 360) }); });
+      var delta = typeof stepArg === 'number' && !isNaN(stepArg) ? stepArg : 90;
+      var nm = au.models.map(function (m) { return Object.assign({}, m, { a: ((((m.a || 0) + delta) % 360) + 360) % 360 }); });
+      var badIds = [];
+      var firstWhy = '';
       for (var i = 0; i < nm.length; i++) {
         var m = nm[i];
         if (!m.placed) continue;
         var why = R.okPos11e(cfg.map, au.p, m.x, m.y, ctx, m.id, m.r, au.kw, m, au);
-        if (why) { setMsg('Cannot rotate: ' + why + '.'); return; }
+        if (why) {
+          badIds.push(m.id);
+          if (!firstWhy) firstWhy = why;
+        }
       }
       patchU(au.id, function (u) { return Object.assign({}, u, { models: nm }); });
-      setMsg('');
+      setBadB(badIds);
+      setMsg(firstWhy ? ('Rotated (illegal position: ' + firstWhy + '). Click a valid spot or rotate again.') : '');
     }
 
     function auto() {
@@ -1007,6 +1071,7 @@
 
     function boardClick(e) {
       if (e && e.button != null && e.button !== 0) return;
+      if (spaceHeldRef.current || panMode) return;
       if (ruler) return;
       if (step === 'battle') {
         if (sporeSeed) { placeSporeSeed(e); return; }
@@ -1023,6 +1088,7 @@
       var why = R.okPos11e(cfg.map, au.p, pt.x, pt.y, ctx, target.id, target.r, au.kw, target, au);
       if (why) { setMsg(why + '.'); return; }
       patchM(au.id, target.id, { placed: true, x: pt.x, y: pt.y });
+      setBadB(function (prev) { return prev.filter(function (id) { return id !== target.id; }); });
       setMsg('');
       if (sm) setSel(null);
     }
@@ -1039,6 +1105,7 @@
     }
 
     function tok(e, m) {
+      if (spaceHeldRef.current || panMode) return;
       e.stopPropagation();
       if (e && e.button != null && e.button !== 0) return;
       if (step !== 'battle') {
@@ -1253,7 +1320,8 @@
     };
 
     function down(e) {
-      if (e && e.button === 1) {
+      var wantPan = !!(e && (e.button === 1 || e.button === 2 || ((spaceHeldRef.current || panMode) && e.button === 0)));
+      if (wantPan) {
         e.preventDefault();
         var cNow = camRef.current || { zoom: 1, vx: 0, vy: 0 };
         if (cNow.zoom > 1.01 && svg.current) {
@@ -1317,6 +1385,15 @@
               ? 'Only models of the charging unit can move right now.'
               : 'That model belongs to the other player.'
         );
+        return;
+      }
+      if (phase === 'Movement' && !chgMove && !pile && pendingEndPhase === eKey()) {
+        setMsg('Movement Phase has ended — resolving opponent reactive Stratagem.');
+        return;
+      }
+      if (phase === 'Movement' && !chgMove && !pile && u.mv && u.mv.locked) {
+        setMu(u.id);
+        setMsg(u.label + ' has already finished its ' + u.mv.type + ' move this phase.');
         return;
       }
       // 11e Charge Move (03.01 & 11.04): models are checked and moved strictly 1 at a time
@@ -1495,6 +1572,18 @@
         setCg(updatedCg);
         if (nextUnmoved) {
           pickIds([nextUnmoved.id], moveUid);
+        }
+      }
+      if (phase === 'Movement' && !isChgMove && R.checkUnitPose11e) {
+        var movedU = units.find(function (z) { return z.id === moveUid; });
+        if (movedU) {
+          var nextMsUp = movedU.models.map(function (m) {
+            return d.ids.indexOf(m.id) >= 0 ? Object.assign({}, m, { x: m.x + dx, y: m.y + dy }) : m;
+          });
+          var pChk = R.checkUnitPose11e(movedU, nextMsUp, ctx);
+          setBadB(pChk.badIds || []);
+          setMsg(pChk.ok ? '' : ('Still overlapping (' + pChk.msg + ') — drag or rotate to clear red outline.'));
+          return;
         }
       }
       setMsg('');
@@ -2506,6 +2595,14 @@
     function beginMove(type, opts) {
       var u = mvUnit;
       if (!u) return;
+      if (pendingEndPhase === eKey()) {
+        setMsg('Movement Phase has ended — resolving opponent reactive Stratagem.');
+        return;
+      }
+      if (u.mv && u.mv.locked) {
+        setMsg(u.label + ' has already finished its ' + u.mv.type + ' move this phase.');
+        return;
+      }
       if (type === 'Advance' && R.canUnitAdvance11e) {
         var advChk = R.canUnitAdvance11e(u, ctx);
         if (!advChk.ok) {
@@ -2513,11 +2610,19 @@
           return;
         }
       }
+      if (type === 'Fall Back' && R.canUnitFallBack11e) {
+        var fbChk = R.canUnitFallBack11e(u, ctx);
+        if (!fbChk.ok) {
+          setMsg(fbChk.why);
+          return;
+        }
+      }
       var o = opts || {};
       var adv = type === 'Advance' ? advRollVal(u) : 0;
       var start = {};
       var sky = !!(o.sky && /Fly/i.test(u.kw || ''));
-      var desp = type === 'Fall Back' && (!!u.bs || !!o.desperate);
+      var forcedDesp = type === 'Fall Back' && !!(R.forcesDesperateEscape11e && R.forcesDesperateEscape11e(u, ctx));
+      var desp = type === 'Fall Back' && (!!u.bs || !!o.desperate || forcedDesp);
       u.models.forEach(function (m) { start[m.id] = { x: m.x, y: m.y, a: m.a || 0 }; });
       patchU(u.id, function (x) {
         return Object.assign({}, x, { mv: { type: type, adv: adv, start: start, locked: false, sky: sky, desperate: desp, wasBs: !!u.bs } });
@@ -2563,16 +2668,16 @@
       var nm = u.models.map(function (m) {
         return G.isR(m) ? Object.assign({}, m, { a: (((m.a || 0) + stepDeg) % 360 + 360) % 360 }) : m;
       });
-      for (var i = 0; i < u.models.length; i++) {
-        var m = u.models[i];
-        if (!G.isR(m)) continue;
-        var why = R.rotSweep(u, m, m.a || 0, stepDeg, ctx);
-        if (why) { setMsg(why); return; }
-      }
       patchU(u.id, function (x) {
         return Object.assign({}, x, { models: nm, mv: Object.assign({}, x.mv, { rot: nd, rotd: true }) });
       });
-      setMsg('');
+      var poseChk = R.checkUnitPose11e ? R.checkUnitPose11e(u, nm, ctx) : { ok: true, badIds: [], msg: '' };
+      setBadB(poseChk.badIds || []);
+      if (!poseChk.ok) {
+        setMsg('Rotated ' + u.label + ' — ' + poseChk.msg + ' (outlined in red). Drag or rotate into clear space before locking in.');
+      } else {
+        setMsg('');
+      }
       say(pl(u.p) + ': ' + u.label + ' rotates ' + Math.abs(stepDeg) + '\u00b0 (0" cost).');
     }
 
@@ -2592,6 +2697,12 @@
     function lockUnit() {
       var u = mvUnit;
       if (!u || !u.mv) return;
+      var poseChk = R.checkUnitPose11e ? R.checkUnitPose11e(u, u.models, ctx) : { ok: true, badIds: [], msg: '' };
+      if (!poseChk.ok) {
+        setBadB(poseChk.badIds || []);
+        setMsg('Cannot lock in ' + u.label + ': ' + poseChk.msg + '. Offending model(s) are outlined in red.');
+        return;
+      }
       var r = G.coh(u.models);
       if (!r.ok) {
         setBadB(Array.from(r.bad).map(function (i) { return u.models[i].id; }));
@@ -3020,6 +3131,33 @@
         return q;
       };
 
+      var applyOnHitEffects = function (anyHitFlag) {
+        if (!anyHitFlag) return;
+        if (w.n === 'Plague Wind') {
+          patchU(c.tid, function (x) { return Object.assign({}, x, { gc: tNoVal }); });
+        }
+        if (c.kind === 'shoot' && /^Exterminator Autocannon$/i.test(w.n || '')) {
+          patchU(c.tid, function (x) { return Object.assign({}, x, { withered: tNoVal }); });
+          say('Withering Hail: friendly Astra Militarum attacks gain +1 AP against this target this phase.');
+        }
+        if (c.kind === 'shoot' && w.n === 'Squig Launchas') {
+          patchU(c.tid, function (x) { return Object.assign({}, x, { squigged: tNoVal }); });
+          say('Squig Barrage: non-Monster/Vehicle target suffers -1 to Hit until the Orks player\u2019s next turn.');
+        }
+        if (c.kind === 'shoot' && w.n === 'Bio-plasmic Cannon') {
+          patchU(c.tid, function (x) { return Object.assign({}, x, { symbiotic: tNoVal }); });
+          say('Symbiotic Targeting (Exocrine): friendly Tyranids re-roll Hit rolls of 1 in Shooting against this target this phase.');
+        }
+        if (c.kind === 'shoot' && w.n === 'Flamespurt') {
+          patchU(c.tid, function (x) { return Object.assign({}, x, { pyroStrip: tNoVal }); });
+          say('Burning Spray (Pyrovores): target loses Benefit of Cover until end of turn.');
+        }
+        if (c.kind === 'shoot' && w.n === 'Toxinjector Harpoon') {
+          patchU(c.uid, function (x) { return Object.assign({}, x, { harpoonHitTurn: tNoVal }); });
+          say('Harpoon Barbs (Norn Assimilator): +2 to Charge rolls this turn.');
+        }
+      };
+
       if (r.st > 0 && r.st < 4) {
         var f = stop(r, true);
         if (f !== r) { setCb(Object.assign({}, c, { res: Object.assign({}, f, { log: L }) })); return; }
@@ -3052,15 +3190,23 @@
           }
           return { v: v, ok: R.hitOk(v, a, w), rr: rrFlag, mt: sm[j] || 0 };
         });
+        var isOneShotWpn = c.kind === 'shoot' && (R.isOneShotWeapon ? R.isOneShotWeapon(w) : /\bOne[- ]?Shot\b/i.test(w.kw || ''));
         patchU(c.uid, function (x) {
-          return c.kind === 'shoot'
-            ? Object.assign({}, x, {
-                lastShotTurn: (R.keepsHiddenOnShoot11e && R.keepsHiddenOnShoot11e(x, ctx)) ? x.lastShotTurn : tNoVal,
-                selectedToShoot: (!c.ow && c.salvoTotal != null) ? true : x.selectedToShoot,
-                shot: c.ow ? (x.shot || []) : (x.shot || []).concat([w.n])
-              })
-            : Object.assign({}, x, { fought: true });
+          if (c.kind !== 'shoot') return Object.assign({}, x, { fought: true });
+          var nextOneShot = x.oneShotUsed;
+          if (isOneShotWpn) {
+            nextOneShot = Object.assign({}, x.oneShotUsed || {});
+            nextOneShot[w.n] = true;
+            if (w.tag) nextOneShot[w.tag] = true;
+          }
+          return Object.assign({}, x, {
+            lastShotTurn: (R.keepsHiddenOnShoot11e && R.keepsHiddenOnShoot11e(x, ctx)) ? x.lastShotTurn : tNoVal,
+            selectedToShoot: (!c.ow && c.salvoTotal != null) ? true : x.selectedToShoot,
+            shot: c.ow ? (x.shot || []) : (x.shot || []).concat([w.n]),
+            oneShotUsed: nextOneShot
+          });
         });
+        if (isOneShotWpn) L.push('[One Shot] weapon expended for the battle (24.26).');
         if (c.kind === 'shoot' && c.salvoTotal != null) {
           setShootPlan({});
           setActiveWpn(null);
@@ -3077,39 +3223,38 @@
           var owCost = R.stratCost11e(c.by, c.uid, 1, ctx, 'ow');
           spendCp(c.by, owCost);
           useS(c.by, 'ow', c.uid);
+          patchU(c.tid, function (tu0) {
+            return (tu0 && tu0.mv && !tu0.mv.locked)
+              ? Object.assign({}, tu0, { mv: Object.assign({}, tu0.mv, { locked: true, moved: true }) })
+              : tu0;
+          });
         }
         L.push('Attacks: ' + ats.join(' + ') + ' = ' + total);
-        n = { st: 1, ats: ats, total: total, hr: hr };
-        if (WH.aiStrats && WH.aiStrats.maybeAiRerollStep) {
-          n = WH.aiStrats.maybeAiRerollStep(1, n, c, a, w, L, uiState, buildCtx(), uiActions);
+        if (a.tor) {
+          applyOnHitEffects(total > 0);
+          L.push('Torrent: ' + total + ' automatic hit' + (total === 1 ? '' : 's') + ' (Hit roll skipped).');
+          var wrTor = Array.from({ length: total }, function (_, j) {
+            var vW = R.r6();
+            var rrW = false;
+            if (!R.wndOk(vW, a) && (a.wra || (a.wr1 && vW === 1))) {
+              vW = R.r6();
+              rrW = true;
+            }
+            return { v: vW, ok: R.wndOk(vW, a), rr: rrW, mt: (hr[j] && hr[j].mt) || 0 };
+          });
+          n = { st: 2, ats: ats, total: total, hr: hr, hits: total, lh: 0, sus: 0, wr: wrTor, lmt: [] };
+          if (WH.aiStrats && WH.aiStrats.maybeAiRerollStep) {
+            n = WH.aiStrats.maybeAiRerollStep(2, n, c, a, w, L, uiState, buildCtx(), uiActions);
+          }
+        } else {
+          n = { st: 1, ats: ats, total: total, hr: hr };
+          if (WH.aiStrats && WH.aiStrats.maybeAiRerollStep) {
+            n = WH.aiStrats.maybeAiRerollStep(1, n, c, a, w, L, uiState, buildCtx(), uiActions);
+          }
         }
       } else if (r.st === 1) {
         var anyHit = r.hr.some(function (x) { return x.ok; });
-        if (anyHit) {
-          if (w.n === 'Plague Wind') {
-            patchU(c.tid, function (x) { return Object.assign({}, x, { gc: tNoVal }); });
-          }
-          if (c.kind === 'shoot' && /^Exterminator Autocannon$/i.test(w.n || '')) {
-            patchU(c.tid, function (x) { return Object.assign({}, x, { withered: tNoVal }); });
-            say('Withering Hail: friendly Astra Militarum attacks gain +1 AP against this target this phase.');
-          }
-          if (c.kind === 'shoot' && w.n === 'Squig Launchas') {
-            patchU(c.tid, function (x) { return Object.assign({}, x, { squigged: tNoVal }); });
-            say('Squig Barrage: non-Monster/Vehicle target suffers -1 to Hit until the Orks player\u2019s next turn.');
-          }
-          if (c.kind === 'shoot' && w.n === 'Bio-plasmic Cannon') {
-            patchU(c.tid, function (x) { return Object.assign({}, x, { symbiotic: tNoVal }); });
-            say('Symbiotic Targeting (Exocrine): friendly Tyranids re-roll Hit rolls of 1 in Shooting against this target this phase.');
-          }
-          if (c.kind === 'shoot' && w.n === 'Flamespurt') {
-            patchU(c.tid, function (x) { return Object.assign({}, x, { pyroStrip: tNoVal }); });
-            say('Burning Spray (Pyrovores): target loses Benefit of Cover until end of turn.');
-          }
-          if (c.kind === 'shoot' && w.n === 'Toxinjector Harpoon') {
-            patchU(c.uid, function (x) { return Object.assign({}, x, { harpoonHitTurn: tNoVal }); });
-            say('Harpoon Barbs (Norn Assimilator): +2 to Charge rolls this turn.');
-          }
-        }
+        applyOnHitEffects(anyHit);
         var critMin = a.critHit || 6;
         var noCritHit = !!(a.ow || a.noCritHit);
         var isCritH = function (x) { return !noCritHit && x.ok && !x.auto && x.v >= critMin; };
@@ -3398,74 +3543,82 @@
       }
     }
 
-    function explode(tu, tm, pq) {
+    function explode(tu, tm, pq, ddSpecArg, isTrArg) {
       var rep = [], items = [];
+      var isTr = isTrArg != null ? !!isTrArg : /Transport/i.test(tu.kw || '');
+      var ddSpec = ddSpecArg || (R.deadlyDemiseOf11e && R.deadlyDemiseOf11e(tu)) || (isTr ? 'D3' : null);
       var cur = all.filter(function (o) { return o.id.indexOf(tu.id) !== 0; });
       var ups = {};
-      var cargo = units.filter(function (c) { return c.inT === tu.id && c.status === 'embarked'; });
-      if (!cargo.length) rep.push({ h: 'Step 1: Emergency Disembark (18.05)', t: 'No embarked units.' });
-      cargo.forEach(function (c) {
-        var n = c.models.length;
-        var r0 = c.models[0].r;
-        var mkX = function (pm) {
-          return {
-            rect: [tm.x - 10, tm.y - 10, tm.x + 10, tm.y + 10],
-            pm: pm,
-            ok: function (t) { return t.every(function (q) { return G.ed(tm, Object.assign({}, q, { r: r0 })) <= 6 + 1e-9; }); }
+      if (isTr) {
+        var cargo = units.filter(function (c) { return c.inT === tu.id && c.status === 'embarked'; });
+        if (!cargo.length) rep.push({ h: 'Step 1: Emergency Disembark (18.05)', t: 'No embarked units.' });
+        cargo.forEach(function (c) {
+          var n = c.models.length;
+          var r0 = c.models[0].r;
+          var mkX = function (pm) {
+            return {
+              rect: [tm.x - 10, tm.y - 10, tm.x + 10, tm.y + 10],
+              pm: pm,
+              ok: function (t) { return t.every(function (q) { return G.ed(tm, Object.assign({}, q, { r: r0 })) <= 6 + 1e-9; }); }
+            };
           };
-        };
-        var t = G.autoLayout(null, c.p, n, cur, mkX(function (q) { return G.free(q, cur, r0, board, terrain) && G.ed(tm, Object.assign({}, q, { r: r0 })) <= 6 + 1e-9; }), r0, '', undefined, undefined, board, terrain) ||
-          G.autoLayout(null, c.p, n, [], mkX(function (q) { return G.free(q, [], r0, board, terrain) && G.ed(tm, Object.assign({}, q, { r: r0 })) <= 6 + 1e-9; }), r0, '', undefined, undefined, board, terrain) ||
-          Array.from({ length: n }, function () { return { x: tm.x, y: tm.y }; });
-        ups[c.id] = t;
-        cur = cur.concat(t.map(function (q) { return { placed: true, x: q.x, y: q.y, r: r0 }; }));
-        var hz = R.resolveHazardRolls11e(c, n);
-        rep.push({
-          h: 'Step 1: Emergency Disembark (6", 18.05)',
-          t: c.label + ' disembarks wholly within 6" of ' + tu.label + ', is Battle-shocked, and makes ' + n + ' Hazard roll' + (n > 1 ? 's' : '') + ' (1\u20132 fails -> ' + hz.mw + ' MW):',
-          d: hz.rolls
-        });
-        if (hz.mw) items.push({ uid: c.id, q: Array(hz.mw).fill({ dmg: 1, cap1: false, isMW: true }) });
-      });
-      var a = R.r6();
-      rep.push({
-        h: 'Step 2: Deadly Demise (24.08 \u2014 resolved AFTER Emergency Disembark)',
-        t: 'Rolled ' + a + '. ' + (a === 6 ? 'A 6 means ' + tu.label + ' explodes! Every unit within 6" suffers D3 MW.' : 'Needs a 6 to explode \u2014 no explosion.')
-      });
-      if (a === 6) {
-        units
-          .filter(function (x) {
-            return x.id !== tu.id && (
-              (x.status === 'placed' && x.models.some(function (m) { return G.ed(m, tm) <= 6 + 1e-9; })) ||
-              (ups[x.id] && ups[x.id].some(function (q) { return G.ed(Object.assign({}, q, { r: x.models[0].r }), tm) <= 6 + 1e-9; }))
-            );
-          })
-          .forEach(function (x) {
-            var n = R.rx('D3').t;
-            items.push({ uid: x.id, q: Array(n).fill({ dmg: 1, cap1: false, isMW: true }) });
-            rep.push({ t: x.label + ' (' + pl(x.p) + ')' + (ups[x.id] ? ' [disembarked passenger]' : '') + ' suffers ' + n + ' MW from Deadly Demise.' });
+          var t = G.autoLayout(null, c.p, n, cur, mkX(function (q) { return G.free(q, cur, r0, board, terrain) && G.ed(tm, Object.assign({}, q, { r: r0 })) <= 6 + 1e-9; }), r0, '', undefined, undefined, board, terrain) ||
+            G.autoLayout(null, c.p, n, [], mkX(function (q) { return G.free(q, [], r0, board, terrain) && G.ed(tm, Object.assign({}, q, { r: r0 })) <= 6 + 1e-9; }), r0, '', undefined, undefined, board, terrain) ||
+            Array.from({ length: n }, function () { return { x: tm.x, y: tm.y }; });
+          ups[c.id] = t;
+          cur = cur.concat(t.map(function (q) { return { placed: true, x: q.x, y: q.y, r: r0 }; }));
+          var hz = R.resolveHazardRolls11e(c, n);
+          rep.push({
+            h: 'Step 1: Emergency Disembark (6", 18.05)',
+            t: c.label + ' disembarks wholly within 6" of ' + tu.label + ', is Battle-shocked, and makes ' + n + ' Hazard roll' + (n > 1 ? 's' : '') + ' (1\u20132 fails -> ' + hz.mw + ' MW):',
+            d: hz.rolls
           });
-      }
-      rep.push({ h: 'Step 3: Removal', t: tu.label + ' is removed from the battlefield.' });
-      setUnits(function (us) {
-        return us.map(function (x) {
-          return ups[x.id]
-            ? Object.assign({}, x, {
-                status: 'placed',
-                inT: null,
-                bs: true,
-                ed: true,
-                arrivedThisTurn: true,
-                mv: { type: 'Emergency Disembark', adv: 0, start: {}, locked: true, moved: true },
-                models: x.models.map(function (m, i) {
-                  return Object.assign({}, m, { placed: true, x: ups[x.id][i].x, y: ups[x.id][i].y, distMoved: 99 });
-                })
-              })
-            : x;
+          if (hz.mw) items.push({ uid: c.id, q: Array(hz.mw).fill({ dmg: 1, cap1: false, isMW: true }) });
         });
-      });
-      setEx({ name: tu.label, p: tu.p, rep: rep, items: items.concat(pq || []) });
-      say(tu.label + ' destroyed: Emergency Disembark (6") then Deadly Demise (6+).');
+      }
+      if (ddSpec) {
+        var a = R.r6();
+        rep.push({
+          h: (isTr ? 'Step 2: ' : 'Step 1: ') + 'Deadly Demise ' + ddSpec + ' (24.08' + (isTr ? ' \u2014 resolved AFTER Emergency Disembark' : '') + ')',
+          t: 'Rolled ' + a + '. ' + (a === 6 ? ('A 6 means ' + tu.label + ' explodes! Every unit within 6" suffers ' + ddSpec + ' MW.') : 'Needs a 6 to explode \u2014 no explosion.')
+        });
+        if (a === 6) {
+          units
+            .filter(function (x) {
+              return x.id !== tu.id && (
+                (x.status === 'placed' && x.models.some(function (m) { return G.ed(m, tm) <= 6 + 1e-9; })) ||
+                (ups[x.id] && ups[x.id].some(function (q) { return G.ed(Object.assign({}, q, { r: x.models[0].r }), tm) <= 6 + 1e-9; }))
+              );
+            })
+            .forEach(function (x) {
+              var n = R.rx(ddSpec).t;
+              items.push({ uid: x.id, q: Array(n).fill({ dmg: 1, cap1: false, isMW: true }) });
+              rep.push({ t: x.label + ' (' + pl(x.p) + ')' + (ups[x.id] ? ' [disembarked passenger]' : '') + ' suffers ' + n + ' MW from Deadly Demise ' + ddSpec + '.' });
+            });
+        }
+      }
+      rep.push({ h: (isTr ? 'Step 3: ' : 'Step 2: ') + 'Removal', t: tu.label + ' is removed from the battlefield.' });
+      if (Object.keys(ups).length) {
+        setUnits(function (us) {
+          return us.map(function (x) {
+            return ups[x.id]
+              ? Object.assign({}, x, {
+                  status: 'placed',
+                  inT: null,
+                  bs: true,
+                  ed: true,
+                  arrivedThisTurn: true,
+                  mv: { type: 'Emergency Disembark', adv: 0, start: {}, locked: true, moved: true },
+                  models: x.models.map(function (m, i) {
+                    return Object.assign({}, m, { placed: true, x: ups[x.id][i].x, y: ups[x.id][i].y, distMoved: 99 });
+                  })
+                })
+              : x;
+          });
+        });
+      }
+      setEx({ name: tu.label, p: tu.p, isTransport: isTr, ddSpec: ddSpec || '1', rep: rep, items: items.concat(pq || []) });
+      say(tu.label + ' destroyed: ' + (isTr ? 'Emergency Disembark (6") then ' : '') + 'Deadly Demise ' + (ddSpec || '') + ' (6+).');
     }
 
     function exGo() {
@@ -3532,7 +3685,9 @@
       var r = G.coh(ml);
       var na = null;
       var pq = (al.pq || []).filter(function (e) { return ((units.find(function (z) { return z.id === e.uid; }) || {}).models || []).length; });
-      var bt2 = !ml.length && (u.kw || '').indexOf('Transport') >= 0;
+      var isTrDead = !ml.length && /Transport/i.test(u.kw || '');
+      var ddSpecDead = !ml.length && R.deadlyDemiseOf11e ? R.deadlyDemiseOf11e(u) : null;
+      var bt2 = !ml.length && (isTrDead || !!ddSpecDead);
       if (q.length && ml.length) na = Object.assign({}, al, { q: q, mk: false, lastFnp: lastFnp });
       else if (pq.length && !bt2) na = { uid: pq[0].uid, q: pq[0].q, forced: false, mk: !!pq[0].mk, pr: !!pq[0].pr, isPsy: !!pq[0].isPsy, sel: pq[0].sel, src: pq[0].src, lastFnp: lastFnp, pq: pq.slice(1) };
 
@@ -3595,7 +3750,7 @@
         say(u.label + ' was destroyed.');
         pgain(1 - u.p, 1, 'enemy unit destroyed');
         if (u.name === 'Wracks') pgain(u.p, 1, 'Wracks destroyed');
-        if (bt2) explode(u, m, pq);
+        if (bt2) explode(u, m, pq, ddSpecDead, isTrDead);
       }
     }
 
@@ -4877,6 +5032,7 @@
       setLastAiRep(null);
       setOpenPop(null);
       setSecQueue([]);
+      setPendingEndPhase(null);
       burdenConfirmedTurnRef.current = [-1, -1];
       oppScoreCheckedRef.current = -1;
       syncSetVp([[0, 0], [0, 0]]);
@@ -5004,15 +5160,18 @@
       if (ai && ap === 0 && WH.aiStrats) {
         if (phase === 'Movement' && typeof WH.aiStrats.tryEndOfOpponentMovement === 'function') {
           if (WH.aiStrats.tryEndOfOpponentMovement(uiState, buildCtx(), uiActions)) {
+            setPendingEndPhase(eKey());
             return;
           }
         }
         if (phase === 'Charge' && typeof WH.aiStrats.tryEndOfOpponentCharge === 'function') {
           if (WH.aiStrats.tryEndOfOpponentCharge(uiState, buildCtx(), uiActions)) {
+            setPendingEndPhase(eKey());
             return;
           }
         }
       }
+      setPendingEndPhase(null);
 
       // 11e End of Turn Secondary Mission Prompts:
       // (A) Human active player with Burden of Trust confirms Objective Guards before passing turn
@@ -5393,7 +5552,265 @@
       return base;
     };
 
-    var uiState = {
+
+    /* ---- Job 4: Keyboard Shortcuts & Trackpad Space+Drag Pan Tracker ---- */
+
+    kbHandlerRef.current = function (e) {
+      var tgt = e.target;
+      var tagNm = tgt && tgt.tagName ? tgt.tagName.toUpperCase() : '';
+      var inField = tagNm === 'INPUT' || tagNm === 'TEXTAREA' || tagNm === 'SELECT' || !!(tgt && tgt.isContentEditable);
+
+      if (e.code === 'Space' || e.key === ' ') {
+        if (inField || tagNm === 'BUTTON') return;
+        if (step === 'deploy' || step === 'battle') {
+          e.preventDefault();
+          if (!spaceHeldRef.current) {
+            spaceHeldRef.current = true;
+            setSpaceHeld(true);
+          }
+        }
+        return;
+      }
+
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+      if (e.key === 'Escape') {
+        if (openPop) { setOpenPop(null); return; }
+        if (showHelp) { setShowHelp(false); return; }
+        if (testRep) { setTestRep(null); return; }
+        if (skipConfirm) { setSkipConfirm(null); return; }
+        if (cb && (!cb.res || cb.res.st === 0) && !(cb.salvoIdx > 0) && !(ai && cb.by === 1)) {
+          setCb(null); setQa(null); return;
+        }
+        if (cgModalOpen && cg && !cg.res && !cg.heroicMode && !(ai && cg.p === 1)) {
+          closeCg(); return;
+        }
+        if (sporeSeed) { cancelSporeSeed(); return; }
+        if (dis) { cancelDis(); return; }
+        if (rsU) { cancelRes(); return; }
+        if (ruler) { setRuler(false); setRm(null); return; }
+        if (panMode) { setPanMode(false); return; }
+        if (activeWpn) { setActiveWpn(null); return; }
+        if (Object.keys(shootPlan || {}).length) { setShootPlan({}); return; }
+        if (mu) { setMu(null); pickIds([]); return; }
+        return;
+      }
+
+      if (inField) return;
+
+      if (e.key === 'Enter') {
+        if (tagNm === 'A' || tagNm === 'SUMMARY') return;
+        e.preventDefault();
+        if (fx) return;
+        if (showHelp) { setShowHelp(false); return; }
+        if (testRep) { setTestRep(null); return; }
+        if (ex) { exGo(); return; }
+        if (sc) { setSc(null); return; }
+        if (stkPop) { setStkPop(null); return; }
+        if (secPrompt) {
+          confirmSecPrompt(secPrompt.kind === 'opp_turn_score' ? { scoreAllReady: true } : {});
+          return;
+        }
+        if (cgModalOpen && cg) {
+          if (!cg.res) {
+            if (spin) spin(function () { rollCharge(); }, cg.p);
+            else rollCharge();
+          } else {
+            closeCg();
+          }
+          return;
+        }
+        if (cb) {
+          if (cb.res && cb.res.st >= 4) {
+            afterRes();
+          } else {
+            var stNow = cb.res ? cb.res.st : 0;
+            var rollOwner = stNow === 2 ? (1 - cb.by) : cb.by;
+            if (spin) spin(rollStep, rollOwner);
+            else rollStep();
+          }
+          return;
+        }
+        if (skipConfirm) { setSkipConfirm(null); nextPhase(true); return; }
+        if (aiRep) { repOk(); return; }
+        if (al) return;
+
+        if (step === 'deploy') {
+          if (au && (au.models || []).every(function (m) { return m.placed; }) && !(badB && badB.length)) {
+            var crD = G.coh ? G.coh(au.models) : { ok: true };
+            if (crD.ok) { finish(au, 'placed', 'deployed'); return; }
+          }
+          if (turn === null) { advancePrimary(); return; }
+          return;
+        }
+        if (step === 'battle' && !over) {
+          if (aiTurn) { advancePrimary(); return; }
+          if (phase === 'Movement' && mvUnit && mvUnit.p === ap && mvUnit.mv && !mvUnit.mv.locked) {
+            lockUnit();
+            return;
+          }
+          if (phase === 'Shooting' && mvUnit && mvUnit.p === ap && !mvUnit.selectedToShoot &&
+              Object.keys(shootPlan || {}).some(function (k) { return !!shootPlan[k]; })) {
+            fireDeclaredSalvo(mvUnit);
+            return;
+          }
+          if ((phase === 'Charge' || (cg && cg.heroicMode)) && cg) {
+            if (cg.stage === 'targets' && (cg.tids || []).length > 0) { confirmChargeTargets11e(); return; }
+            if (cg.stage === 'move') { finishChargeMove11e(); return; }
+          }
+          if (phase === 'Fight' && pin) {
+            if (pin.con) finishCon();
+            else finishPile();
+            return;
+          }
+          advancePrimary();
+        }
+        return;
+      }
+
+      if (e.key === '?') {
+        e.preventDefault();
+        setShowHelp(function (v) { return !v; });
+        return;
+      }
+
+      var kLow = String(e.key || '').toLowerCase();
+      if (kLow === 'h') {
+        setHoverOn(function (v) { return !v; });
+        return;
+      }
+
+      if (step !== 'deploy' && step !== 'battle') return;
+
+      if (kLow === 'r') {
+        e.preventDefault();
+        setRuler(function (v) { return !v; });
+        setRm(null);
+        return;
+      }
+      if (e.key === '+' || e.key === '=') {
+        e.preventDefault();
+        zoomBoardAt(1.25);
+        return;
+      }
+      if (e.key === '-' || e.key === '_') {
+        e.preventDefault();
+        zoomBoardAt(1 / 1.25);
+        return;
+      }
+      if (e.key === '0') {
+        e.preventDefault();
+        resetCam();
+        return;
+      }
+
+      if (diceBusy || over || aiTurn) return;
+
+      if (kLow === 'q' || kLow === 'e') {
+        var stepDeg = (e.shiftKey ? 90 : 15) * (kLow === 'q' ? -1 : 1);
+        if (step === 'deploy' && au && au.models && au.models[0] && G.isR && G.isR(au.models[0])) {
+          e.preventDefault();
+          rotDep(stepDeg);
+          return;
+        }
+        if (step === 'battle' && phase === 'Movement' && mvUnit && mvUnit.mv && !mvUnit.mv.locked &&
+            (mvUnit.models || []).some(function (m) { return G.isR && G.isR(m); })) {
+          e.preventDefault();
+          rotU(stepDeg);
+          return;
+        }
+      }
+
+      if (step !== 'battle') return;
+
+      if (kLow === 'm' && phase === 'Movement' && mvUnit && mvUnit.p === ap && mvUnit.status === 'placed' && !mvUnit.mv) {
+        if (!(R.eng && R.eng(mvUnit, ctx))) {
+          e.preventDefault();
+          beginMove('Normal');
+        }
+        return;
+      }
+      if (kLow === 'a' && phase === 'Movement' && mvUnit && mvUnit.p === ap && mvUnit.status === 'placed' && !mvUnit.mv) {
+        if (!(R.eng && R.eng(mvUnit, ctx))) {
+          e.preventDefault();
+          if (spin) spin(function () { beginMove('Advance'); }, ap);
+          else beginMove('Advance');
+        }
+        return;
+      }
+      if (kLow === 'f' && phase === 'Fight') {
+        if (cn) {
+          e.preventDefault();
+          if (!pin) autoCon();
+          else finishCon();
+          return;
+        }
+        if (pin && mvUnit && pin.uid === mvUnit.id) {
+          e.preventDefault();
+          var movedPile = (mvUnit.models || []).some(function (m) {
+            return pin.start && pin.start[m.id] && G.dist(m, pin.start[m.id]) > 1e-4;
+          });
+          if (!movedPile) autoPile();
+          else finishPile();
+          return;
+        }
+      }
+
+      if (e.key === 'Tab') {
+        var myP = ai ? 0 : (phase === 'Fight' ? fp : ap);
+        var placedMine = units.filter(function (u0) { return u0.p === myP && u0.status === 'placed' && (u0.models || []).length > 0; });
+        if (!placedMine.length) return;
+        e.preventDefault();
+        var readyMine = placedMine.filter(function (u0) {
+          if (phase === 'Movement') return !u0.mv || !u0.mv.locked;
+          if (phase === 'Shooting') {
+            if (u0.selectedToShoot) return false;
+            if (R.cant && R.cant(u0, null, ctx)) return false;
+            return (R.WPof ? R.WPof(u0, ctx) : []).some(function (w) { return w.t === 'r' && R.usable(w) && !(R.cant && R.cant(u0, w, ctx)); });
+          }
+          if (phase === 'Charge') return R.canDeclareCharge11e ? R.canDeclareCharge11e(u0, ctx).ok : (!u0.cd && !u0.chg);
+          if (phase === 'Fight') return !whyFightFor(u0);
+          return true;
+        });
+        var pool = readyMine.length ? readyMine : placedMine;
+        var curIdx = pool.findIndex(function (u0) { return u0.id === mu; });
+        var dir = e.shiftKey ? -1 : 1;
+        var nextIdx = curIdx < 0 ? (dir > 0 ? 0 : pool.length - 1) : ((curIdx + dir + pool.length) % pool.length);
+        var nextU = pool[nextIdx];
+        if (!nextU) return;
+        if (phase === 'Movement') pickIds(nextU.models.map(function (m) { return m.id; }), nextU.id);
+        else if (phase === 'Fight') selFight(nextU, whyFightFor(nextU));
+        else setMu(nextU.id);
+      }
+    };
+
+    useEffect(function () {
+      var onKd = function (e) { if (kbHandlerRef.current) kbHandlerRef.current(e); };
+      var onKu = function (e) {
+        if (e.code === 'Space' || e.key === ' ') {
+          if (spaceHeldRef.current) {
+            spaceHeldRef.current = false;
+            setSpaceHeld(false);
+          }
+        }
+      };
+      var onBlur = function () {
+        if (spaceHeldRef.current) {
+          spaceHeldRef.current = false;
+          setSpaceHeld(false);
+        }
+      };
+      global.window.addEventListener('keydown', onKd);
+      global.window.addEventListener('keyup', onKu);
+      global.window.addEventListener('blur', onBlur);
+      return function () {
+        global.window.removeEventListener('keydown', onKd);
+        global.window.removeEventListener('keyup', onKu);
+        global.window.removeEventListener('blur', onBlur);
+      };
+    }, []);
+
+        var uiState = {
       step: step, cfg: cfg, board: board, terrain: terrain, arm: arm, aiProfile: aiProfile,
       gsel: gsel, roll: roll, firstRoll: firstRoll, units: units, turn: turn, active: active, sel: sel, hov: hov,
       log: log, msg: msg, svg: svg, cardRef: cardRef, cursorRef: cursorRef, mskip: mskip, mdr: mdr,
@@ -5405,7 +5822,7 @@
       stk: stk, hc: hc, dis: dis, hoverOn: hoverOn, showHelp: showHelp, stkPop: stkPop,
       testRep: testRep, useLH: useLH, gkGate: gkGate, skipConfirm: skipConfirm, secPrompt: secPrompt,
       shadowUsed: shadowUsed, sporeSeed: sporeSeed,
-      cam: cam, isPanning: isPanning, openPop: openPop, lastAiRep: lastAiRep, advanceMeta: getAdvanceMeta(),
+      cam: cam, isPanning: isPanning, panMode: panMode, spaceHeld: spaceHeld, openPop: openPop, lastAiRep: lastAiRep, advanceMeta: getAdvanceMeta(),
       shootPlan: shootPlan, activeWpn: activeWpn, ap: ap, phase: phase, wl: wl, over: over, aiTurn: aiTurn
     };
 
@@ -5419,7 +5836,7 @@
       setTestRep: setTestRep, hv: hv, spin: spin, unitOf: unitOf, isSel: isSel,
       board: boardClick, down: down, pmove: pmove, up: up, tok: tok,
       setHov: setHov, setRuler: setRuler, setRm: setRm,
-      setCam: setCam, zoomBoardAt: zoomBoardAt, resetCam: resetCam,
+      setCam: setCam, zoomBoardAt: zoomBoardAt, resetCam: resetCam, setPanMode: setPanMode,
       setOpenPop: setOpenPop, togglePop: togglePop, advancePrimary: advancePrimary,
       okPos11e: function (map, p, x, y, AL, ign, r, kw, S, u) { return R.okPos11e(map, p, x, y, buildCtx({ all: AL }), ign, r, kw, S, u); },
       resOk: function (x, y, u) { return R.resOk(x, y, u, ctx); },

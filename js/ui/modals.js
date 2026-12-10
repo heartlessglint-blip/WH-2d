@@ -243,7 +243,7 @@
     var a = preAtk || (R.calcAtk ? R.calcAtk(c, ctx) : null);
     var w = c && c.w;
     if (!a || !w) return false;
-    if (st === 0) return !a.tor || /D/.test(String(w.A));
+    if (st === 0) return true;
     if (st === 1) {
       var h = (rs.hr || []).filter(function (x) { return x.ok; });
       var critMin = a.critHit || 6;
@@ -274,6 +274,10 @@
         ? 'Continue (impossible save)'
         : 'Continue (no dice to roll)';
     }
+    if (st === 0 && a && a.tor) {
+      var isAiWound = ai && ro(c, 1) === 1;
+      return (isAiWound ? 'AI rolls ' : 'Roll ') + 'wound dice (Torrent auto-hits)';
+    }
     if (st === 0) return (isAiRoll ? 'AI rolls ' : 'Roll ') + n;
     if (st === 3) return isAiRoll ? 'Confirm & Continue: AI rolls damage dice' : 'Resolve damage';
     return isAiRoll ? 'Confirm & Continue: AI rolls ' + n : 'Continue: roll your ' + n;
@@ -294,7 +298,21 @@
     return html`<div className="modal" onClick=${close}>
       <div className="mbox" role="dialog" aria-modal="true" aria-label="Help and Glossary" onClick=${function (e) { e.stopPropagation(); }}>
         <h2>Help / Glossary (11th Edition)</h2>
-        <p className="mute">A cheat sheet for 11th Edition Core Rules &amp; Universal Rules Updates v1.1.</p>
+        <p className="mute">A cheat sheet for 11th Edition Core Rules, Universal Rules Updates v1.1 &amp; Keyboard Controls.</p>
+        <div className="step" style=${{ marginBottom: '10px' }}>
+          <b>Keyboard &amp; Trackpad Controls</b>
+          <div style=${{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '4px 12px', marginTop: '5px', fontSize: '12px' }}>
+            <div><code>Enter</code> — Advance modal / Lock move / Roll shots / Next Phase</div>
+            <div><code>Space + Drag</code> — Pan zoomed map (or Right-drag / Pan Mode)</div>
+            <div><code>R</code> — Toggle Measuring Ruler ON/OFF</div>
+            <div><code>+</code> / <code>-</code> / <code>0</code> — Zoom in / Zoom out / Reset 100%</div>
+            <div><code>M</code> / <code>A</code> — Normal Move / Advance selected unit</div>
+            <div><code>Q</code> / <code>E</code> — Rotate vehicle ±15° (<code>Shift+Q/E</code> ±90°)</div>
+            <div><code>F</code> — Auto Pile-In / Finish Pile-In or Consolidate</div>
+            <div><code>Tab</code> / <code>Shift+Tab</code> — Next / Previous ready unit</div>
+            <div><code>H</code> / <code>?</code> / <code>Esc</code> — Hover info / Help / Cancel or Close</div>
+          </div>
+        </div>
         ${GL.map(function (entry) {
           var cat = entry[0], items = entry[1] || [];
           return html`<div key=${cat}>
@@ -665,7 +683,11 @@
             onClick=${function () { if (actions.rerollDie) actions.rerollDie(st, i); }}>${x.v}</span>`;
         })}
       </p>` : null}
-      ${badge(ro(c, st), ['hit dice', 'wound dice', 'save dice', 'damage dice'][st], ai)}
+      ${badge(
+        st === 0 && a0.tor ? ro(c, 1) : ro(c, st),
+        (st === 0 && a0.tor) ? 'wound dice (Torrent)' : ['hit dice', 'wound dice', 'save dice', 'damage dice'][st],
+        ai
+      )}
       <div className="btns">
         <button className="go" onClick=${onAdvance}>${stLab(c, st, rs, ctx, ai, a0)}</button>
         ${st === 0 && !(ai && c.by === 1) && !(c.salvoIdx > 0) ? html`<button onClick=${function () {
@@ -818,7 +840,7 @@
         : html`<h3>${attacker.label} ${c.kind === 'shoot' ? 'shot' : 'fought'} ${t.label} and rolled... (green = success)</h3>
           ${rs.fail ? html`<p className="bad" style=${{ fontWeight: 700 }}>${rs.fail}</p>` : null}
           <p>Attacks: ${(rs.ats || []).join(' + ')} = ${rs.total}</p>
-          <p>Hit rolls (${hn}+): ${chips(rs.hr)} \u2192 ${rs.hits} hit${rs.hits === 1 ? '' : 's'}${rs.lh ? ' (' + rs.lh + ' Lethal: auto-wound)' : ''}${rs.sus ? ' (+' + rs.sus + ' Sustained extra hits)' : ''}</p>
+          <p>${a.tor ? 'Hit rolls (Torrent \u2014 auto-hit)' : ('Hit rolls (' + hn + '+)')}: ${chips(rs.hr)} \u2192 ${rs.hits} hit${rs.hits === 1 ? '' : 's'}${rs.lh ? ' (' + rs.lh + ' Lethal: auto-wound)' : ''}${rs.sus ? ' (+' + rs.sus + ' Sustained extra hits)' : ''}</p>
           <p>Wound rolls (${woundNeed}+): ${chips(rs.wr)} \u2192 ${rs.nw} wound${rs.nw === 1 ? '' : 's'}${rs.dw ? ' (' + rs.dw + ' Devastating: [' + (rs.dwPkts || []).map(function (p) { return p.dmg; }).join(', ') + '] non-spilling MW packets, 1-model cap)' : ''}</p>
           <p>Save rolls (${nd(sn)}): ${chips(rs.sr)} \u2192 ${(rs.dmg || []).length} failed${(rs.dmg || []).length ? '. Damage per failed save: ' : ''}${(rs.dmg || []).map(function (v, i) {
             var alreadyRr = (rs.dr || []).indexOf(i) >= 0;
@@ -1008,8 +1030,8 @@
     if (!ex) return null;
 
     return html`<div className="modal"><div className="mbox">
-      <h2>Transport destroyed: ${ex.name}</h2>
-      ${badge(ex.p, 'Emergency Disembark & Deadly Demise', !!state.ai)}
+      <h2>${ex.isTransport ? 'Transport destroyed' : 'Deadly Demise'}: ${ex.name}</h2>
+      ${badge(ex.p, ex.isTransport ? 'Emergency Disembark & Deadly Demise' : ('Deadly Demise ' + (ex.ddSpec || '1') + ' (24.08)'), !!state.ai)}
       ${(ex.rep || []).map(function (r, i) {
         return html`<div key=${i} className="step">
           ${r.h ? html`<b>${r.h}</b><br/>` : null}${r.t}

@@ -897,7 +897,11 @@
     };
 
     var preventMid = function (e) {
-      if (e.button === 1) e.preventDefault();
+      if (e.button === 1 || e.button === 2) e.preventDefault();
+    };
+
+    var preventCtxMenu = function (e) {
+      e.preventDefault();
     };
 
     var zoomStep = function (factor) {
@@ -908,13 +912,19 @@
       if (actions.resetCam) actions.resetCam();
     };
 
+    var panHeld = !!(state.spaceHeld || state.panMode);
+    var togglePanMode = function () {
+      if (actions.setPanMode) actions.setPanMode(function (v) { return !v; });
+    };
+
     return html`<div className="board-shell">
       <div className="board-viewport">
-        <svg ref=${svgRef} className=${isPanning ? 'panning' : ''}
+        <svg ref=${svgRef} className=${(isPanning || panHeld) ? 'panning' : ''}
+          style=${(isPanning ? { cursor: 'grabbing' } : (panHeld && zoom > 1.01 ? { cursor: 'grab' } : undefined))}
           viewBox=${vx + ' ' + vy + ' ' + vw + ' ' + vh}
           onClick=${actions.board} onPointerDown=${actions.down} onPointerMove=${actions.pmove}
           onPointerUp=${actions.up} onPointerCancel=${actions.up} onPointerLeave=${onLeaveBoard}
-          onMouseDown=${preventMid} onAuxClick=${preventMid}
+          onMouseDown=${preventMid} onAuxClick=${preventMid} onContextMenu=${preventCtxMenu}
           role="img" aria-label="Battlefield grid">
 
           ${StaticBoardLayer ? html`<${StaticBoardLayer} W=${W} H=${H} mapId=${cfg.map} step=${step} terrain=${terrain} rawTerrain=${rawTerrainRef} />` : null}
@@ -957,13 +967,21 @@
         </div>
 
         <div className="board-tools-grp">
-          <span className="zoom-pill" title="Scroll wheel over map to zoom; middle-click & drag to pan">
+          ${zoom > 1.01 && actions.setPanMode ? html`<button
+            type="button"
+            aria-pressed=${!!state.panMode}
+            className=${state.panMode ? 'go' : ''}
+            title="Trackpad Pan Mode (or hold Space + Drag / Right-Click Drag)"
+            onClick=${togglePanMode}>
+            Pan: ${state.panMode ? 'ON' : 'OFF'}
+          </button>` : null}
+          <span className="zoom-pill" title="Pinch or scroll to zoom; Space+Drag, Right-drag, or Pan Mode to pan">
             <button disabled=${zoom <= 1.01} onClick=${function () { zoomStep(1 / 1.25); }} aria-label="Zoom out">−</button>
-            <button onClick=${resetZoom} title="Reset map zoom and pan" style=${{ minWidth: '46px' }}>${zoomPct}%</button>
+            <button onClick=${resetZoom} title="Reset map zoom and pan (0)" style=${{ minWidth: '46px' }}>${zoomPct}%</button>
             <button disabled=${zoom >= 3.99} onClick=${function () { zoomStep(1.25); }} aria-label="Zoom in">+</button>
           </span>
           <span className="mute" style=${{ fontSize: '11px' }}>
-            <span ref=${state.cursorRef}>${hov ? 'Cursor: X ' + hov.x + ', Y ' + hov.y + ' · ' : ''}</span>${zoom > 1.01 ? 'Middle-drag to pan' : 'Scroll to zoom'}
+            <span ref=${state.cursorRef}>${hov ? 'Cursor: X ' + hov.x + ', Y ' + hov.y + ' · ' : ''}</span>${zoom > 1.01 ? 'Space+Drag / Right-drag pan' : 'Scroll / Pinch to zoom'}
           </span>
         </div>
       </div>

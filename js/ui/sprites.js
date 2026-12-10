@@ -91,15 +91,99 @@
       body: '#24262b', armor: '#15171a', trim: '#c6d0da', accent: '#a82226',
       metal: '#dfe8f0', glow: '#66d6ff', base: '#323338', skin: '#cfa688'
     },
+    worldeaters: {
+      body: '#9e1f1f', armor: '#6e1313', trim: '#c7963b', accent: '#e0b862',
+      metal: '#b89e72', glow: '#ff5226', base: '#382926', skin: '#c88d74'
+    },
+    thousandsons: {
+      body: '#1d5c8c', armor: '#143f63', trim: '#d4a438', accent: '#f0d264',
+      metal: '#d2c28a', glow: '#4ef2ff', base: '#2d333d', skin: '#74b6d8'
+    },
+    emperorschildren: {
+      body: '#7d2b78', armor: '#421845', trim: '#d4a446', accent: '#e868b8',
+      metal: '#d0cad6', glow: '#ff6ef0', base: '#302634', skin: '#e0cddc'
+    },
+    chaosspacemarines: {
+      body: '#26282c', armor: '#17181b', trim: '#b88d36', accent: '#a82424',
+      metal: '#9ea6ae', glow: '#ff6438', base: '#322f2c', skin: '#c9a288'
+    },
+    chaosdaemons: {
+      body: '#8c2638', armor: '#42224a', trim: '#c9933b', accent: '#48a8c8',
+      metal: '#b6a8b8', glow: '#ff6e42', base: '#2d242e', skin: '#b83848'
+    },
+    chaosknights: {
+      body: '#3a342e', armor: '#211e1b', trim: '#9e732e', accent: '#9e2626',
+      metal: '#8c9298', glow: '#ff622e', base: '#2c2926', skin: '#9a8e82'
+    },
+    imperialknights: {
+      body: '#1f4782', armor: '#7d1e22', trim: '#cfa23c', accent: '#e8e2d0',
+      metal: '#c2ccd4', glow: '#58d4ff', base: '#34363a', skin: '#cfa688'
+    },
+    sororitas: {
+      body: '#222428', armor: '#151619', trim: '#a81e24', accent: '#e6dfd3',
+      metal: '#d2dae2', glow: '#ffae42', base: '#343032', skin: '#d8b298'
+    },
+    admech: {
+      body: '#9c2420', armor: '#5c3e36', trim: '#c8a458', accent: '#dfd6c2',
+      metal: '#b8c2c8', glow: '#46e2ff', base: '#3d302a', skin: '#b8bcc0'
+    },
+    imperialagents: {
+      body: '#2e2b36', armor: '#1c1a22', trim: '#c2983e', accent: '#9c2026',
+      metal: '#c4ccd4', glow: '#64d4ff', base: '#323036', skin: '#d2aa8e'
+    },
+    necrons: {
+      body: '#7d868c', armor: '#3c4448', trim: '#8a6e2f', accent: '#36c948',
+      metal: '#b8c4ca', glow: '#44ff58', base: '#28302a', skin: '#8e989e'
+    },
+    aeldari: {
+      body: '#1e6e78', armor: '#144b54', trim: '#e8dfc8', accent: '#c9342b',
+      metal: '#d8e0e4', glow: '#5cf2ff', base: '#323638', skin: '#e2c2aa'
+    },
+    votann: {
+      body: '#325e5a', armor: '#243e40', trim: '#d47c2a', accent: '#e2d8c4',
+      metal: '#b6c0c6', glow: '#52e0ff', base: '#363430', skin: '#d2a688'
+    },
+    gsc: {
+      body: '#5a4668', armor: '#485258', trim: '#b85c28', accent: '#9c2c48',
+      metal: '#9aa4aa', glow: '#b87cff', base: '#34312e', skin: '#b89ec4'
+    },
     default: {
       body: '#6f7872', armor: '#464d49', trim: '#9e8856', accent: '#c8c4b4',
       metal: '#b5bdc2', glow: '#7fd4ff', base: '#39362e', skin: '#c9a68a'
     }
   };
 
+  var FACTION_KEY_ALIASES = {
+    orks: 'orcs',
+    astramilitarum: 'ig',
+    astra_militarum: 'ig',
+    adeptuscustodes: 'custodes',
+    grey_knights: 'greyknights',
+    csm: 'chaosspacemarines',
+    chaos_space_marines: 'chaosspacemarines',
+    daemons: 'chaosdaemons',
+    chaos_daemons: 'chaosdaemons',
+    thousand_sons: 'thousandsons',
+    emperors_children: 'emperorschildren',
+    imperial_knights: 'imperialknights',
+    chaos_knights: 'chaosknights',
+    world_eaters: 'worldeaters',
+    adeptasororitas: 'sororitas',
+    adepta_sororitas: 'sororitas',
+    sisters: 'sororitas',
+    adeptusmechanicus: 'admech',
+    adeptus_mechanicus: 'admech',
+    imperial_agents: 'imperialagents',
+    agents: 'imperialagents',
+    eldar: 'aeldari',
+    leaguesofvotann: 'votann',
+    genestealercults: 'gsc',
+    genestealer_cults: 'gsc'
+  };
+
   function getPalette(fid) {
     var k = String(fid || '').toLowerCase();
-    if (k === 'orks') k = 'orcs';
+    if (FACTION_KEY_ALIASES[k]) k = FACTION_KEY_ALIASES[k];
     if (PALETTES[k]) return PALETTES[k];
     if (WH.smCombined && WH.smCombined.isChapter && WH.smCombined.isChapter(k)) return PALETTES.spacemarines;
     return PALETTES.default;
@@ -124,7 +208,7 @@
 
   function normFactionKey(fid) {
     var k = String(fid || '').toLowerCase();
-    return k === 'orks' ? 'orcs' : k;
+    return FACTION_KEY_ALIASES[k] || k;
   }
 
   function archetypeOf(unit, model) {

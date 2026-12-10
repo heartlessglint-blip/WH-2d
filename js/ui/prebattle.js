@@ -131,6 +131,304 @@
     });
   }
 
+  /* ---- Saved Army Lists Manager (localStorage Slots + .json Export / Import) ---- */
+
+  var SAVED_ARMIES_KEY = 'wh40k_11e_saved_armies_v1';
+
+  function loadSavedArmiesStore() {
+    try {
+      var raw = global.localStorage && global.localStorage.getItem(SAVED_ARMIES_KEY);
+      var parsed = raw ? JSON.parse(raw) : [];
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function writeSavedArmiesStore(list) {
+    try {
+      if (global.localStorage) {
+        global.localStorage.setItem(SAVED_ARMIES_KEY, JSON.stringify(list || []));
+      }
+    } catch (_) {}
+  }
+
+  function serializeArmyList(side, fac, pts, cfg) {
+    var units = (fac && fac.units) || [];
+    return {
+      format: 'wh40k-11e-army-v1',
+      savedAt: new Date().toISOString(),
+      pointsTotal: pts,
+      pointsLimit: (cfg && cfg.points) || 1000,
+      dpLimit: (cfg && cfg.dp) || 2,
+      f: fac ? fac.id : (side.f || ''),
+      factionName: fac ? fac.name : (side.f || ''),
+      dets: Array.isArray(side.dets) ? side.dets.slice() : [],
+      squads: (side.squads || []).map(function (q) {
+        var uDef = units[q.uIdx];
+        return {
+          uid: q.uid,
+          uIdx: q.uIdx,
+          unitName: uDef ? uDef.name : '',
+          mult: q.mult || 1,
+          loadout: q.loadout || '',
+          spec: Object.assign({}, q.spec || {})
+        };
+      }),
+      att: Object.assign({}, side.att || {}),
+      plague: side.plague || undefined,
+      adaptation: side.adaptation || undefined,
+      secMode: side.secMode || 'tactical',
+      fixedSecs: Array.isArray(side.fixedSecs) ? side.fixedSecs.slice() : ['assassination', 'engage_all_fronts'],
+      aiProfile: side.aiProfile || ''
+    };
+  }
+
+  function hydrateArmyList(payload) {
+    if (!payload || typeof payload !== 'object') return { err: 'Invalid army list data.' };
+    var F = WH.factions || {};
+    var fid = String(payload.f || payload.faction || '').trim();
+    var fac = F[fid];
+    if (!fac && payload.factionName) {
+      fac = Object.values(F).find(function (fObj) {
+        return String(fObj.name || '').toLowerCase() === String(payload.factionName).toLowerCase();
+      });
+      if (fac) fid = fac.id;
+    }
+    if (!fac) return { err: 'Faction "' + (payload.factionName || fid || 'unknown') + '" is not loaded.' };
+
+    var units = fac.units || [];
+    var uidRemap = {};
+    var stamp = Date.now().toString(36).slice(-4);
+    var squads = [];
+    var skipped = [];
+
+    (payload.squads || []).forEach(function (sq, idx) {
+      var uIdx = -1;
+      if (sq.unitName) {
+        uIdx = units.findIndex(function (u) { return u.name === sq.unitName; });
+      }
+      if (uIdx < 0 && sq.uIdx != null && units[sq.uIdx]) {
+        uIdx = sq.uIdx;
+      }
+      if (uIdx < 0) {
+        skipped.push(sq.unitName || ('Unit #' + (idx + 1)));
+        return;
+      }
+      var uDef = units[uIdx];
+      var mm = maxMult(uDef);
+      var mult = Math.min(Math.max(+(sq.mult || 1), 1), mm);
+      var spec = roster().clampSquadSpec
+        ? roster().clampSquadSpec(uDef, mult, sq.spec || {})
+        : Object.assign({}, sq.spec || {});
+      var newUid = 'imp_' + stamp + '_' + idx + '_';
+      if (sq.uid) uidRemap[sq.uid] = newUid;
+      squads.push({
+        uid: newUid,
+        uIdx: uIdx,
+        mult: mult,
+        loadout: sq.loadout || '',
+        spec: spec
+      });
+    });
+
+    var att = {};
+    Object.entries(payload.att || {}).forEach(function (pair) {
+      var lk = uidRemap[pair[0]], bk = uidRemap[pair[1]];
+      if (lk && bk && lk !== bk) att[lk] = bk;
+    });
+
+    var validDets = (payload.dets || []).filter(function (d) {
+      return (fac.dets || []).indexOf(d) >= 0;
+    });
+    if (!validDets.length && Array.isArray(fac.dets) && fac.dets.length) {
+      validDets = [fac.dets[0]];
+    }
+
+    return {
+      army: {
+        f: fid,
+        squads: squads,
+        dets: validDets,
+        att: att,
+        plague: payload.plague,
+        adaptation: payload.adaptation,
+        secMode: payload.secMode || 'tactical',
+        fixedSecs: Array.isArray(payload.fixedSecs) && payload.fixedSecs.length === 2
+          ? payload.fixedSecs.slice()
+          : ['assassination', 'engage_all_fronts'],
+        aiProfile: payload.aiProfile || '',
+        autoBuilt: false
+      },
+      facName: fac.name,
+      skipped: skipped
+    };
+  }
+
+  function ArmyListStorageBox(props) {
+    var React = global.React;
+    var useState = React.useState;
+    var useRef = React.useRef;
+
+    var _open = useState(false), isOpen = _open[0], setIsOpen = _open[1];
+    var _name = useState(''), listName = _name[0], setListName = _name[1];
+    var _saved = useState(loadSavedArmiesStore), savedLists = _saved[0], setSavedLists = _saved[1];
+    var _status = useState(''), statusMsg = _status[0], setStatusMsg = _status[1];
+    var fileRef = useRef(null);
+
+    var p = props.p, side = props.side, fac = props.fac, pts = props.pts, cfg = props.cfg, actions = props.actions;
+    var hasSquads = (side.squads || []).length > 0;
+
+    var refreshStore = function () {
+      var latest = loadSavedArmiesStore();
+      setSavedLists(latest);
+      return latest;
+    };
+
+    var applyHydrated = function (res, label) {
+      if (res.err) {
+        setStatusMsg(res.err);
+        return;
+      }
+      if (actions && typeof actions.upd === 'function') {
+        actions.upd(p, function () { return res.army; });
+        if (p === 1 && actions.setAiProfile && res.army.aiProfile) {
+          actions.setAiProfile(res.army.aiProfile);
+        }
+      }
+      var warn = res.skipped && res.skipped.length ? (' (skipped: ' + res.skipped.join(', ') + ')') : '';
+      setStatusMsg('Loaded "' + label + '" (' + res.facName + ')' + warn + '.');
+    };
+
+    var onSaveSlot = function () {
+      if (!hasSquads) return;
+      var payload = serializeArmyList(side, fac, pts, cfg);
+      var cleanName = (listName || '').trim() || ((fac.name || side.f) + ' ' + pts + 'pts');
+      var entry = {
+        id: 'lst_' + Date.now() + '_' + Math.floor(Math.random() * 999),
+        name: cleanName,
+        data: payload
+      };
+      var latest = loadSavedArmiesStore();
+      var filtered = latest.filter(function (x) { return String(x.name || '').toLowerCase() !== cleanName.toLowerCase(); });
+      var next = [entry].concat(filtered).slice(0, 40);
+      writeSavedArmiesStore(next);
+      setSavedLists(next);
+      setListName('');
+      setStatusMsg('Saved "' + cleanName + '" to browser lists.');
+    };
+
+    var onDeleteSlot = function (id, nm) {
+      var next = loadSavedArmiesStore().filter(function (x) { return x.id !== id; });
+      writeSavedArmiesStore(next);
+      setSavedLists(next);
+      setStatusMsg('Deleted "' + nm + '".');
+    };
+
+    var onExportJson = function () {
+      if (!hasSquads) return;
+      var payload = serializeArmyList(side, fac, pts, cfg);
+      var cleanName = (listName || '').trim() || ((fac.name || side.f) + '-' + pts + 'pts');
+      payload.listName = cleanName;
+      var slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'army-list';
+      var blob = new global.Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+      var url = global.URL.createObjectURL(blob);
+      var aEl = global.document.createElement('a');
+      aEl.href = url;
+      aEl.download = slug + '.json';
+      global.document.body.appendChild(aEl);
+      aEl.click();
+      global.document.body.removeChild(aEl);
+      setTimeout(function () { global.URL.revokeObjectURL(url); }, 500);
+      setStatusMsg('Exported ' + slug + '.json.');
+    };
+
+    var onImportFile = function (e) {
+      var file = e.target && e.target.files && e.target.files[0];
+      if (!file) return;
+      var reader = new global.FileReader();
+      reader.onload = function (ev) {
+        try {
+          var parsed = JSON.parse(String(ev.target.result || '{}'));
+          var dataObj = parsed && parsed.data && parsed.data.squads ? parsed.data : parsed;
+          var label = parsed.listName || parsed.name || file.name.replace(/\.json$/i, '');
+          applyHydrated(hydrateArmyList(dataObj), label);
+        } catch (_) {
+          setStatusMsg('Could not parse JSON file.');
+        }
+      };
+      reader.readAsText(file);
+      e.target.value = '';
+    };
+
+    return html`<div className="step" style=${{ marginTop: '6px' }}>
+      <div className="row" style=${{ alignItems: 'center', borderBottom: 'none', padding: 0 }}>
+        <b className="sans" style=${{ fontSize: '12px' }}>Saved Army Lists (${savedLists.length})</b>
+        <div className="btns" style=${{ margin: 0, gap: '4px' }}>
+          <button type="button" style=${{ fontSize: '11.5px', padding: '2px 8px' }}
+            onClick=${function () { refreshStore(); setIsOpen(function (v) { return !v; }); }}>
+            ${isOpen ? 'Hide Lists \u25b4' : 'Save / Load List \u25be'}
+          </button>
+          <button type="button" disabled=${!hasSquads} style=${{ fontSize: '11.5px', padding: '2px 8px' }}
+            title="Download this army list as a .json file"
+            onClick=${onExportJson}>
+            Export .json
+          </button>
+          <button type="button" style=${{ fontSize: '11.5px', padding: '2px 8px' }}
+            title="Load an army list from a .json file"
+            onClick=${function () { if (fileRef.current) fileRef.current.click(); }}>
+            Import .json
+          </button>
+          <input ref=${fileRef} type="file" accept=".json,application/json" style=${{ display: 'none' }} onChange=${onImportFile}/>
+        </div>
+      </div>
+
+      ${isOpen ? html`<div style=${{ marginTop: '6px', paddingTop: '6px', borderTop: '1px solid var(--line)' }}>
+        <div style=${{ display: 'flex', gap: '5px', alignItems: 'center', marginBottom: '6px' }}>
+          <input type="text"
+            placeholder=${(fac.name || 'Army') + ' ' + pts + 'pts list name\u2026'}
+            value=${listName}
+            style=${{ flex: 1, padding: '3px 7px', fontSize: '12px' }}
+            onChange=${function (e) { setListName(e.target.value); }}
+            onKeyDown=${function (e) { if (e.key === 'Enter' && hasSquads) { e.preventDefault(); onSaveSlot(); } }}/>
+          <button type="button" className=${hasSquads ? 'go' : ''} disabled=${!hasSquads}
+            style=${{ fontSize: '12px', padding: '3px 9px', whiteSpace: 'nowrap' }}
+            onClick=${onSaveSlot}>
+            Save Current (${pts} pts)
+          </button>
+        </div>
+
+        ${savedLists.length
+          ? html`<div style=${{ maxHeight: '175px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '3px' }}>
+              ${savedLists.map(function (entry) {
+                var d = entry.data || {};
+                var sqCnt = Array.isArray(d.squads) ? d.squads.length : 0;
+                return html`<div key=${entry.id} className="row" style=${{ fontSize: '12px', padding: '3px 4px' }}>
+                  <span style=${{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+                    <b>${entry.name}</b>
+                    <small className="mute"> · ${d.factionName || d.f} · ${d.pointsTotal || 0} pts · ${sqCnt} unit${sqCnt === 1 ? '' : 's'}</small>
+                  </span>
+                  <span className="btns" style=${{ margin: 0, gap: '3px', flexShrink: 0 }}>
+                    <button type="button" className="go" style=${{ fontSize: '11px', padding: '1px 7px' }}
+                      onClick=${function () { applyHydrated(hydrateArmyList(d), entry.name); }}>
+                      Load
+                    </button>
+                    <button type="button" style=${{ fontSize: '11px', padding: '1px 6px' }}
+                      title="Delete saved list"
+                      onClick=${function () { onDeleteSlot(entry.id, entry.name); }}>
+                      ✕
+                    </button>
+                  </span>
+                </div>`;
+              })}
+            </div>`
+          : html`<small className="mute">No saved lists in browser yet. Build an army and click Save Current, or Import a .json file.</small>`}
+      </div>` : null}
+
+      ${statusMsg ? html`<small className="ok" style=${{ display: 'block', marginTop: '4px' }}>${statusMsg}</small>` : null}
+    </div>`;
+  }
+
   /* ---- Super-Faction Alliance Grouping & Accordion Picker (Chaos / Imperium [with Space Marines Sub-Accordion] / Xenos) ---- */
 
   var FACTION_ALLIANCES = [
@@ -876,6 +1174,8 @@
             : (sideHasPreset ? 'Curated tournament preset available for this style.' : 'Procedural auto-builder will match this playstyle\u2019s detachments & roles.')}
         </small>
       </div>` : null}
+
+      <${ArmyListStorageBox} key=${'als-' + p} p=${p} side=${a} fac=${fac} pts=${t} cfg=${cfg} actions=${actions} />
 
       ${effF === 'deathguard' ? html`<label>Chosen plague (selected before battle)
         <select value=${a.plague || 'Skullsquirm Blight'} onChange=${function (e) {

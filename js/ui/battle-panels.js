@@ -44,6 +44,12 @@
     if (!fid) return false;
     return fid === 'spacemarines' || !!(WH.smCombined && typeof WH.smCombined.isChapter === 'function' && WH.smCombined.isChapter(fid));
   }
+  function isSororitasFid(fid) { return /^(sororitas|adeptasororitas|adepta_sororitas|sisters)$/i.test(String(fid || '')); }
+  function isAdmechFid(fid) { return /^(admech|adeptusmechanicus|adeptus_mechanicus)$/i.test(String(fid || '')); }
+  function isNecronsFid(fid) { return /^necrons$/i.test(String(fid || '')); }
+  function isThousandSonsFid(fid) { return /^(thousandsons|thousand_sons)$/i.test(String(fid || '')); }
+  function isEmperorsChildrenFid(fid) { return /^(emperorschildren|emperors_children)$/i.test(String(fid || '')); }
+  function isIgFid(fid) { return /^(ig|astramilitarum|astra_militarum)$/i.test(String(fid || '')); }
   function transportSlotsForUnit(cargoU, trU, ctx) {
     if (!cargoU) return 0;
     var R = WH.rules || {};
@@ -2078,6 +2084,11 @@
         ${arm[idx] && arm[idx].f === 'chaosknights' ? html`<span className="chip y" style=${{ padding: '2px 7px', fontWeight: 700 }}>Dread ${9 + ((ckDefaultDreadsFor(arm[idx], bt.round).dominion) ? 3 : 0)}"</span>` : null}
         ${arm[idx] && arm[idx].f === 'votann' ? html`<span className="chip y" style=${{ padding: '2px 7px', fontWeight: 700 }}>YP ${arm[idx].yp || 0} (${lovStanceOf(arm[idx]) === 'fortify' ? 'Fortify' : 'Hostile'})</span>` : null}
         ${arm[idx] && isSmChapter(arm[idx].f) ? html`<span className="chip y" style=${{ padding: '2px 7px', fontWeight: 700 }}>${arm[idx].smDoctrineRound === bt.round && arm[idx].smDoctrine ? arm[idx].smDoctrine.toUpperCase() : 'Doctrines'}</span>` : null}
+        ${arm[idx] && isThousandSonsFid(arm[idx].f) ? html`<span className="chip y" style=${{ padding: '2px 7px', fontWeight: 700 }}>Cabal</span>` : null}
+        ${arm[idx] && isEmperorsChildrenFid(arm[idx].f) ? html`<span className="chip y" style=${{ padding: '2px 7px', fontWeight: 700 }}>${hasDet(arm[idx], 'Coterie of the Conceited') ? ('Pact ' + (arm[idx].ecPactPts != null ? arm[idx].ecPactPts : Math.max(0, (bt.round - 1) * 2))) : 'Thrill Seekers'}</span>` : null}
+        ${arm[idx] && isSororitasFid(arm[idx].f) ? html`<span className="chip y" style=${{ padding: '2px 7px', fontWeight: 700 }}>MD ${(arm[idx].miracleDice || []).length}</span>` : null}
+        ${arm[idx] && isNecronsFid(arm[idx].f) ? html`<span className="chip y" style=${{ padding: '2px 7px', fontWeight: 700 }}>Reanimation</span>` : null}
+        ${arm[idx] && isAdmechFid(arm[idx].f) ? html`<span className="chip y" style=${{ padding: '2px 7px', fontWeight: 700 }}>${arm[idx].doctrinaImperative === 'protector' ? 'Protector' : arm[idx].doctrinaImperative === 'conqueror' ? 'Conqueror' : 'Doctrinas'}</span>` : null}
         <span style=${{ display: 'inline-flex', alignItems: 'center', gap: '4px', flexWrap: 'wrap' }}>
           <small className="mute">Secondaries:</small>
           ${hand.length
@@ -4582,6 +4593,11 @@
       ${humanCmdFac !== 'aeldari' ? aePanel(params, { compact: true }) : null}
       ${humanCmdFac !== 'gsc' ? gscPanel(params, { compact: true }) : null}
       ${!isSmChapter(humanCmdFac) ? smPanel(params, { compact: true }) : null}
+      ${!isThousandSonsFid(humanCmdFac) ? tsPanel(params, { compact: true }) : null}
+      ${!isEmperorsChildrenFid(humanCmdFac) ? ecPanel(params, { compact: true }) : null}
+      ${!isSororitasFid(humanCmdFac) ? sorPanel(params, { compact: true }) : null}
+      ${!isNecronsFid(humanCmdFac) ? necPanel(params, { compact: true }) : null}
+      ${!isAdmechFid(humanCmdFac) ? admPanel(params, { compact: true }) : null}
       ${pounceO(params)}
     </div>`;
   }
@@ -4671,6 +4687,103 @@
     </div>`;
   }
 
+  function clampDropdownEl(el) {
+    if (!el || !el.getBoundingClientRect) return;
+    var vw = global.innerWidth || 1280;
+    var vh = global.innerHeight || 800;
+    var r = el.getBoundingClientRect();
+    var isAbs = el.classList && el.classList.contains('hud-popover');
+    if (isAbs) {
+      if (r.right > vw - 8) {
+        el.style.left = 'auto';
+        el.style.right = '0px';
+      }
+      if (r.left < 8) {
+        el.style.right = 'auto';
+        el.style.left = '0px';
+      }
+      el.style.maxWidth = Math.max(240, vw - 20) + 'px';
+    } else if (r.right > vw - 8 || r.left < 8) {
+      el.style.left = '0px';
+      el.style.right = '0px';
+      el.style.width = '100%';
+      el.style.maxWidth = Math.max(220, vw - 24) + 'px';
+    }
+    var r2 = el.getBoundingClientRect();
+    var spaceBelow = vh - r2.top - 12;
+    el.style.maxHeight = (spaceBelow < 180 ? Math.max(150, spaceBelow) : Math.min(360, spaceBelow)) + 'px';
+    el.style.overflowY = 'auto';
+  }
+
+  function SmartStancePicker(props) {
+    var useState = global.React.useState;
+    var _op = useState(false), isOpen = _op[0], setIsOpen = _op[1];
+    var unit = props.unit;
+    var KT = props.KT || {};
+    var onPick = props.onPick;
+    var curKey = unit.kt || '';
+    var curEntry = curKey && KT[curKey] ? KT[curKey] : null;
+
+    return html`<div className="step" style=${{ margin: '5px 0', padding: '5px 8px', position: 'relative' }}>
+      <div className="row" style=${{ borderBottom: 'none', padding: 0, alignItems: 'center' }}>
+        <b style=${{ fontSize: '12.5px', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>${unit.label}</b>
+        <button
+          type="button"
+          aria-expanded=${isOpen}
+          className=${curEntry ? 'go' : ''}
+          style=${{ fontSize: '12px', padding: '3px 8px', maxWidth: '175px', flexShrink: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}
+          onClick=${function () { setIsOpen(function (v) { return !v; }); }}>
+          ${curEntry ? (curEntry[0] + ' \u25be') : 'Choose Ka\u2019tah \u25be'}
+        </button>
+      </div>
+      ${curEntry && !isOpen ? html`<small className="ok" style=${{ display: 'block', marginTop: '3px', lineHeight: 1.3, whiteSpace: 'normal' }}>
+        <b>${curEntry[0]}:</b> ${curEntry[1]}
+      </small>` : null}
+      ${isOpen ? html`<div
+        ref=${clampDropdownEl}
+        style=${{
+          marginTop: '6px',
+          border: '1px solid var(--ink)',
+          borderRadius: '5px',
+          background: 'var(--panel)',
+          padding: '4px',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '3px',
+          width: '100%',
+          boxSizing: 'border-box'
+        }}>
+        <button
+          type="button"
+          className=${'u' + (!curKey ? ' go' : '')}
+          style=${{ margin: 0, whiteSpace: 'normal', fontSize: '12px', padding: '4px 7px' }}
+          onClick=${function () { setIsOpen(false); onPick(''); }}>
+          (No stance)
+        </button>
+        ${Object.entries(KT).map(function (entry) {
+          var k = entry[0], pair = entry[1];
+          var active = curKey === k;
+          return html`<button
+            key=${k}
+            type="button"
+            className=${'u' + (active ? ' go' : '')}
+            style=${{
+              margin: 0,
+              whiteSpace: 'normal',
+              wordBreak: 'break-word',
+              lineHeight: 1.3,
+              padding: '5px 7px',
+              textAlign: 'left'
+            }}
+            onClick=${function () { setIsOpen(false); onPick(k); }}>
+            <b>${active ? '\u2714 ' : ''}${pair[0]}</b><br/>
+            <small className=${active ? '' : 'mute'} style=${{ display: 'block', whiteSpace: 'normal' }}>${pair[1]}</small>
+          </button>`;
+        })}
+      </div>` : null}
+    </div>`;
+  }
+
   function ktPanel(params) {
     var p = unpack(params);
     var state = p.state, ctx = p.ctx, actions = p.actions;
@@ -4681,21 +4794,633 @@
       return x.p === ap && x.status === 'placed' && !/Vehicle/.test(x.kw || '') && (x.models || []).length;
     });
 
+    var applyAll = function (k) {
+      if (actions.setKt) {
+        L.forEach(function (x) { actions.setKt(x, k); });
+      } else {
+        L.forEach(function (x) { x.kt = k; });
+        forcePanelRefresh(state, ctx, actions, pl(ap) + ' adopts ' + ((KT[k] && KT[k][0]) || 'stance') + ' across all Custodes units.');
+      }
+    };
+
     return html`<div>
       <h3>Martial Ka\u2019tah</h3>
       <p className="mute">Each non-Vehicle Adeptus Custodes unit may adopt one stance until your next Command Phase.</p>
+      ${L.length > 1 ? html`<div style=${{ marginBottom: '6px' }}>
+        <small className="mute sans" style=${{ display: 'block', marginBottom: '3px', fontWeight: 700 }}>Apply stance to all (${L.length}):</small>
+        <div className="btns" style=${{ margin: 0, gap: '4px', flexWrap: 'wrap' }}>
+          ${Object.entries(KT).map(function (entry) {
+            return html`<button key=${'all_' + entry[0]} type="button"
+              style=${{ fontSize: '11px', padding: '2px 6px' }}
+              title=${entry[1][0] + ': ' + entry[1][1]}
+              onClick=${function () { applyAll(entry[0]); }}>
+              All ${entry[1][0]}
+            </button>`;
+          })}
+        </div>
+      </div>` : null}
       ${L.length
         ? L.map(function (x) {
-            return html`<label key=${x.id}>${x.label}
-              <select value=${x.kt || ''} onChange=${function (e) { if (actions.setKt) actions.setKt(x, e.target.value); }}>
-                <option value="">(no stance)</option>
-                ${Object.entries(KT).map(function (entry) {
-                  return html`<option key=${entry[0]} value=${entry[0]}>${entry[1][0]}: ${entry[1][1]}</option>`;
-                })}
-              </select>
-            </label>`;
+            return html`<${SmartStancePicker}
+              key=${x.id}
+              unit=${x}
+              KT=${KT}
+              onPick=${function (val) {
+                if (actions.setKt) actions.setKt(x, val);
+                else { x.kt = val; forcePanelRefresh(state, ctx, actions, x.label + ' adopts ' + ((KT[val] && KT[val][0]) || 'no stance') + '.'); }
+              }} />`;
           })
         : html`<p className="mute">No Custodes unit on the table.</p>`}
+    </div>`;
+  }
+
+  function returnBodyguardModelsLocal(u, maxCount, curT, state, ctx) {
+    if (!u || !(maxCount > 0)) return 0;
+    var R0 = WH.rules || {}, G0 = WH.geometry || {};
+    var missing = Math.max(0, bgStartOf(u) - bgAliveOf(u));
+    var want = Math.min(maxCount, missing);
+    if (!want) return 0;
+    var refM = (u.models || []).find(function (m) { return !m.ld; }) || (u.models && u.models[0]);
+    if (!refM) return 0;
+    var r0 = (G0.rOf ? G0.rOf(refM) : refM.r) || 0.63;
+    var B0 = (ctx && ctx.board) || (state && state.board) || { W: 44, H: 44 };
+    var T0 = normTerrain(ctx);
+    var units = (ctx && ctx.units) || (state && state.units) || [];
+    var all0 = getAllModels(ctx, units).slice();
+    var wMax = R0.Wof ? R0.Wof(u, 0) : 1;
+    var added = [];
+
+    for (var k = 0; k < want; k++) {
+      var spot = null;
+      for (var dIdx = 0; dIdx < 4 && !spot; dIdx++) {
+        var distTry = r0 * 2 + 0.16 + dIdx * 0.42;
+        for (var ang = 0; ang < 360 && !spot; ang += 24) {
+          var rad = (ang + k * 36) * Math.PI / 180;
+          var cand = { x: refM.x + Math.cos(rad) * distTry, y: refM.y + Math.sin(rad) * distTry, r: r0 };
+          if (cand.x <= r0 || cand.x >= B0.W - r0 || cand.y <= r0 || cand.y >= B0.H - r0) continue;
+          if (G0.hitW && G0.hitW(cand, cand, r0, T0)) continue;
+          if (all0.some(function (o) { return o.placed !== false && G0.ovl && G0.ovl(o, cand); })) continue;
+          if (all0.some(function (o) { return o.placed !== false && o.p !== u.p && G0.inER && G0.inER(o, cand); })) continue;
+          spot = cand;
+        }
+      }
+      if (!spot) {
+        spot = {
+          x: Math.min(B0.W - r0, Math.max(r0, refM.x + (k + 1) * r0 * 2.05)),
+          y: Math.min(B0.H - r0, Math.max(r0, refM.y)),
+          r: r0
+        };
+      }
+      var rev = Object.assign({}, refM, {
+        id: u.id + '-rev' + curT + '_' + k + '_' + Math.floor(Math.random() * 999),
+        n: u.name + ' (Returned)',
+        ld: false,
+        placed: true,
+        x: Math.round(spot.x * 100) / 100,
+        y: Math.round(spot.y * 100) / 100,
+        w: wMax,
+        mx: wMax
+      });
+      added.push(rev);
+      all0.push(Object.assign({}, rev, { p: u.p }));
+    }
+    if (added.length) u.models = (u.models || []).concat(added);
+    return added.length;
+  }
+
+  function applyDirectMortalWoundsLocal(targetUnit, rawMw, isPsychic, ctx) {
+    if (!targetUnit || !(rawMw > 0) || !(targetUnit.models && targetUnit.models.length)) return 0;
+    var R0 = WH.rules || {};
+    if (R0.applyDamagePackets11e) {
+      var res = R0.applyDamagePackets11e(targetUnit.models, [{ dmg: rawMw, isMW: true, cap1: false }], function (tm) {
+        return R0.fnpOf ? R0.fnpOf(targetUnit, true, ctx, { model: tm, isPsychic: !!isPsychic }) : null;
+      });
+      if (res.models.length) {
+        var upd = R0.rv ? R0.rv(targetUnit, res.models) : Object.assign({}, targetUnit, { models: res.models });
+        Object.assign(targetUnit, upd);
+      } else {
+        targetUnit.models = [];
+        targetUnit.status = 'destroyed';
+      }
+      return res.lostWounds;
+    }
+    return 0;
+  }
+
+  /* ---- Interactive Phase Panels: Thousand Sons, Emperor's Children, Sororitas, Necrons & AdMech ---- */
+
+  function tsPanel(params, opts) {
+    var o = opts || {};
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {}, M = WH.mapsAPI || {};
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var units = ctx.units || state.units || [];
+    var btTs = getBT(state, ctx), ap = getAP(state, ctx), phase = getPhase(state, ctx);
+    var curT = getTNo(state, ctx), ai = !!state.ai, compact = !!o.compact;
+
+    var pIdx = o.playerIdx != null
+      ? o.playerIdx
+      : ((arm[ap] && isThousandSonsFid(arm[ap].f) && !(ai && ap === 1))
+          ? ap
+          : ([0, 1].find(function (idx) { return arm[idx] && isThousandSonsFid(arm[idx].f) && !(ai && idx === 1); })));
+    if (pIdx == null || !arm[pIdx] || !isThousandSonsFid(arm[pIdx].f)) return null;
+
+    var sideTs = arm[pIdx];
+    var myPlaced = units.filter(function (u) { return u && u.p === pIdx && u.status === 'placed' && (u.models || []).length; });
+    var psykers = myPlaced.filter(function (u) { return !u.bs && /Psyker/i.test(u.kw || ''); });
+    var hasMutalith = myPlaced.some(function (u) { return u.name === 'Mutalith Vortex Beast'; });
+    var ritualRange = hasMutalith ? 36 : 18;
+    var enemies = units.filter(function (u) { return u && u.p !== pIdx && u.status === 'placed' && (u.models || []).length; });
+
+    var exaltedRubrics = myPlaced.filter(function (u) {
+      return u.name === 'Rubric Marines' && u.ldr === 'Exalted Sorcerer' &&
+        u.rebindTurn !== curT && bgAliveOf(u) < bgStartOf(u);
+    });
+    var objs = normTerrain(ctx).obj || [];
+    var tzaangorsOnObj = myPlaced.filter(function (u) {
+      if (u.name !== 'Tzaangors' || u.relicTurn === curT || u.bs) return false;
+      return objs.some(function (ob) {
+        return (u.models || []).some(function (m) {
+          return m.placed !== false && (M.objIn ? M.objIn(m, ob, normTerrain(ctx)) : Math.hypot(m.x - ob.x, m.y - ob.y) <= 3.2);
+        });
+      });
+    });
+
+    var canDoombolt = (phase === 'Command' || phase === 'Shooting') && ap === pIdx && sideTs.doomboltRound !== btTs.round && psykers.length > 0;
+    var doomTargets = canDoombolt ? enemies.filter(function (eu) {
+      return psykers.some(function (pu) { return !R.edU || R.edU(pu, eu, ctx) <= ritualRange + 1e-9; });
+    }) : [];
+
+    var canSurge = phase === 'Shooting' && ap === pIdx && sideTs.surgeRound !== btTs.round && psykers.length > 0;
+    var unengUnits = canSurge ? myPlaced.filter(function (mu) { return !(R.eng && R.eng(mu, ctx)); }) : [];
+
+    return html`<div>
+      <div className="row" style=${{ alignItems: 'center', marginTop: compact ? '6px' : '0' }}>
+        <h3 style=${{ margin: 0 }}>Cabal of Sorcerers (${psykers.length} Psyker${psykers.length === 1 ? '' : 's'})</h3>
+        <span className="chip y" style=${{ padding: '1px 7px', fontWeight: 700 }}>Range ${ritualRange}"</span>
+      </div>
+      ${!compact ? html`<p className="mute" style=${{ margin: '4px 0' }}>
+        <b>Destiny\u2019s Ruin:</b> Thousand Sons Psyker units re-roll Hit rolls of 1. Channel Warpcharge Rituals below (${hasMutalith ? '36" Immaterial Flare active!' : '18" range'}).
+      </p>` : null}
+
+      ${phase === 'Command' && ap === pIdx && exaltedRubrics.map(function (ru) {
+        return html`<div key=${'tsrb_' + ru.id} className="step" style=${{ borderLeftColor: 'var(--ok)', margin: '5px 0' }}>
+          <b>Rebind Rubricae (${ru.label})</b>
+          <button className="u sg" style=${{ fontWeight: 700 }} onClick=${function () {
+            var cnt = returnBodyguardModelsLocal(ru, 1, curT, state, ctx);
+            ru.rebindTurn = curT;
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ': Rebind Rubricae returns ' + cnt + ' destroyed Rubric Marine to ' + ru.label + '!');
+          }}>\u26a1 Return 1 Rubric Marine (${bgAliveOf(ru)}/${bgStartOf(ru)})</button>
+        </div>`;
+      })}
+
+      ${phase === 'Command' && ap === pIdx && tzaangorsOnObj.map(function (tz) {
+        return html`<div key=${'tsrl_' + tz.id} className="step" style=${{ borderLeftColor: 'var(--ok)', margin: '5px 0' }}>
+          <b>Relic Hunters (${tz.label})</b>
+          <button className="u sg" onClick=${function () {
+            var roll = R.r6 ? R.r6() : (1 + Math.floor(Math.random() * 6));
+            tz.relicTurn = curT;
+            if (roll >= 4) gainCpFallback(pIdx, 1, state, ctx, actions);
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ': Relic Hunters (' + tz.label + ') rolled ' + roll + (roll >= 4 ? ' \u2192 +1 CP!' : ' (needed 4+).'));
+          }}>\u26a1 Roll 1D6 on Objective (4+ = +1 CP)</button>
+        </div>`;
+      })}
+
+      ${canDoombolt && doomTargets.length ? html`<div className="step" style=${{ borderLeftColor: 'var(--ok)', margin: '5px 0' }}>
+        <b>Doombolt Ritual (once/round, ${ritualRange}")</b><br/>
+        <small className="mute">Roll 1D6: 2\u20135 inflicts D3 Mortal Wounds; 6 inflicts D3+3 Mortal Wounds.</small>
+        ${doomTargets.map(function (eu) {
+          return html`<button key=${'tsdb_' + eu.id} className="u sg" style=${{ fontWeight: 700 }} onClick=${function () {
+            var roll = R.r6 ? R.r6() : (1 + Math.floor(Math.random() * 6));
+            var rawMw = roll === 1 ? 0 : ((R.rx ? R.rx('D3').t : 2) + (roll === 6 ? 3 : 0));
+            syncArmPatch(state, ctx, pIdx, { doomboltRound: btTs.round });
+            var lost = rawMw > 0 ? applyDirectMortalWoundsLocal(eu, rawMw, true, ctx) : 0;
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' channels Doombolt on ' + eu.label + ': rolled ' + roll + (rawMw > 0 ? (' \u2192 ' + lost + ' Mortal Wound(s)!') : ' (miscast, 0 MW).'));
+          }}>\u26a1 Doombolt \u2192 ${eu.label}</button>`;
+        })}
+      </div>` : null}
+
+      ${canSurge && unengUnits.length ? html`<div className="step" style=${{ margin: '5px 0' }}>
+        <b>Twist of Fate Ritual (once/round, ${ritualRange}")</b><br/>
+        <small className="mute">Shred armour on 1 enemy within ${ritualRange}" (strips Benefit of Cover this phase):</small>
+        ${enemies.filter(function (eu) {
+          return psykers.some(function (pu) { return !R.edU || R.edU(pu, eu, ctx) <= ritualRange + 1e-9; });
+        }).map(function (eu) {
+          return html`<button key=${'tstf_' + eu.id} className="u sg" onClick=${function () {
+            eu.mkd = true;
+            syncArmPatch(state, ctx, pIdx, { surgeRound: btTs.round });
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' channels Twist of Fate on ' + eu.label + ' (Benefit of Cover stripped this phase)!');
+          }}>\u26a1 Twist of Fate \u2192 ${eu.label}</button>`;
+        })}
+      </div>` : null}
+    </div>`;
+  }
+
+  function tsCombat(u, sh, params) {
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    if (!u || !arm[u.p] || !isThousandSonsFid(arm[u.p].f)) return null;
+    var curT = getTNo(state, ctx);
+    var out = [];
+
+    if (sh && hasU(u, 'Exalted Sorcerer on Disc of Tzeentch') && u.discBindTurn !== curT) {
+      var vis18 = visT(u, 18, ctx);
+      if (vis18.length) {
+        out.push(html`<div key="ts_disc" className="step" style=${{ borderLeftColor: 'var(--ok)' }}>
+          <b>Binding Tendrils (${u.label}, 18")</b> <small className="mute">(-2" Move &amp; -2" Charge on target until next turn)</small>
+          ${vis18.map(function (t) {
+            return html`<button key=${'bt_' + t.id} className="u sg" onClick=${function () {
+              u.discBindTurn = curT;
+              t.shakenUntil = curT + 1;
+              forcePanelRefresh(state, ctx, actions, pl(u.p) + ': Binding Tendrils ensnares ' + t.label + ' (-2" Move & -2" Charge)!');
+            }}>\u26a1 Binding Tendrils \u2192 ${t.label}</button>`;
+          })}
+        </div>`);
+      }
+    }
+    return out.length ? html`<div>${out}</div>` : null;
+  }
+
+  function ecPanel(params, opts) {
+    var o = opts || {};
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var units = ctx.units || state.units || [];
+    var btEc = getBT(state, ctx), ap = getAP(state, ctx), phase = getPhase(state, ctx), curT = getTNo(state, ctx);
+    var ai = !!state.ai, compact = !!o.compact;
+
+    var pIdx = o.playerIdx != null
+      ? o.playerIdx
+      : ((arm[ap] && isEmperorsChildrenFid(arm[ap].f) && !(ai && ap === 1))
+          ? ap
+          : ([0, 1].find(function (idx) { return arm[idx] && isEmperorsChildrenFid(arm[idx].f) && !(ai && idx === 1); })));
+    if (pIdx == null || !arm[pIdx] || !isEmperorsChildrenFid(arm[pIdx].f)) return null;
+
+    var sideEc = arm[pIdx];
+    var isCoterie = hasDet(sideEc, 'Coterie of the Conceited');
+    var pactPts = sideEc.ecPactPts != null ? sideEc.ecPactPts : Math.max(0, (btEc.round - 1) * 2);
+    var exultants = phase === 'Fight'
+      ? units.filter(function (u) {
+          return u && u.p === pIdx && u.status === 'placed' && (u.models || []).length && hasU(u, 'Lord Exultant') && !u.euphoricUsed;
+        })
+      : [];
+
+    return html`<div>
+      <div className="row" style=${{ alignItems: 'center', marginTop: compact ? '6px' : '0' }}>
+        <h3 style=${{ margin: 0 }}>Thrill Seekers</h3>
+        <span className="chip y" style=${{ padding: '1px 7px', fontWeight: 700 }}>
+          ${isCoterie ? ('Pact: ' + pactPts) : 'Quicksilver'}
+        </span>
+      </div>
+      ${!compact ? html`<p className="mute" style=${{ margin: '4px 0' }}>
+        <b>Quicksilver Assault:</b> Emperor\u2019s Children units are eligible to Shoot and declare a Charge in a turn in which they Advanced or Fell Back.
+      </p>` : null}
+
+      ${isCoterie ? html`<div className="step" style=${{ margin: '5px 0' }}>
+        <b>Pledges to the Dark Prince (${pactPts} Pact Pts)</b><br/>
+        <small className="mute">
+          1+: Re-roll Hit 1s \u00b7 3+: Re-roll Wound 1s \u00b7 5+: [Sustained Hits 1] \u00b7 7+: 5+ Crit Hits.
+        </small>
+        <div className="btns" style=${{ marginTop: '4px' }}>
+          ${[1, 2, 3].map(function (pledge) {
+            var active = sideEc.ecPledgeRound === btEc.round && sideEc.ecPledge === pledge;
+            return html`<button key=${pledge} className=${active ? 'go' : ''} style=${{ fontSize: '11.5px', padding: '2px 7px' }}
+              onClick=${function () {
+                syncArmPatch(state, ctx, pIdx, { ecPledgeRound: btEc.round, ecPledge: pledge });
+                forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' pledges ' + pledge + ' kill(s) to Slaanesh for Round ' + btEc.round + '!');
+              }}>Pledge ${pledge}</button>`;
+          })}
+          <button className="u sg" style=${{ fontSize: '11.5px', padding: '2px 7px', width: 'auto' }} onClick=${function () {
+            var nextP = pactPts + (sideEc.ecPledge || 1);
+            syncArmPatch(state, ctx, pIdx, { ecPactPts: nextP });
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' fulfils Pledge to the Dark Prince (' + nextP + ' Pact Points)!');
+          }}>\u26a1 Claim Pledge</button>
+        </div>
+      </div>` : null}
+
+      ${exultants.map(function (ex) {
+        return html`<div key=${'ecex_' + ex.id} className="step" style=${{ borderLeftColor: 'var(--ok)', margin: '5px 0' }}>
+          <b>Euphoric Strikes (${ex.label}, once/battle)</b>
+          <button className="u sg" style=${{ fontWeight: 700 }} onClick=${function () {
+            ex.euphoricUsed = true;
+            ex.euphoricTurn = curT;
+            ex.wps = (ex.wps || []).map(function (w) {
+              var isLdrMelee = w.t === 'm' && (!ex.ldr || w.own === 'ld');
+              if (!isLdrMelee) return w;
+              var curA = isNaN(+w.A) ? w.A : String(+w.A + 3);
+              return Object.assign({}, w, { A: curA, AP: (w.AP || 0) - 1 });
+            });
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ': ' + ex.label + ' unleashes Euphoric Strikes (+3 Attacks & +1 AP)!');
+          }}>\u26a1 Activate Euphoric Strikes (+3 A &amp; +1 AP)</button>
+        </div>`;
+      })}
+    </div>`;
+  }
+
+  function ecCombat(u, sh, params) {
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {};
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    if (!u || !arm[u.p] || !isEmperorsChildrenFid(arm[u.p].f)) return null;
+    var curT = getTNo(state, ctx);
+    var out = [];
+
+    if (sh && hasU(u, 'Lord Kakophonist') && u.doomSirenTurn !== curT) {
+      var vis12 = visT(u, 12, ctx);
+      if (vis12.length) {
+        out.push(html`<div key="ec_ds" className="step" style=${{ borderLeftColor: 'var(--ok)' }}>
+          <b>Doom Siren (${u.label}, 12")</b> <small className="mute">(Force Battle-shock test on 1 enemy within 12")</small>
+          ${vis12.map(function (et) {
+            return html`<button key=${'ds_' + et.id} className="u sg" style=${{ fontWeight: 700 }} onClick=${function () {
+              var d1 = R.r6 ? R.r6() : 3, d2 = R.r6 ? R.r6() : 3;
+              var ldNeed = R.Ldn ? R.Ldn(et, ctx) : 6;
+              u.doomSirenTurn = curT;
+              var pass = (d1 + d2) >= ldNeed;
+              if (!pass) et.bs = true;
+              forcePanelRefresh(state, ctx, actions, pl(u.p) + ': Doom Siren (' + u.label + ' \u2192 ' + et.label + ') rolled ' + (d1 + d2) + ' vs Ld ' + ldNeed + '+ (' + (pass ? 'passed' : 'FAILED \u2014 Battle-shocked!') + ')');
+            }}>\u26a1 Doom Siren \u2192 ${et.label}</button>`;
+          })}
+        </div>`);
+      }
+    }
+
+    if (!sh && hasU(u, 'Lord Exultant') && !u.euphoricUsed) {
+      out.push(html`<div key="ec_es" className="btns">
+        <button className="u sg" style=${{ fontWeight: 700 }} onClick=${function () {
+          u.euphoricUsed = true;
+          u.euphoricTurn = curT;
+          u.wps = (u.wps || []).map(function (w) {
+            var isLdrMelee = w.t === 'm' && (!u.ldr || w.own === 'ld');
+            if (!isLdrMelee) return w;
+            var curA = isNaN(+w.A) ? w.A : String(+w.A + 3);
+            return Object.assign({}, w, { A: curA, AP: (w.AP || 0) - 1 });
+          });
+          forcePanelRefresh(state, ctx, actions, pl(u.p) + ': ' + u.label + ' activates Euphoric Strikes (+3 Attacks & +1 AP)!');
+        }}>\u26a1 Euphoric Strikes (once/battle: +3 Attacks &amp; +1 AP)</button>
+      </div>`);
+    }
+    return out.length ? html`<div>${out}</div>` : null;
+  }
+
+  function sorPanel(params, opts) {
+    var o = opts || {};
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {};
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var units = ctx.units || state.units || [];
+    var btSor = getBT(state, ctx), ap = getAP(state, ctx), phase = getPhase(state, ctx), curT = getTNo(state, ctx);
+    var ai = !!state.ai, compact = !!o.compact;
+
+    var pIdx = o.playerIdx != null
+      ? o.playerIdx
+      : ((arm[ap] && isSororitasFid(arm[ap].f) && !(ai && ap === 1))
+          ? ap
+          : ([0, 1].find(function (idx) { return arm[idx] && isSororitasFid(arm[idx].f) && !(ai && idx === 1); })));
+    if (pIdx == null || !arm[pIdx] || !isSororitasFid(arm[pIdx].f)) return null;
+
+    var sideSor = arm[pIdx];
+    var mdPool = Array.isArray(sideSor.miracleDice) ? sideSor.miracleDice.slice() : [];
+    var canRollRoundDie = sideSor.miracleRollRound !== btSor.round;
+    var myPlaced = units.filter(function (u) { return u && u.p === pIdx && u.status === 'placed' && (u.models || []).length; });
+    var unblessed = myPlaced.filter(function (u) { return u.faithTurn !== curT; });
+    var selIdx = sideSor.selMiracleIdx != null ? sideSor.selMiracleIdx : -1;
+    var hospitallers = phase === 'Command' && ap === pIdx
+      ? myPlaced.filter(function (u) { return hasU(u, 'Hospitaller') && u.hospTurn !== curT && (dmgOf(u) > 0 || bgAliveOf(u) < bgStartOf(u)); })
+      : [];
+
+    return html`<div>
+      <div className="row" style=${{ alignItems: 'center', marginTop: compact ? '6px' : '0' }}>
+        <h3 style=${{ margin: 0 }}>Acts of Faith</h3>
+        <span className="chip y" style=${{ padding: '1px 7px', fontWeight: 700 }}>Miracle Dice: ${mdPool.length}</span>
+      </div>
+      ${!compact ? html`<p className="mute" style=${{ margin: '4px 0' }}>
+        Gain 1 Miracle Die each battle round and whenever an Adepta Sororitas unit is destroyed. Click a die in your pool to bless a unit with an Act of Faith!
+      </p>` : null}
+
+      <div className="step" style=${{ borderLeftColor: canRollRoundDie ? 'var(--ok)' : 'var(--ink)', margin: '5px 0' }}>
+        <div className="btns" style=${{ margin: '0 0 5px' }}>
+          ${canRollRoundDie ? html`<button className="go" onClick=${function () {
+            var v = R.r6 ? R.r6() : (1 + Math.floor(Math.random() * 6));
+            syncArmPatch(state, ctx, pIdx, { miracleRollRound: btSor.round, miracleDice: mdPool.concat([v]) });
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' rolls Round ' + btSor.round + ' Miracle Die: [' + v + ']!');
+          }}>\u26a1 Roll Round ${btSor.round} Miracle Die</button>` : null}
+          <button onClick=${function () {
+            var v = R.r6 ? R.r6() : (1 + Math.floor(Math.random() * 6));
+            syncArmPatch(state, ctx, pIdx, { miracleDice: mdPool.concat([v]) });
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' gains Martyrdom Miracle Die: [' + v + ']!');
+          }}>+ Martyr Die (Unit Destroyed)</button>
+        </div>
+
+        ${mdPool.length ? html`<div>
+          <small className="mute" style=${{ display: 'block', marginBottom: '3px' }}>Pool (click a die to spend on an Act of Faith):</small>
+          <div style=${{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginBottom: '4px' }}>
+            ${mdPool.map(function (val, idx) {
+              var active = selIdx === idx;
+              return html`<button key=${idx} type="button"
+                className=${'chip' + (active ? ' y' : '')}
+                style=${{ fontWeight: 700, fontSize: '13px', padding: '2px 9px', cursor: 'pointer', border: active ? '1.5px solid var(--ok)' : undefined }}
+                onClick=${function () {
+                  syncArmPatch(state, ctx, pIdx, { selMiracleIdx: active ? -1 : idx });
+                  forcePanelRefresh(state, ctx, actions);
+                }}>${val}</button>`;
+            })}
+          </div>
+          ${selIdx >= 0 && mdPool[selIdx] != null ? unblessed.map(function (u) {
+            var dieVal = mdPool[selIdx];
+            return html`<button key=${'aof_' + u.id} className="u sg" onClick=${function () {
+              var nextPool = mdPool.slice();
+              nextPool.splice(selIdx, 1);
+              u.faithDie = dieVal;
+              u.faithTurn = curT;
+              syncArmPatch(state, ctx, pIdx, { miracleDice: nextPool, selMiracleIdx: -1 });
+              forcePanelRefresh(state, ctx, actions, pl(pIdx) + ': ' + u.label + ' performs an Act of Faith using Miracle Die [' + dieVal + ']!');
+            }}>\u26a1 Bless ${u.label} with [${dieVal}]</button>`;
+          }) : null}
+        </div>` : html`<small className="mute">No Miracle Dice currently in pool.</small>`}
+      </div>
+
+      ${hospitallers.map(function (hu) {
+        return html`<div key=${'sorh_' + hu.id} className="step" style=${{ borderLeftColor: 'var(--ok)', margin: '5px 0' }}>
+          <b>Medicus Ministorum (${hu.label})</b>
+          <button className="u sg" onClick=${function () {
+            var cnt = returnBodyguardModelsLocal(hu, R.rx ? R.rx('D3').t : 2, curT, state, ctx);
+            hu.hospTurn = curT;
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ': Hospitaller returns ' + cnt + ' model(s) to ' + hu.label + '!');
+          }}>\u26a1 Return up to D3 Bodyguard Models</button>
+        </div>`;
+      })}
+    </div>`;
+  }
+
+  function necPanel(params, opts) {
+    var o = opts || {};
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {};
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var units = ctx.units || state.units || [];
+    var ap = getAP(state, ctx), phase = getPhase(state, ctx), curT = getTNo(state, ctx);
+    var ai = !!state.ai, compact = !!o.compact;
+
+    var pIdx = o.playerIdx != null
+      ? o.playerIdx
+      : ((arm[ap] && isNecronsFid(arm[ap].f) && !(ai && ap === 1))
+          ? ap
+          : ([0, 1].find(function (idx) { return arm[idx] && isNecronsFid(arm[idx].f) && !(ai && idx === 1); })));
+    if (pIdx == null || !arm[pIdx] || !isNecronsFid(arm[pIdx].f)) return null;
+
+    var myPlaced = units.filter(function (u) { return u && u.p === pIdx && u.status === 'placed' && (u.models || []).length; });
+    var reanimators = myPlaced.filter(function (u) { return /Reanimator/i.test(u.name || ''); });
+    var damaged = myPlaced.filter(function (u) {
+      return u.reanimTurn !== curT && (dmgOf(u) > 0 || bgAliveOf(u) < bgStartOf(u));
+    });
+
+    var triggerReanim = function (u, silent) {
+      var nearReanim = reanimators.some(function (ra) { return !R.edU || R.edU(ra, u, ctx) <= 3 + 1e-9; });
+      var roll = (R.rx ? R.rx('D3').t : (1 + Math.floor(Math.random() * 3))) +
+        (nearReanim ? (R.rx ? R.rx('D3').t : (1 + Math.floor(Math.random() * 3))) : 0);
+      var pool = roll;
+      u.reanimTurn = curT;
+      u.models = (u.models || []).map(function (m) {
+        if (pool <= 0) return m;
+        var mx = m.mx != null ? m.mx : (R.Wof ? R.Wof(u, m.j || 0) : 1);
+        var curW = m.w != null ? m.w : mx;
+        if (curW < mx) {
+          var add = Math.min(pool, mx - curW);
+          pool -= add;
+          return Object.assign({}, m, { w: curW + add });
+        }
+        return m;
+      });
+      var wPer = Math.max(1, R.Wof ? R.Wof(u, 0) : 1);
+      var canRevive = Math.floor(pool / wPer);
+      var revived = canRevive > 0 ? returnBodyguardModelsLocal(u, canRevive, curT, state, ctx) : 0;
+      if (!silent) {
+        forcePanelRefresh(
+          state,
+          ctx,
+          actions,
+          pl(pIdx) + ': Reanimation Protocols (' + u.label + ') rolled ' + roll +
+          (nearReanim ? ' (incl. Nanoscarab Reanimation Beam)' : '') +
+          (revived ? (' \u2192 returned ' + revived + ' model(s)!') : ' \u2192 wounds repaired!')
+        );
+      }
+      return roll;
+    };
+
+    return html`<div>
+      <div className="row" style=${{ alignItems: 'center', marginTop: compact ? '6px' : '0' }}>
+        <h3 style=${{ margin: 0 }}>Reanimation Protocols</h3>
+        <span className=${'chip' + (damaged.length ? ' y' : '')} style=${{ padding: '1px 7px', fontWeight: 700 }}>
+          ${damaged.length ? (damaged.length + ' damaged') : 'Full Strength'}
+        </span>
+      </div>
+      ${!compact ? html`<p className="mute" style=${{ margin: '4px 0' }}>
+        In your Command Phase, each damaged Necrons unit activates Reanimation Protocols for <b>D3</b> wounds (+<b>D3</b> within 3" of a Canoptek Reanimator), healing wounded models and reassembling fallen warriors.
+      </p>` : null}
+
+      ${phase === 'Command' && ap === pIdx
+        ? (damaged.length
+            ? html`<div className="step" style=${{ borderLeftColor: 'var(--ok)', margin: '5px 0' }}>
+                ${damaged.length > 1 ? html`<button className="go" style=${{ width: '100%', marginBottom: '5px' }}
+                  onClick=${function () {
+                    damaged.forEach(function (du) { triggerReanim(du, true); });
+                    forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' activates Reanimation Protocols across ' + damaged.length + ' Necrons units!');
+                  }}>\u26a1 Activate All Reanimation Protocols (${damaged.length} units)</button>` : null}
+                ${damaged.map(function (du) {
+                  return html`<button key=${'nec_' + du.id} className="u sg" style=${{ fontWeight: 700 }}
+                    onClick=${function () { triggerReanim(du, false); }}>
+                    \u26a1 Reanimate ${du.label} (${(du.models || []).length}/${du.n} models${dmgOf(du) ? ', ' + dmgOf(du) + 'W lost' : ''})
+                  </button>`;
+                })}
+              </div>`
+            : html`<small className="ok" style=${{ display: 'block', margin: '4px 0' }}>\u2714 All Necrons units on the battlefield are at full strength.</small>`)
+        : html`<small className="mute" style=${{ display: 'block', margin: '4px 0' }}>${damaged.length} unit(s) awaiting Command Phase Reanimation.</small>`}
+    </div>`;
+  }
+
+  function admPanel(params, opts) {
+    var o = opts || {};
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {};
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var units = ctx.units || state.units || [];
+    var btAdm = getBT(state, ctx), ap = getAP(state, ctx), phase = getPhase(state, ctx), curT = getTNo(state, ctx);
+    var ai = !!state.ai, compact = !!o.compact;
+
+    var pIdx = o.playerIdx != null
+      ? o.playerIdx
+      : ((arm[ap] && isAdmechFid(arm[ap].f) && !(ai && ap === 1))
+          ? ap
+          : ([0, 1].find(function (idx) { return arm[idx] && isAdmechFid(arm[idx].f) && !(ai && idx === 1); })));
+    if (pIdx == null || !arm[pIdx] || !isAdmechFid(arm[pIdx].f)) return null;
+
+    var sideAdm = arm[pIdx];
+    var curImp = sideAdm.doctrinaImperative || '';
+    var canPick = phase === 'Command' && ap === pIdx && !(ai && pIdx === 1);
+    var IMPS = [
+      ['protector', 'Protector Imperative', 'Ranged weapons gain [HEAVY] & improve BS by 1; incoming melee attacks suffer -1 to Hit while wholly within your Deployment Zone.'],
+      ['conqueror', 'Conqueror Imperative', 'Ranged weapons gain [ASSAULT] & improve WS by 1; improve AP by 1 when targeting enemies within their Deployment Zone.']
+    ];
+
+    var myPlaced = units.filter(function (u) { return u && u.p === pIdx && u.status === 'placed' && (u.models || []).length; });
+    var enginseers = phase === 'Command' && ap === pIdx
+      ? myPlaced.filter(function (u) { return /Enginseer/i.test(u.ldr || u.name || '') && u.admRepTurn !== curT; })
+      : [];
+
+    return html`<div>
+      <div className="row" style=${{ alignItems: 'center', marginTop: compact ? '6px' : '0' }}>
+        <h3 style=${{ margin: 0 }}>Doctrina Imperatives (R${btAdm.round})</h3>
+        <span className="chip y" style=${{ padding: '1px 7px', fontWeight: 700 }}>
+          ${curImp === 'protector' ? 'Protector' : curImp === 'conqueror' ? 'Conqueror' : 'Select'}
+        </span>
+      </div>
+
+      <div style=${{ display: 'flex', flexDirection: 'column', gap: '4px', marginTop: '5px' }}>
+        ${IMPS.map(function (row) {
+          var k = row[0], title = row[1], desc = row[2];
+          var active = curImp === k;
+          return html`<button key=${k} type="button"
+            disabled=${!canPick && !active}
+            className=${'u' + (active ? ' act sg' : (canPick ? ' sg' : ''))}
+            style=${{ margin: 0, whiteSpace: 'normal', textAlign: 'left', lineHeight: 1.3 }}
+            onClick=${function () {
+              if (!canPick) return;
+              syncArmPatch(state, ctx, pIdx, { doctrinaImperative: k, doctrinaRound: btAdm.round });
+              forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' broadcasts ' + title + ' across the Skitarii battle-sphere!');
+            }}>
+            <b>${active ? '\u2714 ' : ''}${title}</b><br/>
+            <small className=${active ? '' : 'mute'} style=${{ display: 'block', whiteSpace: 'normal' }}>${desc}</small>
+          </button>`;
+        })}
+      </div>
+
+      ${enginseers.map(function (eng) {
+        var nearVeh = myPlaced.filter(function (v) { return /Vehicle/i.test(v.kw || '') && (!R.edU || R.edU(eng, v, ctx) <= 3 + 1e-9); });
+        if (!nearVeh.length) return null;
+        return html`<div key=${'admeng_' + eng.id} className="step" style=${{ borderLeftColor: 'var(--ok)', margin: '5px 0' }}>
+          <b>Omnissiah\u2019s Blessing (${eng.label}, 3")</b>
+          ${nearVeh.map(function (v) {
+            return html`<button key=${v.id} className="u sg" onClick=${function () {
+              var h = R.rx ? R.rx('D3').t : 2;
+              if (v.models && v.models[0]) {
+                var m0 = v.models[0];
+                var mxW = m0.mx != null ? m0.mx : (R.Wof ? R.Wof(v, 0) : 11);
+                var curW = m0.w != null ? m0.w : mxW;
+                v.models = [Object.assign({}, m0, { w: Math.min(mxW, curW + h) })].concat(v.models.slice(1));
+              }
+              eng.admRepTurn = curT;
+              forcePanelRefresh(state, ctx, actions, pl(pIdx) + ': ' + eng.label + ' repairs up to ' + h + 'W on ' + v.label + '!');
+            }}>\u26a1 Repair D3W \u2192 ${v.label}${dmgOf(v) ? ' (' + dmgOf(v) + 'W lost)' : ''}</button>`;
+          })}
+        </div>`;
+      })}
     </div>`;
   }
 
@@ -4910,64 +5635,78 @@
     if (facId === 'aeldari') return aePanel(params, { playerIdx: ap, compact: false });
     if (facId === 'gsc') return gscPanel(params, { playerIdx: ap, compact: false });
     if (isSmChapter(facId)) return smPanel(params, { playerIdx: ap, compact: false });
+    if (isThousandSonsFid(facId)) return tsPanel(params, { playerIdx: ap, compact: false });
+    if (isEmperorsChildrenFid(facId)) return ecPanel(params, { playerIdx: ap, compact: false });
+    if (isSororitasFid(facId)) return sorPanel(params, { playerIdx: ap, compact: false });
+    if (isNecronsFid(facId)) return necPanel(params, { playerIdx: ap, compact: false });
+    if (isAdmechFid(facId)) return admPanel(params, { playerIdx: ap, compact: false });
 
-    // Imperial Guard Voice of Command (supports placed Officers & Officers embarked inside Chimera "Mobile Command Vehicle")
-    var ORD = getOrdTable();
-    var igHooks = R.getFactionHooks ? R.getFactionHooks('ig') : null;
-    var olim = (igHooks && igHooks.orderLimitOf) || function (x) {
-      var n = x.ldr || x.name;
-      return (n === 'Lord Solar Leontus' || n === 'Ursula Creed') ? 3 : n === 'Cadian Castellan' ? 2 : 1;
-    };
-    var vo = state.vo || {};
-    var offs = units.filter(function (x) {
-      if (x.p !== ap || x.bs) return false;
-      if ((x.kw || '').indexOf('Officer') < 0 && x.name !== 'Kasrkin') return false;
-      if (x.status === 'placed' && (x.models || []).length) return true;
-      return x.status === 'embarked' && units.some(function (tr) {
-        return tr.id === x.inT && tr.status === 'placed' && tr.name === 'Chimera';
+    // Astra Militarum (Imperial Guard) ONLY — prevents other factions from falling through into Voice of Command
+    if (isIgFid(facId)) {
+      var ORD = getOrdTable();
+      var igHooks = R.getFactionHooks ? R.getFactionHooks('ig') : null;
+      var olim = (igHooks && igHooks.orderLimitOf) || function (x) {
+        var n = x.ldr || x.name;
+        return (n === 'Lord Solar Leontus' || n === 'Ursula Creed') ? 3 : n === 'Cadian Castellan' ? 2 : 1;
+      };
+      var vo = state.vo || {};
+      var offs = units.filter(function (x) {
+        if (x.p !== ap || x.bs) return false;
+        if ((x.kw || '').indexOf('Officer') < 0 && x.name !== 'Kasrkin') return false;
+        if (x.status === 'placed' && (x.models || []).length) return true;
+        return x.status === 'embarked' && units.some(function (tr) {
+          return tr.id === x.inT && tr.status === 'placed' && tr.name === 'Chimera';
+        });
       });
-    });
-    var tgOf = function (o) {
-      if (!igHooks || !igHooks.validOrderTargets) return [];
-      var origin = o.status === 'embarked' ? units.find(function (tr) { return tr.id === o.inT; }) : o;
-      if (!origin || !(origin.models || []).length) return [];
-      var distFn = function (a, b) { return R.edU(a.id === o.id ? origin : a, b, ctx); };
-      return igHooks.validOrderTargets(Object.assign({}, o, { status: 'placed' }), units, distFn);
-    };
-    var selectedOff = offs.find(function (x) { return x.id === vo.of; });
-    var selectedRange = selectedOff && /^(Tank Commander|Rogal Dorn Commander)$/.test(selectedOff.ldr || selectedOff.name) ? 12 : 6;
+      var tgOf = function (o) {
+        if (!igHooks || !igHooks.validOrderTargets) return [];
+        var origin = o.status === 'embarked' ? units.find(function (tr) { return tr.id === o.inT; }) : o;
+        if (!origin || !(origin.models || []).length) return [];
+        var distFn = function (a, b) { return R.edU(a.id === o.id ? origin : a, b, ctx); };
+        return igHooks.validOrderTargets(Object.assign({}, o, { status: 'placed' }), units, distFn);
+      };
+      var selectedOff = offs.find(function (x) { return x.id === vo.of; });
+      var selectedRange = selectedOff && /^(Tank Commander|Rogal Dorn Commander)$/.test(selectedOff.ldr || selectedOff.name) ? 12 : 6;
 
-    return html`<div>
-      <h3>Voice of Command</h3>
-      ${offs.length
-        ? offs.map(function (x) {
-            var selfOnly = x.name === 'Kasrkin' && !x.ldr;
-            var lim = olim(x, arm[ap]);
-            var inChimera = x.status === 'embarked';
-            return html`<button key=${x.id} className=${'u' + (vo.of === x.id ? ' act' : '')}
-              disabled=${(x.oi || 0) >= lim || (selfOnly && x.so)}
-              onClick=${function () { if (actions.setVo) actions.setVo({ of: x.id }); }}>
-              ${x.label}${inChimera ? ' (in Chimera)' : ''} <small>${selfOnly ? (x.so ? '1/1' : '0/1') + ' self-order' : (x.oi || 0) + '/' + lim + ' orders'}</small>
-            </button>`;
-          })
-        : html`<p className="mute">No Officer on the table.</p>`}
-      ${offs.filter(function (x) { return x.name === 'Kasrkin' && x.ldr && x.status === 'placed'; }).map(function (x) {
-        return html`<button key=${'se' + x.id} className="u" disabled=${x.so}
-          onClick=${function () { if (actions.setVo) actions.setVo({ of: x.id, tg: x.id, self: true }); }}>
-          ${x.label}: Warrior Elite free self-order${x.so ? ' (used)' : ''}
-        </button>`;
-      })}
-      ${selectedOff ? tgOf(selectedOff).map(function (x) {
-        return html`<button key=${x.id} className=${'u' + (vo.tg === x.id ? ' act' : '')}
-          onClick=${function () { if (actions.setVo) actions.setVo(Object.assign({}, vo, { tg: x.id })); }}>
-          Order ${x.label} (within ${selectedRange} Units)${(x.ords || []).length ? ' now: ' + x.ords.map(function (q) { return (ORD[q.k] || q.k).split(' (')[0]; }).join(' + ') : ''}
-        </button>`;
-      }) : null}
-      ${vo.tg ? Object.entries(ORD).map(function (entry) {
-        return html`<button key=${entry[0]} className="u"
-          onClick=${function () { if (actions.issue) actions.issue(entry[0]); }}>${entry[1]}</button>`;
-      }) : null}
-    </div>`;
+      return html`<div>
+        <h3>Voice of Command</h3>
+        ${offs.length
+          ? offs.map(function (x) {
+              var selfOnly = x.name === 'Kasrkin' && !x.ldr;
+              var lim = olim(x, arm[ap]);
+              var inChimera = x.status === 'embarked';
+              return html`<button key=${x.id} className=${'u' + (vo.of === x.id ? ' act' : '')}
+                disabled=${(x.oi || 0) >= lim || (selfOnly && x.so)}
+                onClick=${function () { if (actions.setVo) actions.setVo({ of: x.id }); }}>
+                ${x.label}${inChimera ? ' (in Chimera)' : ''} <small>${selfOnly ? (x.so ? '1/1' : '0/1') + ' self-order' : (x.oi || 0) + '/' + lim + ' orders'}</small>
+              </button>`;
+            })
+          : html`<p className="mute">No Officer on the table.</p>`}
+        ${offs.filter(function (x) { return x.name === 'Kasrkin' && x.ldr && x.status === 'placed'; }).map(function (x) {
+          return html`<button key=${'se' + x.id} className="u" disabled=${x.so}
+            onClick=${function () { if (actions.setVo) actions.setVo({ of: x.id, tg: x.id, self: true }); }}>
+            ${x.label}: Warrior Elite free self-order${x.so ? ' (used)' : ''}
+          </button>`;
+        })}
+        ${selectedOff ? tgOf(selectedOff).map(function (x) {
+          return html`<button key=${x.id} className=${'u' + (vo.tg === x.id ? ' act' : '')}
+            onClick=${function () { if (actions.setVo) actions.setVo(Object.assign({}, vo, { tg: x.id })); }}>
+            Order ${x.label} (within ${selectedRange} Units)${(x.ords || []).length ? ' now: ' + x.ords.map(function (q) { return (ORD[q.k] || q.k).split(' (')[0]; }).join(' + ') : ''}
+          </button>`;
+        }) : null}
+        ${vo.tg ? Object.entries(ORD).map(function (entry) {
+          return html`<button key=${entry[0]} className="u"
+            onClick=${function () { if (actions.issue) actions.issue(entry[0]); }}>${entry[1]}</button>`;
+        }) : null}
+      </div>`;
+    }
+
+    var arDef = (WH.data && WH.data.ARMYRULE && WH.data.ARMYRULE[facId]) ||
+      (WH.factions && WH.factions[facId] && (WH.factions[facId].armyRule || WH.factions[facId].ARMYRULE));
+    return arDef ? html`<div className="step">
+      <b>${arDef.t || arDef.name || 'Army Rule'}</b>
+      ${arDef.d ? html`<br/><small className="mute">${arDef.d}</small>` : null}
+    </div>` : null;
   }
 
   function healCmd(params) {
@@ -5711,6 +6450,34 @@
         </div>`);
       });
 
+    units
+      .filter(function (x) { return x.p === ap && x.status === 'placed' && x.name === 'Mutalith Vortex Beast' && (x.models || []).length; })
+      .forEach(function (x) {
+        out.push(html`<div key=${'mvb_' + x.id} className="step">
+          <b>Immaterial Flare (${x.label})</b> (end of Movement Phase)<br/>
+          ${x.mvbFlareTurn === curT
+            ? html`<small className="mute">Already used this turn.</small>`
+            : html`<button className="u sg" style=${{ fontWeight: 700 }} onClick=${function () {
+                var R0 = WH.rules || {};
+                x.mvbFlareTurn = curT;
+                var notes = [];
+                units.forEach(function (eu) {
+                  if (eu.p === ap || eu.status !== 'placed' || !(eu.models && eu.models.length)) return;
+                  if (R0.edU && R0.edU(x, eu, ctx) > 6 + 1e-9) return;
+                  var roll = R0.r6 ? R0.r6() : (1 + Math.floor(Math.random() * 6));
+                  if (roll >= 3) {
+                    var mw = R0.rx ? R0.rx('D3').t : 2;
+                    var lost = applyDirectMortalWoundsLocal(eu, mw, true, ctx);
+                    notes.push(eu.label + ' rolled ' + roll + ' \u2192 ' + lost + ' MW');
+                  } else {
+                    notes.push(eu.label + ' rolled ' + roll + ' (safe)');
+                  }
+                });
+                forcePanelRefresh(state, ctx, actions, pl(ap) + ' Immaterial Flare (' + x.label + '): ' + (notes.length ? notes.join('; ') : 'no enemy units within 6"') + '.');
+              }}>\u26a1 Immaterial Flare: Roll 1D6 per enemy within 6" (3+ = D3 MW)</button>`}
+        </div>`);
+      });
+
     return out.length ? out : null;
   }
 
@@ -5966,14 +6733,21 @@
                 ${badge(ap, 'Advance roll 1D6', ai)}
                 <div className="btns">
                   ${R.eng(u, ctx)
-                    ? html`<span>
-                        <button onClick=${function () { if (actions.beginMove) actions.beginMove('Fall Back'); }}>
-                          ${u.bs ? 'Desperate Escape Fall Back' : 'Ordered Retreat Fall Back'} (M ${M})
-                        </button>
-                        ${!u.bs ? html`<button onClick=${function () { if (actions.beginMove) actions.beginMove('Fall Back', { desperate: true }); }}>
-                          Desperate Escape (through enemies, Hazard rolls)
-                        </button>` : null}
-                      </span>`
+                    ? (function () {
+                        var fbChk = R.canUnitFallBack11e ? R.canUnitFallBack11e(u, ctx) : { ok: true, why: '' };
+                        var mustDesp = !!u.bs || !!(R.forcesDesperateEscape11e && R.forcesDesperateEscape11e(u, ctx));
+                        if (!fbChk.ok) {
+                          return html`<p className="bad" style=${{ margin: '4px 0' }}><b>Cannot Fall Back:</b> ${fbChk.why}</p>`;
+                        }
+                        return html`<span>
+                          ${!mustDesp ? html`<button onClick=${function () { if (actions.beginMove) actions.beginMove('Fall Back'); }}>
+                            Ordered Retreat Fall Back (M ${M})
+                          </button>` : null}
+                          <button onClick=${function () { if (actions.beginMove) actions.beginMove('Fall Back', { desperate: true }); }}>
+                            Desperate Escape Fall Back (M ${M}, through enemies, Hazard rolls)${mustDesp && !u.bs ? ' — Forced!' : ''}
+                          </button>
+                        </span>`;
+                      })()
                     : html`<span>
                         <button onClick=${function () { if (actions.beginMove) actions.beginMove('Normal'); }}>Normal Move (M ${M})</button>
                         <button onClick=${function () {
@@ -5989,8 +6763,11 @@
                     ? ' (M ' + M + ' + roll ' + mv.adv + (mvMod.advanceBonus ? ' + ' + mvMod.advanceBonus + ' bonus' : '') + ')'
                     : ''}.${mv.type !== 'Normal' && !kos2(u, state, ctx) ? ' This unit cannot shoot or charge this turn.' : ''}
                 </p>
+                ${!mv.locked && Array.isArray(state.badB) && state.badB.length ? html`<p className="bad" style=${{ margin: '4px 0', fontSize: '12px' }}>
+                  <b>Illegal hull position (outlined in red):</b> drag or rotate into clear space before locking in.
+                </p>` : null}
                 <div className="btns">
-                  <button className="go" disabled=${mv.locked} onClick=${function () { if (actions.lockUnit) actions.lockUnit(); }}>Finished Moving Unit</button>
+                  <button className="go" disabled=${mv.locked || (Array.isArray(state.badB) && state.badB.length > 0)} onClick=${function () { if (actions.lockUnit) actions.lockUnit(); }}>Finished Moving Unit</button>
                   <button disabled=${mv.locked} onClick=${function () { if (actions.resetPos) actions.resetPos(); }}>Reset positions</button>
                   ${/Fly/i.test(u.kw || '') && !mv.locked ? html`<button className=${mv.sky ? 'go' : ''}
                     onClick=${function () { if (actions.toggleSky) actions.toggleSky(); }}>
@@ -7202,6 +7979,8 @@
       ${u && (sh ? !u.selectedToShoot : true) ? aeCombat(u, sh, params) : null}
       ${u && (sh ? !u.selectedToShoot : true) ? gscCombat(u, sh, params) : null}
       ${u && (sh ? !u.selectedToShoot : true) ? smCombat(u, sh, params) : null}
+      ${u && (sh ? !u.selectedToShoot : true) ? tsCombat(u, sh, params) : null}
+      ${u && (sh ? !u.selectedToShoot : true) ? ecCombat(u, sh, params) : null}
       ${sh && u && !u.selectedToShoot ? ggPanel(u, params) : null}
       ${!sh && u ? meleeSteps(u, whyF(u), params) : null}
       ${renderShootingDeclaration()}
@@ -7892,7 +8671,7 @@
                   : html`<p className="bad">${cr.msg.map(function (m, i) { return html`<span key=${i}>${m}<br/></span>`; })}Select a red model and click the map to move it.</p>`)
               : null}
             <div className="btns">
-              <button className="go" disabled=${!(full && cr && cr.ok)}
+              <button className="go" disabled=${!(full && cr && cr.ok) || (Array.isArray(state.badB) && state.badB.length > 0)}
                 onClick=${function () { if (actions.finish) actions.finish(au, 'placed', 'deployed'); }}>
                 Confirm unit
               </button>
@@ -8011,7 +8790,7 @@
           </span>
           <span style=${{ flexShrink: 0 }}>${anyReady ? html`<span className="chip y" style=${{ padding: '0 4px', marginRight: '3px' }}>+VP</span>` : null}▾</span>
         </button>
-        ${isOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+        ${isOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
           <h4>${tag(pIdx)} Objectives (${pDeck.mode === 'fixed' ? 'Fixed' : 'Tactical · Deck ' + (pDeck.deck || []).length})</h4>
           <div className="mute sans" style=${{ fontSize: '11px', marginBottom: '6px' }}>
             Round ${Math.min(bt.round, 5)}: ${roundScored}/15 VP · Total Secondary: ${totalSec}/45 VP
@@ -8108,7 +8887,7 @@
               }}>
               CP ${cp[idx]}${readyCp > 0 ? ' ⚡' : ''}${step === 'battle' && !(ai && idx === 1) ? ' ▾' : ''}
             </button>
-            ${cpOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+            ${cpOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
               <h4>${tag(idx)} Command Points (${cp[idx]} CP · ${phase})</h4>
               ${renderInteractiveStratList(params, idx)}
               ${stratHeal(params)}
@@ -8134,7 +8913,7 @@
               }}>
               ${!weRolled ? 'Roll 8D6!' : ('Bless ' + weActCnt + '/2')}${isDaemonkin ? (' · BTP ' + (side.btp || 0) + (wePendKills ? ' ⚡' : '')) : ''}${isWeHuman ? ' ▾' : ''}
             </button>
-            ${weOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+            ${weOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
               ${wePanel(params, { playerIdx: idx, compact: true })}
             </div>` : null}
           </span>` : null}
@@ -8166,7 +8945,7 @@
                 }}>
                 ${side.ikHonoured ? '\u2605 Honoured' : (ikDeedChk.ready ? 'Claim +2 CP \u26a1' : 'Oath')}${bmCnt ? (' \u00b7 BM ' + bmCnt) : ''}${isIkHuman ? ' \u25be' : ''}
               </button>
-              ${ikOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+              ${ikOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
                 ${ikPanel(params, { playerIdx: idx, compact: true })}
               </div>` : null}
             </span>`;
@@ -8200,7 +8979,7 @@
                 }}>
                 Dread ${dCnt} (${auraR}")${ckAlert ? ' \u26a1' : ''}${isCkHuman ? ' \u25be' : ''}
               </button>
-              ${ckOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+              ${ckOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
                 ${ckPanel(params, { playerIdx: idx, compact: true })}
               </div>` : null}
             </span>`;
@@ -8233,7 +9012,7 @@
                 }}>
                 YP ${ypVal} \u00b7 ${stVal === 'fortify' ? 'Fortify' : 'Hostile'}${lovAlert ? ' \u26a1' : ''}${isLovHuman ? ' \u25be' : ''}
               </button>
-              ${lovOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+              ${lovOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
                 ${lovPanel(params, { playerIdx: idx, compact: true })}
               </div>` : null}
             </span>`;
@@ -8265,7 +9044,7 @@
                 }}>
                 Shadow: ${labelZone}${isCdHuman ? ' ▾' : ''}
               </button>
-              ${cdOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+              ${cdOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
                 ${cdPanel(params, { playerIdx: idx, compact: true })}
               </div>` : null}
             </span>`;
@@ -8293,7 +9072,7 @@
                 }}>
                 ${dpLabel}${needFocus ? ' \u26a1' : ''}${isCsmHuman ? ' \u25be' : ''}
               </button>
-              ${csmOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+              ${csmOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
                 ${csmPanel(params, { playerIdx: idx, compact: true })}
               </div>` : null}
             </span>`;
@@ -8317,7 +9096,7 @@
                 }}>
                 BF ${curTok}/${mxT}${isAeHuman ? ' \u25be' : ''}
               </button>
-              ${aeOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+              ${aeOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
                 ${aePanel(params, { playerIdx: idx, compact: true })}
               </div>` : null}
             </span>`;
@@ -8350,7 +9129,7 @@
                 }}>
                 RP ${curRp}${hasDeadCult ? ' \u26a1' : ''}${isGscHuman ? ' \u25be' : ''}
               </button>
-              ${gscOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+              ${gscOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
                 ${gscPanel(params, { playerIdx: idx, compact: true })}
               </div>` : null}
             </span>`;
@@ -8402,8 +9181,87 @@
                 }}>
                 ${smBtnTxt}${smAlert ? ' \u26a1' : ''}${isSmHuman ? ' \u25be' : ''}
               </button>
-              ${smOpen ? html`<div className="hud-popover wide" onClick=${function (e) { e.stopPropagation(); }}>
+              ${smOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
                 ${smPanel(params, { playerIdx: idx, compact: true })}
+              </div>` : null}
+            </span>`;
+          })() : null}
+          ${isThousandSonsFid(side.f) && step === 'battle' ? (function () {
+            var isTsHuman = !(ai && idx === 1);
+            var tsPopId = 'ts' + idx, tsOpen = openPop === tsPopId;
+            var tsAlert = isTsHuman && (phase === 'Command' || phase === 'Shooting') && ap === idx && side.doomboltRound !== bt.round;
+            return html`<span className="hud-pop-wrap" style=${{ display: 'inline-block' }}>
+              <button className=${'chip' + (tsAlert ? ' y' : '')} aria-expanded=${tsOpen}
+                style=${{ padding: '1px 6px', fontWeight: 700, cursor: isTsHuman ? 'pointer' : 'default' }}
+                onClick=${function (e) { e.stopPropagation(); if (isTsHuman) togglePop(tsPopId); }}>
+                Cabal${tsAlert ? ' \u26a1' : ''}${isTsHuman ? ' \u25be' : ''}
+              </button>
+              ${tsOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
+                ${tsPanel(params, { playerIdx: idx, compact: true })}
+              </div>` : null}
+            </span>`;
+          })() : null}
+          ${isEmperorsChildrenFid(side.f) && step === 'battle' ? (function () {
+            var isEcHuman = !(ai && idx === 1);
+            var ecPopId = 'ec' + idx, ecOpen = openPop === ecPopId;
+            var isCot = hasDet(side, 'Coterie of the Conceited');
+            var pPts = side.ecPactPts != null ? side.ecPactPts : Math.max(0, (bt.round - 1) * 2);
+            return html`<span className="hud-pop-wrap" style=${{ display: 'inline-block' }}>
+              <button className=${'chip' + (isCot && pPts > 0 ? ' y' : '')} aria-expanded=${ecOpen}
+                style=${{ padding: '1px 6px', fontWeight: 700, cursor: isEcHuman ? 'pointer' : 'default' }}
+                onClick=${function (e) { e.stopPropagation(); if (isEcHuman) togglePop(ecPopId); }}>
+                ${isCot ? ('Pact ' + pPts) : 'Thrill'}${isEcHuman ? ' \u25be' : ''}
+              </button>
+              ${ecOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
+                ${ecPanel(params, { playerIdx: idx, compact: true })}
+              </div>` : null}
+            </span>`;
+          })() : null}
+          ${isSororitasFid(side.f) && step === 'battle' ? (function () {
+            var isSorHuman = !(ai && idx === 1);
+            var sorPopId = 'sor' + idx, sorOpen = openPop === sorPopId;
+            var mdCnt = (side.miracleDice || []).length;
+            var sorAlert = isSorHuman && (side.miracleRollRound !== bt.round || mdCnt > 0);
+            return html`<span className="hud-pop-wrap" style=${{ display: 'inline-block' }}>
+              <button className=${'chip' + (sorAlert ? ' y' : '')} aria-expanded=${sorOpen}
+                style=${{ padding: '1px 6px', fontWeight: 700, cursor: isSorHuman ? 'pointer' : 'default' }}
+                onClick=${function (e) { e.stopPropagation(); if (isSorHuman) togglePop(sorPopId); }}>
+                MD ${mdCnt}${side.miracleRollRound !== bt.round ? ' \u26a1' : ''}${isSorHuman ? ' \u25be' : ''}
+              </button>
+              ${sorOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
+                ${sorPanel(params, { playerIdx: idx, compact: true })}
+              </div>` : null}
+            </span>`;
+          })() : null}
+          ${isNecronsFid(side.f) && step === 'battle' ? (function () {
+            var isNecHuman = !(ai && idx === 1);
+            var necPopId = 'nec' + idx, necOpen = openPop === necPopId;
+            var dmgCnt = unitsHud.filter(function (u0) { return u0.p === idx && u0.status === 'placed' && u0.reanimTurn !== curT && (dmgOf(u0) > 0 || bgAliveOf(u0) < bgStartOf(u0)); }).length;
+            var necAlert = isNecHuman && phase === 'Command' && ap === idx && dmgCnt > 0;
+            return html`<span className="hud-pop-wrap" style=${{ display: 'inline-block' }}>
+              <button className=${'chip' + (necAlert ? ' y' : '')} aria-expanded=${necOpen}
+                style=${{ padding: '1px 6px', fontWeight: 700, cursor: isNecHuman ? 'pointer' : 'default' }}
+                onClick=${function (e) { e.stopPropagation(); if (isNecHuman) togglePop(necPopId); }}>
+                Reanim${dmgCnt ? (' ' + dmgCnt) : ''}${necAlert ? ' \u26a1' : ''}${isNecHuman ? ' \u25be' : ''}
+              </button>
+              ${necOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
+                ${necPanel(params, { playerIdx: idx, compact: true })}
+              </div>` : null}
+            </span>`;
+          })() : null}
+          ${isAdmechFid(side.f) && step === 'battle' ? (function () {
+            var isAdmHuman = !(ai && idx === 1);
+            var admPopId = 'adm' + idx, admOpen = openPop === admPopId;
+            var impNow = side.doctrinaImperative || '';
+            var admAlert = isAdmHuman && phase === 'Command' && ap === idx && side.doctrinaRound !== bt.round;
+            return html`<span className="hud-pop-wrap" style=${{ display: 'inline-block' }}>
+              <button className=${'chip' + ((impNow || admAlert) ? ' y' : '')} aria-expanded=${admOpen}
+                style=${{ padding: '1px 6px', fontWeight: 700, cursor: isAdmHuman ? 'pointer' : 'default' }}
+                onClick=${function (e) { e.stopPropagation(); if (isAdmHuman) togglePop(admPopId); }}>
+                ${impNow === 'protector' ? 'Protector' : impNow === 'conqueror' ? 'Conqueror' : 'Doctrinas'}${admAlert ? ' \u26a1' : ''}${isAdmHuman ? ' \u25be' : ''}
+              </button>
+              ${admOpen ? html`<div className="hud-popover wide" ref=${clampDropdownEl} onClick=${function (e) { e.stopPropagation(); }}>
+                ${admPanel(params, { playerIdx: idx, compact: true })}
               </div>` : null}
             </span>`;
           })() : null}
@@ -8689,6 +9547,11 @@
     var showAeLeft = activeCmdHumanFac !== 'aeldari';
     var showGscLeft = activeCmdHumanFac !== 'gsc';
     var showSmLeft = !isSmChapter(activeCmdHumanFac);
+    var showTsLeft = !isThousandSonsFid(activeCmdHumanFac);
+    var showEcLeft = !isEmperorsChildrenFid(activeCmdHumanFac);
+    var showSorLeft = !isSororitasFid(activeCmdHumanFac);
+    var showNecLeft = !isNecronsFid(activeCmdHumanFac);
+    var showAdmLeft = !isAdmechFid(activeCmdHumanFac);
 
     return html`<div>
       <div className="row" style=${{ alignItems: 'center', marginBottom: '4px' }}>
@@ -8711,6 +9574,11 @@
       ${showAeLeft ? html`<div style=${{ marginBottom: '6px' }}>${aePanel(params, { compact: true })}</div>` : null}
       ${showGscLeft ? html`<div style=${{ marginBottom: '6px' }}>${gscPanel(params, { compact: true })}</div>` : null}
       ${showSmLeft ? html`<div style=${{ marginBottom: '6px' }}>${smPanel(params, { compact: true })}</div>` : null}
+      ${showTsLeft ? html`<div style=${{ marginBottom: '6px' }}>${tsPanel(params, { compact: true })}</div>` : null}
+      ${showEcLeft ? html`<div style=${{ marginBottom: '6px' }}>${ecPanel(params, { compact: true })}</div>` : null}
+      ${showSorLeft ? html`<div style=${{ marginBottom: '6px' }}>${sorPanel(params, { compact: true })}</div>` : null}
+      ${showNecLeft ? html`<div style=${{ marginBottom: '6px' }}>${necPanel(params, { compact: true })}</div>` : null}
+      ${showAdmLeft ? html`<div style=${{ marginBottom: '6px' }}>${admPanel(params, { compact: true })}</div>` : null}
 
       ${renderInteractiveStratList(params, ai ? 0 : null)}
 
@@ -8791,6 +9659,13 @@
     gscCombat: gscCombat,
     smPanel: smPanel,
     smCombat: smCombat,
+    tsPanel: tsPanel,
+    tsCombat: tsCombat,
+    ecPanel: ecPanel,
+    ecCombat: ecCombat,
+    sorPanel: sorPanel,
+    necPanel: necPanel,
+    admPanel: admPanel,
     pounceO: pounceO,
     cmdPanel: cmdPanel,
     armyPanel: armyPanel,

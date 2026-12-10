@@ -5145,4 +5145,549 @@
     }
   });
 
+
+  /* ============================================================================
+   * 25–33. CURATED TOURNAMENT PRESETS FOR REMAINING 9 FACTIONS (500 / 1000 / 2000)
+   * ============================================================================ */
+
+  R.registerFactionRules('worldeaters', {
+    battlelineGrants: [
+      { det: 'Cult of Blood', match: /^(Jakhals|Goremongers)$/ }
+    ],
+    standaloneUnits: [
+      'Angron', 'Lord Invocatus', 'Daemon Prince of Khorne',
+      'Daemon Prince of Khorne with Wings', 'Khorne Lord of Skulls'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Khorne Berzerkers') {
+        var specBz = {};
+        if (hasMdOpt(A, 'Khornate eviscerator')) specBz['Khornate eviscerator'] = mult;
+        if (hasMdOpt(A, 'Plasma pistol')) specBz['Plasma pistol'] = mult;
+        return { spec: specBz };
+      }
+      if (u.name === 'Forgefiend' && ctx.preferAT) {
+        return { loadout: hasSqOpt(A, '3x Ectoplasma cannons & Forgefiend jaws') };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('worldeaters', 'berzerker-warband', {
+    'berzerker-warband': {
+      label: 'Relentless Rage Stampede (Berzerker Warband)',
+      dets: ['Berzerker Warband', 'Vessels of Wrath'],
+      priority: ['Angron', 'Kh\u00e2rn the Betrayer', 'Lord Invocatus', 'Slaughterbound', 'Khorne Berzerkers', 'Exalted Eightbound', 'Eightbound', 'Chaos Rhino', 'Maulerfiend', 'Goremongers', 'Jakhals'],
+      wargear: {
+        'Khorne Berzerkers': { spec: { 'Khornate eviscerator': 1, 'Plasma pistol': 1 } },
+        'Forgefiend': { loadout: '3x Ectoplasma cannons & Forgefiend jaws' }
+      },
+      tiers: {
+        500: [
+          { name: 'Khorne Berzerkers', lead: 'Kh\u00e2rn the Betrayer', transport: 'Chaos Rhino' },
+          'Eightbound',
+          'Jakhals'
+        ],
+        1000: [
+          { name: 'Khorne Berzerkers', mult: 2, lead: 'Kh\u00e2rn the Betrayer', transport: 'Chaos Rhino' },
+          { name: 'Lord Invocatus', solo: true },
+          'Exalted Eightbound',
+          'Eightbound',
+          'Maulerfiend',
+          'Jakhals'
+        ],
+        2000: [
+          { name: 'Angron', solo: true },
+          { name: 'Khorne Berzerkers', mult: 2, lead: 'Kh\u00e2rn the Betrayer', transport: 'Chaos Rhino' },
+          { name: 'Exalted Eightbound', mult: 2, lead: 'Slaughterbound' },
+          { name: 'Lord Invocatus', solo: true },
+          'Eightbound',
+          'Eightbound',
+          'Maulerfiend',
+          'Forgefiend',
+          'Goremongers',
+          'Jakhals'
+        ]
+      }
+    },
+    'goretrack-onslaught': {
+      label: 'Armoured Goretrack Rush (Goretrack Onslaught & Brazen Engines)',
+      dets: ['Goretrack Onslaught', 'Brazen Engines'],
+      priority: ['Kh\u00e2rn the Betrayer', 'Master of Executions', 'Lord Invocatus', 'Khorne Berzerkers', 'Chaos Rhino', 'Chaos Land Raider', 'Exalted Eightbound', 'Forgefiend', 'Maulerfiend', 'Jakhals'],
+      tiers: {
+        500: [
+          { name: 'Khorne Berzerkers', lead: 'Master of Executions', transport: 'Chaos Rhino' },
+          'Exalted Eightbound',
+          'Jakhals'
+        ],
+        1000: [
+          { name: 'Khorne Berzerkers', mult: 2, lead: 'Kh\u00e2rn the Betrayer', transport: 'Chaos Rhino' },
+          { name: 'Khorne Berzerkers', lead: 'Master of Executions', transport: 'Chaos Rhino' },
+          'Exalted Eightbound',
+          'Maulerfiend',
+          'Jakhals'
+        ],
+        2000: [
+          { name: 'Angron', solo: true },
+          { name: 'Khorne Berzerkers', mult: 2, lead: 'Kh\u00e2rn the Betrayer', transport: 'Chaos Rhino' },
+          { name: 'Khorne Berzerkers', mult: 2, lead: 'Master of Executions', transport: 'Chaos Rhino' },
+          { name: 'Exalted Eightbound', mult: 2, transport: 'Chaos Land Raider' },
+          'Forgefiend',
+          'Maulerfiend',
+          'Goremongers',
+          'Jakhals'
+        ]
+      }
+    },
+    'khorne-daemonkin': {
+      label: 'Blood Tithe Daemonkin Host (Khorne Daemonkin)',
+      dets: ['Khorne Daemonkin', 'Brazen Engines'],
+      priority: ['Angron', 'Bloodthirster', 'Skarbrand', 'Slaughterbound', 'Exalted Eightbound', 'Eightbound', 'Bloodletters', 'Bloodcrushers', 'Flesh Hounds', 'Jakhals'],
+      tiers: {
+        500: [
+          { name: 'Exalted Eightbound', lead: 'Slaughterbound' },
+          'Bloodletters',
+          'Flesh Hounds',
+          'Jakhals'
+        ],
+        1000: [
+          { name: 'Bloodthirster', solo: true },
+          { name: 'Exalted Eightbound', lead: 'Slaughterbound' },
+          'Bloodletters',
+          'Bloodcrushers',
+          'Flesh Hounds',
+          'Jakhals'
+        ],
+        2000: [
+          { name: 'Angron', solo: true },
+          { name: 'Bloodthirster', solo: true },
+          { name: 'Exalted Eightbound', mult: 2, lead: 'Slaughterbound' },
+          'Eightbound',
+          'Bloodletters',
+          { name: 'Bloodcrushers', mult: 2 },
+          'Flesh Hounds',
+          'Flesh Hounds',
+          'Jakhals'
+        ]
+      }
+    }
+  });
+
+  R.registerFactionRules('thousandsons', {
+    standaloneUnits: [
+      'Magnus the Red', 'Thousand Sons Daemon Prince',
+      'Thousand Sons Daemon Prince with Wings', 'Mutalith Vortex Beast'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Rubric Marines') {
+        return {
+          loadout: hasSqOpt(A, 'Warpflamers (12" Torrent Ignores Cover)'),
+          spec: hasMdOpt(A, 'Soulreaper cannon') ? { 'Soulreaper cannon': mult } : {}
+        };
+      }
+      if (u.name === 'Scarab Occult Terminators') {
+        var specSot = {};
+        if (hasMdOpt(A, 'Soulreaper cannon')) specSot['Soulreaper cannon'] = mult;
+        if (hasMdOpt(A, 'Hellfyre missile rack')) specSot['Hellfyre missile rack'] = mult;
+        return { spec: specSot };
+      }
+      if (u.name === 'Tzaangor Enlightened') {
+        return { loadout: hasSqOpt(A, 'Fatecaster greatbows (30" Precision Lethal Hits)') };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('thousandsons', 'grand-coven', {
+    'grand-coven': {
+      label: 'Cabalistic Midboard Sorcery (Grand Coven / Hexwarp Thrallband)',
+      dets: ['Grand Coven'],
+      priority: ['Magnus the Red', 'Ahriman', 'Infernal Master', 'Exalted Sorcerer', 'Rubric Marines', 'Scarab Occult Terminators', 'Mutalith Vortex Beast', 'Thousand Sons Rhino', 'Sekhetar Robots', 'Tzaangor Enlightened', 'Tzaangors'],
+      tiers: {
+        500: [
+          { name: 'Rubric Marines', lead: 'Infernal Master' },
+          'Rubric Marines',
+          'Sekhetar Robots',
+          'Tzaangors'
+        ],
+        1000: [
+          { name: 'Rubric Marines', lead: 'Ahriman', transport: 'Thousand Sons Rhino' },
+          { name: 'Rubric Marines', lead: 'Infernal Master' },
+          'Scarab Occult Terminators',
+          'Mutalith Vortex Beast',
+          'Tzaangors'
+        ],
+        2000: [
+          { name: 'Magnus the Red', solo: true },
+          { name: 'Rubric Marines', mult: 2, lead: 'Ahriman', transport: 'Thousand Sons Rhino' },
+          { name: 'Rubric Marines', lead: 'Infernal Master' },
+          { name: 'Rubric Marines', lead: 'Exalted Sorcerer' },
+          { name: 'Scarab Occult Terminators', mult: 2, lead: 'Thousand Sons Sorcerer in Terminator Armour' },
+          'Mutalith Vortex Beast',
+          'Sekhetar Robots',
+          'Tzaangor Enlightened',
+          'Tzaangors'
+        ]
+      }
+    },
+    'rubricae-warpforge': {
+      label: 'Immovable Rubricae & Warpforged Engines (Rubricae Phalanx / Warpforged Cabal)',
+      dets: ['Rubricae Phalanx', 'Warpmeld Pact'],
+      priority: ['Infernal Master', 'Exalted Sorcerer', 'Thousand Sons Sorcerer in Terminator Armour', 'Rubric Marines', 'Scarab Occult Terminators', 'Thousand Sons Forgefiend', 'Mutalith Vortex Beast', 'Thousand Sons Rhino', 'Sekhetar Robots', 'Tzaangors'],
+      tiers: {
+        500: [
+          { name: 'Rubric Marines', lead: 'Exalted Sorcerer' },
+          'Thousand Sons Forgefiend',
+          'Tzaangors'
+        ],
+        1000: [
+          { name: 'Rubric Marines', lead: 'Exalted Sorcerer', transport: 'Thousand Sons Rhino' },
+          'Scarab Occult Terminators',
+          'Thousand Sons Forgefiend',
+          'Mutalith Vortex Beast',
+          'Tzaangors'
+        ],
+        2000: [
+          { name: 'Magnus the Red', solo: true },
+          { name: 'Rubric Marines', mult: 2, lead: 'Exalted Sorcerer', transport: 'Thousand Sons Rhino' },
+          { name: 'Rubric Marines', lead: 'Infernal Master' },
+          { name: 'Scarab Occult Terminators', mult: 2, lead: 'Thousand Sons Sorcerer in Terminator Armour' },
+          'Thousand Sons Forgefiend',
+          'Thousand Sons Forgefiend',
+          'Mutalith Vortex Beast',
+          'Sekhetar Robots',
+          'Tzaangors'
+        ]
+      }
+    },
+    'changehost-warpmeld': {
+      label: 'Scintillating Swarm & Warpmeld Rush (Changehost of Deceit / Warpmeld Pact)',
+      dets: ['Changehost of Deceit'],
+      priority: ['Lord of Change', 'Infernal Master', 'Tzaangor Shaman', 'Rubric Marines', 'Pink Horrors', 'Flamers', 'Screamers', 'Tzaangor Enlightened', 'Mutalith Vortex Beast', 'Tzaangors'],
+      tiers: {
+        500: [
+          { name: 'Rubric Marines', lead: 'Infernal Master' },
+          'Pink Horrors',
+          'Flamers',
+          'Tzaangors'
+        ],
+        1000: [
+          { name: 'Lord of Change', solo: true },
+          { name: 'Rubric Marines', lead: 'Infernal Master' },
+          { name: 'Tzaangor Enlightened', lead: 'Tzaangor Shaman' },
+          'Pink Horrors',
+          'Flamers',
+          'Tzaangors'
+        ],
+        2000: [
+          { name: 'Magnus the Red', solo: true },
+          { name: 'Lord of Change', solo: true },
+          { name: 'Rubric Marines', mult: 2, lead: 'Infernal Master' },
+          { name: 'Tzaangor Enlightened', mult: 2, lead: 'Tzaangor Shaman' },
+          'Pink Horrors',
+          { name: 'Flamers', mult: 2 },
+          { name: 'Screamers', mult: 2 },
+          'Mutalith Vortex Beast',
+          'Tzaangors'
+        ]
+      }
+    }
+  });
+
+  R.registerFactionRules('emperorschildren', {
+    standaloneUnits: [
+      'Fulgrim', 'Daemon Prince of Slaanesh', 'Daemon Prince of Slaanesh with Wings'
+    ],
+    configureWargear: function (u, mult, dets, profile, ctx) {
+      var A = ctx.alt;
+      if (u.name === 'Noise Marines' && hasMdOpt(A, 'Blastmaster (Single frequency)')) {
+        return { spec: { 'Blastmaster (Single frequency)': 2 } };
+      }
+      if (u.name === 'Tormentors') {
+        var specTor = {};
+        if (hasMdOpt(A, 'Meltagun')) specTor['Meltagun'] = mult;
+        if (hasMdOpt(A, 'Plasma gun')) specTor['Plasma gun'] = mult;
+        return { spec: specTor };
+      }
+      return null;
+    }
+  });
+
+  registerFactionPresets('emperorschildren', 'peerless-blades', {
+    'peerless-blades': {
+      label: 'Quicksilver Duellists (Peerless Bladesmen / Spectacle of Slaughter)',
+      dets: ['Peerless Bladesmen', 'Spectacle of Slaughter'],
+      priority: ['Fulgrim', 'Lucius the Eternal', 'Lord Exultant', 'Lord Kakophonist', 'Flawless Blades', 'Infractors', 'Noise Marines', 'Tormentors', 'Chaos Rhino', 'Daemon Prince of Slaanesh with Wings', 'Maulerfiend'],
+      tiers: {
+        500: [
+          { name: 'Infractors', lead: 'Lord Exultant', transport: 'Chaos Rhino' },
+          'Flawless Blades',
+          'Tormentors'
+        ],
+        1000: [
+          { name: 'Flawless Blades', lead: 'Lucius the Eternal' },
+          { name: 'Infractors', lead: 'Lord Exultant', transport: 'Chaos Rhino' },
+          { name: 'Noise Marines', lead: 'Lord Kakophonist' },
+          'Maulerfiend',
+          'Tormentors'
+        ],
+        2000: [
+          { name: 'Fulgrim', solo: true },
+          { name: 'Flawless Blades', mult: 2, lead: 'Lucius the Eternal' },
+          { name: 'Infractors', mult: 2, lead: 'Lord Exultant', transport: 'Chaos Rhino' },
+          { name: 'Noise Marines', lead: 'Lord Kakophonist', transport: 'Chaos Rhino' },
+          'Noise Marines',
+          { name: 'Daemon Prince of Slaanesh with Wings', solo: true },
+          'Maulerfiend',
+          'Tormentors',
+          'Tormentors'
+        ]
+      }
+    },
+    'coterie-spearhead': {
+      label: 'Coterie Sonic Spearhead (Coterie of the Conceited)',
+      dets: ['Coterie of the Conceited'],
+      priority: ['Fulgrim', 'Lucius the Eternal', 'Lord Kakophonist', 'Lord Exultant', 'Noise Marines', 'Infractors', 'Flawless Blades', 'Chaos Rhino', 'Chaos Terminators', 'Tormentors'],
+      tiers: {
+        500: [
+          { name: 'Noise Marines', lead: 'Lord Kakophonist', transport: 'Chaos Rhino' },
+          'Infractors',
+          'Tormentors'
+        ],
+        1000: [
+          { name: 'Noise Marines', lead: 'Lord Kakophonist', transport: 'Chaos Rhino' },
+          { name: 'Infractors', lead: 'Lord Exultant', transport: 'Chaos Rhino' },
+          'Flawless Blades',
+          'Maulerfiend',
+          'Tormentors'
+        ],
+        2000: [
+          { name: 'Fulgrim', solo: true },
+          { name: 'Noise Marines', lead: 'Lord Kakophonist', transport: 'Chaos Rhino' },
+          { name: 'Noise Marines', lead: 'Lord Kakophonist', transport: 'Chaos Rhino' },
+          { name: 'Infractors', mult: 2, lead: 'Lord Exultant' },
+          { name: 'Flawless Blades', mult: 2, lead: 'Lucius the Eternal' },
+          'Chaos Terminators',
+          'Tormentors',
+          'Tormentors'
+        ]
+      }
+    },
+    'carnival-excess': {
+      label: 'Carnival of Excess (Daemonic Synergy Pact)',
+      dets: ['Carnival of Excess'],
+      priority: ['Keeper of Secrets', 'Lucius the Eternal', 'Lord Exultant', 'Flawless Blades', 'Infractors', 'Noise Marines', 'Daemonettes', 'Fiends', 'Seekers', 'Tormentors'],
+      tiers: {
+        500: [
+          { name: 'Infractors', lead: 'Lord Exultant' },
+          'Daemonettes',
+          'Fiends',
+          'Tormentors'
+        ],
+        1000: [
+          { name: 'Keeper of Secrets', solo: true },
+          { name: 'Flawless Blades', lead: 'Lucius the Eternal' },
+          'Infractors',
+          'Daemonettes',
+          'Fiends',
+          'Tormentors'
+        ],
+        2000: [
+          { name: 'Fulgrim', solo: true },
+          { name: 'Keeper of Secrets', solo: true },
+          { name: 'Flawless Blades', mult: 2, lead: 'Lucius the Eternal' },
+          { name: 'Infractors', lead: 'Lord Exultant' },
+          'Noise Marines',
+          'Daemonettes',
+          { name: 'Fiends', mult: 2 },
+          'Seekers',
+          'Tormentors'
+        ]
+      }
+    }
+  });
+
+  registerFactionPresets('imperialknights', 'noble-lance', {
+    'noble-lance': {
+      label: 'Chivalric Questoris Lance (Noble Lance / Questoris Companions)',
+      dets: ['Noble Lance', 'Questoris Companions', 'Spearhead-At-Arms'],
+      priority: ['Canis Rex', 'Knight Crusader', 'Knight Errant', 'Knight Paladin', 'Knight Warden', 'Knight Gallant', 'Armiger Warglaive', 'Armiger Helverin'],
+      tiers: {
+        500: ['Armiger Warglaive', 'Armiger Warglaive', 'Armiger Helverin'],
+        1000: ['Canis Rex', 'Armiger Warglaive', 'Armiger Warglaive', 'Armiger Helverin'],
+        2000: ['Canis Rex', 'Knight Crusader', 'Knight Errant', 'Armiger Warglaive', 'Armiger Warglaive', 'Armiger Helverin', 'Armiger Helverin']
+      }
+    },
+    'spearhead-armigers': {
+      label: 'Spearhead-At-Arms Armiger Wolfpack (Bondsman Double-Bind)',
+      dets: ['Spearhead-At-Arms', 'Noble Lance'],
+      priority: ['Knight Paladin', 'Knight Warden', 'Armiger Warglaive', 'Armiger Helverin', 'Canis Rex'],
+      tiers: {
+        500: ['Armiger Warglaive', 'Armiger Warglaive', 'Armiger Helverin'],
+        1000: ['Knight Warden', 'Armiger Warglaive', 'Armiger Warglaive', 'Armiger Helverin'],
+        2000: ['Knight Paladin', 'Knight Warden', 'Armiger Warglaive', 'Armiger Warglaive', 'Armiger Warglaive', 'Armiger Helverin', 'Armiger Helverin', 'Armiger Helverin']
+      }
+    }
+  });
+
+  registerFactionPresets('chaosknights', 'traitoris-lance', {
+    'traitoris-lance': {
+      label: 'Harbingers of Dread Lance (Traitoris Lance / Infernal Lance)',
+      dets: ['Traitoris Lance', 'Infernal Lance', 'Houndpack Lance'],
+      priority: ['Knight Ruinator', 'Knight Rampager', 'Knight Despoiler', 'Knight Abominant', 'Knight Desecrator', 'War Dog Brigand', 'War Dog Karnivore', 'War Dog Stalker', 'War Dog Huntsman'],
+      tiers: {
+        500: ['War Dog Karnivore', 'War Dog Brigand', 'War Dog Stalker'],
+        1000: ['Knight Ruinator', 'War Dog Brigand', 'War Dog Karnivore', 'War Dog Stalker'],
+        2000: ['Knight Ruinator', 'Knight Rampager', 'War Dog Brigand', 'War Dog Brigand', 'War Dog Karnivore', 'War Dog Karnivore', 'War Dog Stalker', 'War Dog Huntsman']
+      }
+    },
+    'houndpack-wardogs': {
+      label: 'Houndpack War Dog Stampede (Houndpack Lance)',
+      dets: ['Houndpack Lance', 'Traitoris Lance'],
+      priority: ['War Dog Karnivore', 'War Dog Brigand', 'War Dog Stalker', 'War Dog Huntsman', 'War Dog Executioner', 'Knight Rampager'],
+      tiers: {
+        500: ['War Dog Karnivore', 'War Dog Brigand', 'War Dog Stalker'],
+        1000: ['War Dog Karnivore', 'War Dog Karnivore', 'War Dog Brigand', 'War Dog Brigand', 'War Dog Stalker', 'War Dog Huntsman'],
+        2000: ['War Dog Karnivore', 'War Dog Karnivore', 'War Dog Karnivore', 'War Dog Brigand', 'War Dog Brigand', 'War Dog Brigand', 'War Dog Stalker', 'War Dog Stalker', 'War Dog Huntsman', 'War Dog Huntsman']
+      }
+    }
+  });
+
+  registerFactionPresets('votann', 'oathband', {
+    'oathband': {
+      label: 'Needga\u00e2rd Oathband & Hekaton Armour (Prioritised Efficiency)',
+      dets: ['Needga\u00e2rd Oathband', 'Oathband', 'Hearthfyre Arsenal', 'Mercenary Oathband'],
+      priority: ['\u00dbthar the Destined', 'K\u00e2hl', 'Einhyr Champion', 'Grimnyr', 'Memnyr Strategist', 'Einhyr Hearthguard', 'Hearthkyn Warriors', 'Hernkyn Pioneers', 'Sagitaur', 'Hekaton Land Fortress', 'Br\u00f4khyr Thunderkyn', 'Cthonian Beserks', 'Hernkyn Yaegirs'],
+      tiers: {
+        500: [
+          { name: 'Hearthkyn Warriors', lead: 'K\u00e2hl', transport: 'Sagitaur' },
+          'Hernkyn Pioneers',
+          'Einhyr Hearthguard'
+        ],
+        1000: [
+          { name: 'Einhyr Hearthguard', lead: 'Einhyr Champion' },
+          { name: 'Hearthkyn Warriors', lead: 'K\u00e2hl', transport: 'Sagitaur' },
+          'Hekaton Land Fortress',
+          'Hernkyn Pioneers',
+          'Hernkyn Yaegirs'
+        ],
+        2000: [
+          { name: 'Einhyr Hearthguard', mult: 2, lead: 'Einhyr Champion' },
+          { name: 'Hearthkyn Warriors', lead: '\u00dbthar the Destined', transport: 'Sagitaur' },
+          { name: 'Cthonian Beserks', transport: 'Sagitaur' },
+          'Hekaton Land Fortress',
+          'Hekaton Land Fortress',
+          'Hernkyn Pioneers',
+          'Hernkyn Pioneers',
+          'Br\u00f4khyr Thunderkyn',
+          'Hernkyn Yaegirs'
+        ]
+      }
+    }
+  });
+
+  registerFactionPresets('sororitas', 'hallowed-martyrs', {
+    'hallowed-martyrs': {
+      label: 'Hallowed Martyrs & Flame Crusade (Acts of Faith)',
+      dets: ['Hallowed Martyrs', 'Bringers of Flame', 'Army of Faith', 'Champions of Faith'],
+      priority: ['Morvenn Vahl', 'Saint Celestine', 'Canoness', 'Palatine', 'Hospitaller', 'Paragon Warsuits', 'Battle Sisters Squad', 'Dominion Squad', 'Seraphim Squad', 'Zephyrim Squad', 'Castigator', 'Immolator', 'Exorcist', 'Sororitas Rhino', 'Penitent Engines'],
+      tiers: {
+        500: [
+          { name: 'Battle Sisters Squad', lead: 'Canoness', transport: 'Immolator' },
+          'Seraphim Squad',
+          'Penitent Engines'
+        ],
+        1000: [
+          { name: 'Paragon Warsuits', lead: 'Morvenn Vahl' },
+          { name: 'Battle Sisters Squad', lead: 'Palatine', transport: 'Immolator' },
+          'Castigator',
+          'Seraphim Squad'
+        ],
+        2000: [
+          { name: 'Paragon Warsuits', lead: 'Morvenn Vahl' },
+          { name: 'Saint Celestine', solo: true },
+          { name: 'Dominion Squad', lead: 'Palatine', transport: 'Immolator' },
+          { name: 'Battle Sisters Squad', lead: 'Canoness', transport: 'Immolator' },
+          'Castigator',
+          'Castigator',
+          'Exorcist',
+          'Seraphim Squad',
+          'Zephyrim Squad'
+        ]
+      }
+    }
+  });
+
+  registerFactionPresets('necrons', 'awakened-dynasty', {
+    'awakened-dynasty': {
+      label: 'Awakened Phalanx & Canoptek Court (Reanimation Protocols)',
+      dets: ['Awakened Dynasty', 'Canoptek Court', 'Hypercrypt Legion', 'Starshatter Arsenal'],
+      priority: ['Imotekh the Stormlord', "C'tan Shard of the Nightbringer", 'Overlord', 'Technomancer', 'Plasmancer', 'Canoptek Wraiths', 'Immortals', 'Necron Warriors', 'Doomsday Ark', 'Lokhust Heavy Destroyers', 'Skorpekh Destroyers', 'Canoptek Reanimator', 'Hexmark Destroyer', 'Canoptek Scarab Swarms'],
+      tiers: {
+        500: [
+          { name: 'Immortals', lead: 'Plasmancer' },
+          'Skorpekh Destroyers',
+          'Lokhust Heavy Destroyers',
+          'Canoptek Scarab Swarms'
+        ],
+        1000: [
+          { name: 'Canoptek Wraiths', mult: 2, lead: 'Technomancer' },
+          { name: 'Immortals', mult: 2, lead: 'Plasmancer' },
+          'Doomsday Ark',
+          'Lokhust Heavy Destroyers',
+          'Hexmark Destroyer'
+        ],
+        2000: [
+          { name: "C'tan Shard of the Nightbringer", solo: true },
+          { name: 'Imotekh the Stormlord', solo: true },
+          { name: 'Canoptek Wraiths', mult: 2, lead: 'Technomancer' },
+          { name: 'Immortals', mult: 2, lead: 'Plasmancer' },
+          'Doomsday Ark',
+          'Doomsday Ark',
+          'Lokhust Heavy Destroyers',
+          'Skorpekh Destroyers',
+          'Canoptek Reanimator',
+          'Hexmark Destroyer'
+        ]
+      }
+    }
+  });
+
+  registerFactionPresets('admech', 'skitarii-hunter', {
+    'skitarii-hunter': {
+      label: 'Skitarii Hunter Cohort & Cybernetica Maniple (Doctrina Imperatives)',
+      dets: ['Skitarii Hunter Cohort', 'Haloscreed Battle Clade', 'Rad-Zone Corps', 'Cohort Cybernetica'],
+      priority: ['Belisarius Cawl', 'Tech-Priest Manipulus', 'Skitarii Marshal', 'Tech-Priest Enginseer', 'Kataphron Breachers', 'Skitarii Vanguard', 'Skitarii Rangers', 'Skorpius Disintegrator', 'Onager Dunecrawler', 'Skorpius Dunerider', 'Ironstrider Ballistarii', 'Pteraxii Sterylizors', 'Sicarian Infiltrators'],
+      tiers: {
+        500: [
+          { name: 'Skitarii Vanguard', lead: 'Skitarii Marshal', transport: 'Skorpius Dunerider' },
+          'Skitarii Rangers',
+          'Onager Dunecrawler'
+        ],
+        1000: [
+          { name: 'Kataphron Breachers', lead: 'Tech-Priest Manipulus' },
+          { name: 'Skitarii Vanguard', lead: 'Skitarii Marshal', transport: 'Skorpius Dunerider' },
+          'Skitarii Rangers',
+          'Skorpius Disintegrator',
+          'Pteraxii Sterylizors',
+          'Ironstrider Ballistarii'
+        ],
+        2000: [
+          { name: 'Belisarius Cawl', solo: true },
+          { name: 'Kataphron Breachers', mult: 2, lead: 'Tech-Priest Manipulus' },
+          { name: 'Skitarii Vanguard', lead: 'Skitarii Marshal', transport: 'Skorpius Dunerider' },
+          { name: 'Skitarii Vanguard', transport: 'Skorpius Dunerider' },
+          'Skitarii Rangers',
+          'Skorpius Disintegrator',
+          'Skorpius Disintegrator',
+          'Onager Dunecrawler',
+          'Ironstrider Ballistarii',
+          'Pteraxii Sterylizors',
+          'Sicarian Infiltrators'
+        ]
+      }
+    }
+  });
+
 })(typeof globalThis !== 'undefined' ? globalThis : window);
