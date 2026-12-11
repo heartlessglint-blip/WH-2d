@@ -222,6 +222,17 @@
       "daemonettes": "emperorschildren/daemonettes.webp",
       "noise-marines": "emperorschildren/noise-marines.webp"
     },
+    "gemini_generated_image_be2xx8be2xx8be2x": {
+      "_artillery": "gemini_generated_image_be2xx8be2xx8be2x/_artillery.webp",
+      "_beast": "gemini_generated_image_be2xx8be2xx8be2x/_beast.webp",
+      "_character": "gemini_generated_image_be2xx8be2xx8be2x/_character.webp",
+      "_elite": "gemini_generated_image_be2xx8be2xx8be2x/_elite.webp",
+      "_infantry": "gemini_generated_image_be2xx8be2xx8be2x/_infantry.webp",
+      "_monster": "gemini_generated_image_be2xx8be2xx8be2x/_monster.webp",
+      "_tank": "gemini_generated_image_be2xx8be2xx8be2x/_tank.webp",
+      "_transport": "gemini_generated_image_be2xx8be2xx8be2x/_transport.webp",
+      "_walker": "gemini_generated_image_be2xx8be2xx8be2x/_walker.webp"
+    },
     "greyknights": {
       "_character": "greyknights/_character.webp",
       "_elite": "greyknights/_elite.webp",

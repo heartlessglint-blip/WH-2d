@@ -39,6 +39,11 @@ DEFAULT_SLOTS = [
 
 # Faction-specific 3x3 slot maps (alphabetical; matches every generated 3x3 sheet cell-for-cell)
 FACTION_SLOTS = {
+    "admech": [
+        "_infantry", "_elite", "_character",
+        "kataphron-breachers", "kastelan-robots", "_mounted",
+        "_walker", "_transport", "_tank",
+    ],
     "aeldari": [
         "_infantry", "_elite", "_character",
         "troupe", "_mounted", "wraithguard",
@@ -156,6 +161,12 @@ MULTI_FACTION_SHEETS = {
 
 # Exact unit-slug aliases duplicated from generic fallback cells on single-faction sheets
 FACTION_EXTRA_COPIES = {
+    "admech": {
+        "_elite": ["corpuscarii-electro-priests", "fulgurite-electro-priests"],
+        "_character": ["_monster"],
+        "kataphron-breachers": ["kataphron-destroyers"],
+        "_mounted": ["_beast"],
+    },
     "aeldari": {
         "_infantry": ["guardian-defenders", "storm-guardians", "dire-avengers", "rangers", "corsair-voidreavers"],
         "_elite": ["fire-dragons", "howling-banshees", "striking-scorpions", "dark-reapers", "warp-spiders", "swooping-hawks"],
@@ -235,6 +246,10 @@ LARGE_CHARACTER_FALLBACK = {
 }
 
 FACTION_ALIASES = {
+    "adeptusmechanicus": "admech",
+    "adeptus-mechanicus": "admech",
+    "adeptus_mechanicus": "admech",
+    "mechanicus": "admech",
     "orks": "orcs",
     "eldar": "aeldari",
     "craftworlds": "aeldari",

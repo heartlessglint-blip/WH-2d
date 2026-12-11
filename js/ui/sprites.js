@@ -124,8 +124,8 @@
       metal: '#d2dae2', glow: '#ffae42', base: '#343032', skin: '#d8b298'
     },
     admech: {
-      body: '#9c2420', armor: '#5c3e36', trim: '#c8a458', accent: '#dfd6c2',
-      metal: '#b8c2c8', glow: '#46e2ff', base: '#3d302a', skin: '#b8bcc0'
+      body: '#a6221c', armor: '#3f3532', trim: '#d4a84e', accent: '#ebe2cc',
+      metal: '#c2ccd2', glow: '#3ce8ff', base: '#3a2b24', skin: '#aeb6bc'
     },
     imperialagents: {
       body: '#2e2b36', armor: '#1c1a22', trim: '#c2983e', accent: '#9c2026',
@@ -201,9 +201,87 @@
       .replace(/^-+|-+$/g, '');
   }
 
+  var CUSTOM_SHORT_CODES = {
+    'Belisarius Cawl': 'BC',
+    'Thulia Ghuld': 'TG',
+    'X-101': 'X1',
+    'Tech-Priest Dominus': 'Do',
+    'Tech-Priest Manipulus': 'Ma',
+    'Tech-Priest Enginseer': 'En',
+    'Technoarcheologist': 'Ta',
+    'Skitarii Marshal': 'SM',
+    'Cybernetica Datasmith': 'CD',
+    'Sydonian Skatros': 'Sk',
+    'Skitarii Rangers': 'Ra',
+    'Skitarii Vanguard': 'Va',
+    'Kataphron Breachers': 'KB',
+    'Kataphron Destroyers': 'KD',
+    'Servitor Battleclade': 'SB',
+    'Corpuscarii Electro-Priests': 'CE',
+    'Fulgurite Electro-Priests': 'FE',
+    'Kastelan Robots': 'KR',
+    'Hastarii Fusiliers': 'HF',
+    'Hastarii Exterminators': 'HE',
+    'Sicarian Ruststalkers': 'Ru',
+    'Sicarian Infiltrators': 'In',
+    'Pteraxii Sterylizors': 'PS',
+    'Pteraxii Skystalkers': 'PK',
+    'Serberys Raiders': 'SR',
+    'Serberys Sulphurhounds': 'SS',
+    'Ironstrider Ballistarii': 'IB',
+    'Sydonian Dragoons with Taser Lances': 'DL',
+    'Sydonian Dragoons with Radium Jezzails': 'DJ',
+    'Onager Dunecrawler': 'OD',
+    'Skorpius Disintegrator': 'SD',
+    'Skorpius Dunerider': 'Dr',
+    'Archaeopter Stratoraptor': 'AS',
+    'Archaeopter Fusilave': 'AF'
+  };
+
   function shortCodeOf(name) {
-    var cleaned = String(name || '').replace(/^(the|a|an)\s+/i, '').trim();
+    var raw = String(name || '').trim();
+    if (CUSTOM_SHORT_CODES[raw]) return CUSTOM_SHORT_CODES[raw];
+    var cleaned = raw.replace(/^(the|a|an)\s+/i, '').trim();
     return (cleaned || String(name || 'Un')).slice(0, 2);
+  }
+
+  function admechVariantKey(unitName, arch) {
+    var nm = String(unitName || '').trim();
+    if (nm === 'Onager Dunecrawler') return 'onager';
+    if (nm === 'Kastelan Robots') return 'kastelan';
+    if (nm === 'Kataphron Breachers') return 'kataphron_breacher';
+    if (nm === 'Kataphron Destroyers') return 'kataphron_destroyer';
+    if (nm === 'Ironstrider Ballistarii') return 'ironstrider_gun';
+    if (nm === 'Sydonian Dragoons with Taser Lances') return 'ironstrider_lance';
+    if (nm === 'Sydonian Dragoons with Radium Jezzails') return 'ironstrider_jezzail';
+    if (nm === 'Belisarius Cawl') return 'magos_cawl';
+    if (nm === 'Thulia Ghuld') return 'magos_thulia';
+    if (nm === 'X-101') return 'servitor_x101';
+    if (nm === 'Tech-Priest Dominus') return 'techpriest_dominus';
+    if (nm === 'Tech-Priest Manipulus') return 'techpriest_manipulus';
+    if (nm === 'Tech-Priest Enginseer') return 'techpriest_enginseer';
+    if (nm === 'Technoarcheologist') return 'techpriest_archeo';
+    if (nm === 'Cybernetica Datasmith') return 'techpriest_datasmith';
+    if (nm === 'Skitarii Marshal') return 'skitarii_marshal';
+    if (nm === 'Sydonian Skatros') return 'skitarii_skatros';
+    if (nm === 'Pteraxii Sterylizors') return 'pteraxii_steryl';
+    if (nm === 'Pteraxii Skystalkers') return 'pteraxii_sky';
+    if (nm === 'Serberys Raiders') return 'serberys_raider';
+    if (nm === 'Serberys Sulphurhounds') return 'serberys_sulphur';
+    if (nm === 'Sicarian Ruststalkers') return 'sicarian_rust';
+    if (nm === 'Sicarian Infiltrators') return 'sicarian_infil';
+    if (nm === 'Corpuscarii Electro-Priests') return 'electropriest_corp';
+    if (nm === 'Fulgurite Electro-Priests') return 'electropriest_fulg';
+    if (nm === 'Hastarii Fusiliers') return 'hastarii_fusilier';
+    if (nm === 'Hastarii Exterminators') return 'hastarii_exterminator';
+    if (nm === 'Servitor Battleclade') return 'servitor_clade';
+    if (nm === 'Skitarii Vanguard') return 'skitarii_vanguard';
+    if (nm === 'Skitarii Rangers') return 'skitarii_ranger';
+    if (nm === 'Skorpius Dunerider') return 'skorpius_dunerider';
+    if (nm === 'Skorpius Disintegrator') return 'skorpius_disintegrator';
+    if (nm === 'Archaeopter Stratoraptor') return 'archaeopter_stratoraptor';
+    if (nm === 'Archaeopter Fusilave') return 'archaeopter_fusilave';
+    return arch || 'skitarii_ranger';
   }
 
   function normFactionKey(fid) {
@@ -294,11 +372,13 @@
         };
       }
     }
+    var fkSvg = normFactionKey(fid);
+    var subSvg = fkSvg === 'admech' ? admechVariantKey(unitName, arch) : arch;
     return {
       url: null,
       isUnique: false,
       tier: 'svg',
-      visKey: 'svg:' + normFactionKey(fid) + ':' + arch
+      visKey: 'svg:' + fkSvg + ':' + subSvg
     };
   }
 
@@ -418,9 +498,339 @@
     </g>`;
   }
 
-  function renderRoundMiniSvg(fid, arch, pal) {
-    if (normFactionKey(fid) === 'tyranids' && arch !== 'fortification') {
+  function renderAdmechMini(unitName, arch, pal) {
+    var vk = admechVariantKey(unitName, arch);
+
+    // 1. Onager Dunecrawler (130mm 4-legged mechanical crab-walker + beetle carapace turret)
+    if (vk === 'onager') {
+      return html`<g>
+        ${[[-0.42, -0.36, -0.84, -0.76], [0.42, -0.36, 0.84, -0.76], [-0.44, 0.36, -0.84, 0.76], [0.44, 0.36, 0.84, 0.76]].map(function (lg, i) {
+          var mx = (lg[0] + lg[2]) * 0.54, my = (lg[1] + lg[3]) * 0.46;
+          return html`<g key=${i}>
+            <path d=${'M' + lg[0] + ' ' + lg[1] + ' L' + mx.toFixed(2) + ' ' + my.toFixed(2) + ' L' + lg[2] + ' ' + lg[3]}
+              stroke=${pal.metal} strokeWidth="0.14" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+            <path d=${'M' + lg[0] + ' ' + lg[1] + ' L' + mx.toFixed(2) + ' ' + my.toFixed(2)}
+              stroke=${pal.armor} strokeWidth="0.18" strokeLinecap="round" fill="none"/>
+            <circle cx=${mx.toFixed(2)} cy=${my.toFixed(2)} r="0.09" fill=${pal.trim} stroke="#161414" strokeWidth="0.04"/>
+            <circle cx=${lg[2]} cy=${lg[3]} r="0.13" fill=${pal.armor} stroke=${pal.trim} strokeWidth="0.05"/>
+          </g>`;
+        })}
+        <circle cx="0" cy="0.04" r="0.44" fill=${pal.armor} stroke="#161414" strokeWidth="0.08"/>
+        <rect x="0.16" y="-0.94" width="0.16" height="0.68" rx="0.04" fill=${pal.metal} stroke="#161414" strokeWidth="0.06"/>
+        <rect x="0.13" y="-0.74" width="0.22" height="0.2" rx="0.03" fill=${pal.glow} opacity=".9"/>
+        <line x1="-0.22" y1="-0.32" x2="-0.22" y2="-0.68" stroke=${pal.metal} strokeWidth="0.09" strokeLinecap="round"/>
+        <polygon points="-0.34,-0.32 0.34,-0.32 0.48,-0.08 0.42,0.36 -0.42,0.36 -0.48,-0.08"
+          fill=${pal.body} stroke=${pal.trim} strokeWidth="0.08"/>
+        <path d="M-0.34 -0.32 L0.34 -0.32 L0.26 -0.18 L-0.26 -0.18 Z" fill=${pal.accent} opacity=".92"/>
+        <circle cx="-0.14" cy="-0.02" r="0.13" fill=${pal.armor} stroke=${pal.trim} strokeWidth="0.05"/>
+        <circle cx="-0.14" cy="-0.02" r="0.07" fill=${pal.glow}/>
+        <circle cx="0.18" cy="0.14" r="0.11" fill=${pal.metal} stroke="#161414" strokeWidth="0.05"/>
+      </g>`;
+    }
+
+    // 2. Kastelan Robots (1950s retro-dome automata with twin power fists & shoulder combustor)
+    if (vk === 'kastelan') {
+      return html`<g>
+        <rect x="-0.4" y="0.16" width="0.8" height="0.34" rx="0.12" fill=${pal.armor} stroke="#161414" strokeWidth="0.07"/>
+        <rect x="-0.26" y="-0.88" width="0.18" height="0.54" rx="0.05" transform="translate(-0.08 0)" fill=${pal.metal} stroke="#161414" strokeWidth="0.06"/>
+        <circle cx="-0.25" cy="-0.88" r="0.07" fill=${pal.glow}/>
+        <rect x="-0.84" y="-0.58" width="0.32" height="0.46" rx="0.12" fill=${pal.body} stroke=${pal.trim} strokeWidth="0.07"/>
+        <rect x="0.52" y="-0.58" width="0.32" height="0.46" rx="0.12" fill=${pal.body} stroke=${pal.trim} strokeWidth="0.07"/>
+        <path d="M-0.78 -0.58 L-0.78 -0.74 M-0.68 -0.58 L-0.68 -0.76 M0.68 -0.58 L0.68 -0.76 M0.78 -0.58 L0.78 -0.74"
+          stroke=${pal.metal} strokeWidth="0.07" strokeLinecap="round"/>
+        <ellipse cx="-0.52" cy="-0.04" rx="0.28" ry="0.34" fill=${pal.body} stroke="#161414" strokeWidth="0.08"/>
+        <ellipse cx="0.52" cy="-0.04" rx="0.28" ry="0.34" fill=${pal.body} stroke="#161414" strokeWidth="0.08"/>
+        <rect x="-0.5" y="-0.28" width="1.0" height="0.56" rx="0.24" fill=${pal.body} stroke=${pal.trim} strokeWidth="0.08"/>
+        <circle cx="0" cy="-0.06" r="0.27" fill=${pal.accent} stroke="#161414" strokeWidth="0.07"/>
+        <path d="M-0.18 -0.14 Q0 -0.32 0.18 -0.14 Z" fill=${pal.glow} stroke="#161414" strokeWidth="0.04"/>
+      </g>`;
+    }
+
+    // 3. Kataphron Breachers & Kataphron Destroyers (heavy caterpillar-tracked bio-servitors)
+    if (vk === 'kataphron_breacher' || vk === 'kataphron_destroyer') {
+      var isBreach = vk === 'kataphron_breacher';
+      return html`<g>
+        <rect x="-0.76" y="-0.58" width="0.28" height="1.18" rx="0.07" fill="#282625" stroke="#141212" strokeWidth="0.07"/>
+        <rect x="0.48" y="-0.58" width="0.28" height="1.18" rx="0.07" fill="#282625" stroke="#141212" strokeWidth="0.07"/>
+        ${[-0.4, -0.14, 0.12, 0.38].map(function (ty, ti) {
+          return html`<g key=${ti}>
+            <line x1="-0.74" y1=${ty} x2="-0.5" y2=${ty} stroke="#57524e" strokeWidth="0.06"/>
+            <line x1="0.5" y1=${ty} x2="0.74" y2=${ty} stroke="#57524e" strokeWidth="0.06"/>
+          </g>`;
+        })}
+        ${isBreach ? html`<path d="M-0.52 -0.64 L-0.18 -0.72 L-0.18 -0.48 L-0.52 -0.48 Z M0.18 -0.72 L0.52 -0.64 L0.52 -0.48 L0.18 -0.48 Z"
+          fill=${pal.trim} stroke="#161414" strokeWidth="0.05"/>` : null}
+        <rect x="-0.48" y="-0.44" width="0.96" height="0.92" rx="0.14" fill=${pal.body} stroke="#161414" strokeWidth="0.08"/>
+        <rect x="0.18" y="-0.94" width="0.24" height="0.74" rx="0.05" fill=${pal.metal} stroke="#161414" strokeWidth="0.06"/>
+        <rect x="0.16" y="-0.7" width="0.28" height="0.24" rx="0.04" fill=${pal.glow} opacity=".92"/>
+        ${isBreach
+          ? html`<path d="M-0.34 -0.36 L-0.44 -0.78 L-0.26 -0.9 M-0.44 -0.78 L-0.58 -0.86"
+              stroke=${pal.metal} strokeWidth="0.11" strokeLinecap="round" strokeLinejoin="round" fill="none"/>`
+          : html`<rect x="-0.42" y="-0.78" width="0.18" height="0.48" rx="0.04" fill=${pal.armor} stroke=${pal.trim} strokeWidth="0.05"/>`}
+        <circle cx="-0.04" cy="-0.06" r="0.22" fill=${pal.skin} stroke="#161414" strokeWidth="0.07"/>
+        <path d="M-0.04 -0.28 A0.22 0.22 0 0 1 0.18 -0.06 L-0.04 -0.06 Z" fill=${pal.metal}/>
+        <circle cx="0.06" cy="-0.14" r="0.06" fill=${pal.glow}/>
+      </g>`;
+    }
+
+    // 4. Ironstrider Ballistarii & Sydonian Dragoons (bipedal chicken-walker with twin cannons / lance / jezzail)
+    if (vk === 'ironstrider_gun' || vk === 'ironstrider_lance' || vk === 'ironstrider_jezzail') {
+      return html`<g>
+        <path d="M-0.36 0.04 L-0.76 -0.24 L-0.72 0.36 M0.36 0.04 L0.76 -0.24 L0.72 0.36"
+          stroke=${pal.metal} strokeWidth="0.13" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+        <ellipse cx="-0.68" cy="0.06" rx="0.13" ry="0.36" fill=${pal.armor} stroke=${pal.trim} strokeWidth="0.05"/>
+        <ellipse cx="0.68" cy="0.06" rx="0.13" ry="0.36" fill=${pal.armor} stroke=${pal.trim} strokeWidth="0.05"/>
+        <ellipse cx="0" cy="0.08" rx="0.36" ry="0.54" fill=${pal.armor} stroke="#161414" strokeWidth="0.08"/>
+        <circle cx="0" cy="0.34" r="0.13" fill=${pal.glow} opacity=".82"/>
+        <path d="M-0.36 -0.28 Q0 -0.46 0.36 -0.28 L0.28 -0.1 L-0.28 -0.1 Z" fill=${pal.body} stroke=${pal.trim} strokeWidth="0.06"/>
+        ${vk === 'ironstrider_gun' ? html`<g>
+          <rect x="-0.19" y="-0.96" width="0.12" height="0.72" rx="0.03" fill=${pal.metal} stroke="#161414" strokeWidth="0.05"/>
+          <rect x="0.07" y="-0.96" width="0.12" height="0.72" rx="0.03" fill=${pal.metal} stroke="#161414" strokeWidth="0.05"/>
+        </g>` : null}
+        ${vk === 'ironstrider_jezzail' ? html`<g>
+          <rect x="-0.06" y="-0.98" width="0.12" height="0.78" rx="0.03" fill=${pal.metal} stroke="#161414" strokeWidth="0.05"/>
+          <circle cx="0.12" cy="-0.5" r="0.07" fill=${pal.glow}/>
+        </g>` : null}
+        ${vk === 'ironstrider_lance' ? html`<g>
+          <line x1="0.24" y1="0.22" x2="0.14" y2="-0.96" stroke=${pal.trim} strokeWidth="0.1" strokeLinecap="round"/>
+          <polygon points="0.14,-1.0 0.04,-0.74 0.24,-0.74" fill=${pal.glow}/>
+        </g>` : null}
+        <circle cx="0" cy="-0.02" r="0.21" fill=${pal.body} stroke=${pal.accent} strokeWidth="0.06"/>
+        <circle cx="0" cy="-0.12" r="0.06" fill=${pal.glow}/>
+      </g>`;
+    }
+
+    // 5. Belisarius Cawl & Thulia Ghuld (multi-legged Archmagos Dominus / Archmagos Terminus)
+    if (vk === 'magos_cawl' || vk === 'magos_thulia') {
+      var isThulia = vk === 'magos_thulia';
+      return html`<g>
+        <path d="M-0.4 0.1 L-0.84 -0.18 M0.4 0.1 L0.84 -0.18 M-0.42 0.34 L-0.82 0.62 M0.42 0.34 L0.82 0.62 M-0.2 0.48 L-0.46 0.86 M0.2 0.48 L0.46 0.86"
+          stroke=${pal.metal} strokeWidth="0.1" strokeLinecap="round"/>
+        <path d="M-0.56 0.06 Q-0.64 0.76 0 0.84 Q0.64 0.76 0.56 0.06 Z" fill=${pal.body} stroke=${pal.trim} strokeWidth="0.08"/>
+        <path d="M-0.44 -0.02 A0.44 0.44 0 0 1 0.44 -0.02" fill="none" stroke=${pal.trim} strokeWidth="0.11" strokeDasharray="0.13 0.07"/>
+        <rect x="-0.56" y="-0.76" width="0.22" height="0.54" rx="0.05" fill=${pal.metal} stroke="#161414" strokeWidth="0.06"/>
+        <circle cx="-0.45" cy="-0.62" r="0.08" fill=${pal.glow}/>
+        <line x1="0.44" y1="0.26" x2="0.52" y2="-0.88" stroke=${pal.metal} strokeWidth="0.11" strokeLinecap="round"/>
+        ${isThulia
+          ? html`<polygon points="0.52,-0.96 0.34,-0.68 0.52,-0.74 0.7,-0.68" fill=${pal.glow} stroke="#161414" strokeWidth="0.04"/>`
+          : html`<path d="M0.52 -0.84 L0.26 -0.92 L0.24 -0.64 L0.52 -0.68 Z" fill=${pal.trim} stroke="#161414" strokeWidth="0.05"/>`}
+        <ellipse cx="0" cy="0.02" rx="0.44" ry="0.34" fill=${pal.body} stroke=${pal.accent} strokeWidth="0.07"/>
+        <path d="M-0.24 0.08 L0 -0.34 L0.24 0.08 Q0 0.22 -0.24 0.08 Z" fill=${pal.body} stroke=${pal.accent} strokeWidth="0.07"/>
+        <circle cx="-0.06" cy="-0.16" r="0.055" fill=${pal.glow}/>
+        <circle cx="0.07" cy="-0.16" r="0.045" fill=${pal.glow}/>
+      </g>`;
+    }
+
+    // 6. Cult Mechanicus Tech-Priests & X-101
+    if (/^techpriest_|^servitor_x101$/.test(vk)) {
+      if (vk === 'servitor_x101') {
+        return html`<g>
+          <rect x="-0.56" y="-0.22" width="1.12" height="0.5" rx="0.18" fill=${pal.trim} stroke="#161414" strokeWidth="0.08"/>
+          <path d="M-0.44 -0.22 L-0.56 -0.74 L-0.36 -0.86 M-0.56 -0.74 L-0.72 -0.82"
+            stroke=${pal.metal} strokeWidth="0.12" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+          <rect x="0.28" y="-0.78" width="0.2" height="0.56" rx="0.05" fill=${pal.metal} stroke="#161414" strokeWidth="0.06"/>
+          <circle cx="0.38" cy="-0.68" r="0.07" fill=${pal.glow}/>
+          <circle cx="0" cy="-0.04" r="0.23" fill=${pal.skin} stroke="#161414" strokeWidth="0.07"/>
+          <circle cx="0.06" cy="-0.14" r="0.06" fill="#ff4438"/>
+        </g>`;
+      }
+      var isManip = vk === 'techpriest_manipulus';
+      var isDatasmith = vk === 'techpriest_datasmith';
+      return html`<g>
+        <path d="M-0.52 0.1 Q0 0.86 0.52 0.1 Z" fill=${pal.body} stroke=${pal.accent} strokeWidth="0.07"/>
+        <path d="M-0.28 0.24 Q-0.74 0.1 -0.68 -0.44 M0.28 0.24 Q0.72 0.18 0.74 -0.22"
+          stroke=${pal.metal} strokeWidth="0.09" strokeLinecap="round" fill="none"/>
+        <path d="M-0.24 0.22 L-0.44 -0.66 L-0.3 -0.78" stroke=${pal.metal} strokeWidth="0.11" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+        <ellipse cx="0" cy="0.02" rx=${isManip ? 0.54 : 0.46} ry=${isManip ? 0.42 : 0.32}
+          fill=${isDatasmith ? pal.armor : pal.body} stroke=${pal.trim} strokeWidth="0.08"/>
+        ${isManip ? html`<circle cx="0" cy="-0.18" r="0.13" fill=${pal.glow} opacity=".9"/>` : null}
+        ${isDatasmith
+          ? html`<rect x="-0.68" y="-0.62" width="0.28" height="0.36" rx="0.1" fill=${pal.trim} stroke="#161414" strokeWidth="0.06"/>`
+          : html`<g>
+              <line x1="0.42" y1="0.22" x2="0.48" y2="-0.86" stroke=${pal.metal} strokeWidth="0.1" strokeLinecap="round"/>
+              <path d="M0.48 -0.82 L0.26 -0.88 L0.26 -0.64 L0.48 -0.68 Z" fill=${pal.trim} stroke="#161414" strokeWidth="0.05"/>
+            </g>`}
+        <path d="M-0.24 0.08 L0 -0.34 L0.24 0.08 Q0 0.2 -0.24 0.08 Z" fill=${pal.body} stroke=${pal.accent} strokeWidth="0.07"/>
+        <circle cx="-0.06" cy="-0.15" r="0.05" fill=${pal.glow}/>
+        <circle cx="0.06" cy="-0.15" r="0.05" fill=${pal.glow}/>
+      </g>`;
+    }
+
+    // 7. Skitarii Marshal (plumed helm, crimson officer cape & glowing Control Stave)
+    if (vk === 'skitarii_marshal') {
+      return html`<g>
+        <path d="M-0.52 0.08 Q0 0.88 0.52 0.08 Z" fill=${pal.body} stroke=${pal.accent} strokeWidth="0.08"/>
+        <rect x="-0.56" y="-0.2" width="1.12" height="0.42" rx="0.2" fill=${pal.armor} stroke=${pal.trim} strokeWidth="0.08"/>
+        <circle cx="-0.42" cy="0" r="0.21" fill=${pal.body} stroke=${pal.trim} strokeWidth="0.07"/>
+        <circle cx="0.42" cy="0" r="0.21" fill=${pal.body} stroke=${pal.trim} strokeWidth="0.07"/>
+        <line x1="0.44" y1="0.16" x2="0.54" y2="-0.82" stroke=${pal.trim} strokeWidth="0.11" strokeLinecap="round"/>
+        <circle cx="0.54" cy="-0.84" r="0.12" fill=${pal.glow} stroke="#161414" strokeWidth="0.05"/>
+        <line x1="-0.42" y1="-0.14" x2="-0.46" y2="-0.66" stroke=${pal.metal} strokeWidth="0.12" strokeLinecap="round"/>
+        <circle cx="0" cy="-0.05" r="0.24" fill=${pal.metal} stroke="#161414" strokeWidth="0.07"/>
+        <rect x="-0.06" y="-0.32" width="0.12" height="0.44" rx="0.05" fill=${pal.body} stroke=${pal.trim} strokeWidth="0.04"/>
+        <path d="M-0.14 -0.18 L0.14 -0.18" stroke=${pal.glow} strokeWidth="0.07" strokeLinecap="round"/>
+      </g>`;
+    }
+
+    // 8. Sydonian Skatros (wide bionic stilt-legs, Achillan Eye mast & ultra-long sniper rifle)
+    if (vk === 'skitarii_skatros') {
+      return html`<g>
+        <line x1="-0.26" y1="0.08" x2="-0.78" y2="0.48" stroke=${pal.metal} strokeWidth="0.11" strokeLinecap="round"/>
+        <line x1="0.26" y1="0.08" x2="0.78" y2="0.48" stroke=${pal.metal} strokeWidth="0.11" strokeLinecap="round"/>
+        <circle cx="-0.78" cy="0.48" r="0.09" fill=${pal.trim}/>
+        <circle cx="0.78" cy="0.48" r="0.09" fill=${pal.trim}/>
+        <path d="M-0.44 0.12 Q0 0.74 0.44 0.12 Z" fill=${pal.body} stroke="#161414" strokeWidth="0.07"/>
+        <line x1="-0.22" y1="0.18" x2="-0.38" y2="-0.56" stroke=${pal.metal} strokeWidth="0.08"/>
+        <circle cx="-0.38" cy="-0.58" r="0.09" fill=${pal.glow} stroke="#161414" strokeWidth="0.04"/>
+        <line x1="0.1" y1="-0.06" x2="0.14" y2="-0.98" stroke=${pal.metal} strokeWidth="0.13" strokeLinecap="round"/>
+        <ellipse cx="0" cy="0.02" rx="0.38" ry="0.24" fill=${pal.armor} stroke=${pal.trim} strokeWidth="0.07"/>
+        <path d="M-0.2 0.08 L0 -0.28 L0.2 0.08 Z" fill=${pal.body} stroke=${pal.accent} strokeWidth="0.06"/>
+        <circle cx="0" cy="-0.12" r="0.06" fill=${pal.glow}/>
+      </g>`;
+    }
+
+    // 9. Pteraxii Sterylizors & Skystalkers (Leonardo-da-Vinci ribbed bat-wing jump infantry)
+    if (vk === 'pteraxii_steryl' || vk === 'pteraxii_sky') {
+      var isSteryl = vk === 'pteraxii_steryl';
+      return html`<g>
+        <path d="M0 0.06 L-0.92 -0.26 L-0.84 0.22 L-0.56 0.18 L-0.44 0.46 L-0.14 0.28 L0 0.52 L0.14 0.28 L0.44 0.46 L0.56 0.18 L0.84 0.22 L0.92 -0.26 Z"
+          fill=${pal.accent} stroke="#161414" strokeWidth="0.07"/>
+        <path d="M0 0.06 L-0.88 -0.2 M0 0.06 L-0.78 0.18 M0 0.06 L-0.44 0.42 M0 0.06 L0.88 -0.2 M0 0.06 L0.78 0.18 M0 0.06 L0.44 0.42"
+          stroke=${pal.trim} strokeWidth="0.06"/>
+        <rect x="-0.22" y="0.08" width="0.44" height="0.3" rx="0.08" fill=${pal.armor} stroke="#161414" strokeWidth="0.06"/>
+        <rect x="0.08" y="-0.84" width=${isSteryl ? 0.2 : 0.15} height="0.64" rx="0.04" fill=${pal.metal} stroke="#161414" strokeWidth="0.05"/>
+        ${isSteryl ? html`<circle cx="0.18" cy="-0.86" r="0.09" fill="#ff8c2e"/>` : null}
+        <ellipse cx="0" cy="-0.02" rx="0.34" ry="0.24" fill=${pal.body} stroke=${pal.trim} strokeWidth="0.07"/>
+        <circle cx="0" cy="-0.08" r="0.2" fill=${pal.metal} stroke="#161414" strokeWidth="0.06"/>
+        <path d="M-0.1 -0.18 L0.1 -0.18" stroke=${pal.glow} strokeWidth="0.07" strokeLinecap="round"/>
+      </g>`;
+    }
+
+    // 10. Serberys Raiders & Sulphurhounds (cyber-canid mechanical hound mount + Skitarii rider)
+    if (vk === 'serberys_raider' || vk === 'serberys_sulphur') {
+      var isSulphur = vk === 'serberys_sulphur';
+      return html`<g>
+        <path d="M-0.26 -0.28 L-0.54 -0.48 M0.26 -0.28 L0.54 -0.48 M-0.26 0.36 L-0.52 0.58 M0.26 0.36 L0.52 0.58"
+          stroke=${pal.metal} strokeWidth="0.11" strokeLinecap="round"/>
+        <ellipse cx="0" cy="0.08" rx="0.3" ry="0.64" fill=${pal.armor} stroke=${pal.trim} strokeWidth="0.08"/>
+        <polygon points="0,-0.88 -0.2,-0.52 0.2,-0.52" fill=${pal.trim} stroke="#161414" strokeWidth="0.06"/>
+        ${isSulphur ? html`<circle cx="0" cy="-0.9" r="0.11" fill="#ff8426" opacity=".9"/>` : null}
+        <path d="M-0.36 0.08 Q0 0.56 0.36 0.08 Z" fill=${pal.body} stroke=${pal.accent} strokeWidth="0.05"/>
+        ${isSulphur
+          ? html`<g>
+              <line x1="-0.26" y1="-0.06" x2="-0.32" y2="-0.56" stroke=${pal.metal} strokeWidth="0.1" strokeLinecap="round"/>
+              <line x1="0.26" y1="-0.06" x2="0.32" y2="-0.56" stroke=${pal.metal} strokeWidth="0.1" strokeLinecap="round"/>
+            </g>`
+          : html`<line x1="0.22" y1="-0.04" x2="0.34" y2="-0.82" stroke=${pal.metal} strokeWidth="0.11" strokeLinecap="round"/>`}
+        <circle cx="0" cy="0.02" r="0.21" fill=${isSulphur ? pal.metal : pal.body} stroke=${pal.accent} strokeWidth="0.06"/>
+        <circle cx="0" cy="-0.09" r="0.055" fill=${pal.glow}/>
+      </g>`;
+    }
+
+    // 11. Sicarian Ruststalkers & Infiltrators (bionic assassin blades vs wide neurostatic dome-helm)
+    if (vk === 'sicarian_rust' || vk === 'sicarian_infil') {
+      var isInfil = vk === 'sicarian_infil';
+      return html`<g>
+        <ellipse cx="0" cy="0.04" rx="0.46" ry="0.24" fill=${pal.armor} stroke=${pal.trim} strokeWidth="0.07"/>
+        <circle cx="-0.38" cy="0.04" r="0.16" fill=${pal.body} stroke=${pal.metal} strokeWidth="0.05"/>
+        <circle cx="0.38" cy="0.04" r="0.16" fill=${pal.body} stroke=${pal.metal} strokeWidth="0.05"/>
+        ${isInfil
+          ? html`<g>
+              <line x1="-0.36" y1="-0.1" x2="-0.44" y2="-0.64" stroke=${pal.metal} strokeWidth="0.11" strokeLinecap="round"/>
+              <line x1="0.36" y1="-0.1" x2="0.54" y2="-0.82" stroke=${pal.trim} strokeWidth="0.1" strokeLinecap="round"/>
+              <circle cx="0.54" cy="-0.82" r="0.08" fill=${pal.glow}/>
+              <circle cx="0" cy="-0.04" r="0.33" fill=${pal.metal} stroke="#161414" strokeWidth="0.07"/>
+              <circle cx="0" cy="-0.04" r="0.22" fill="none" stroke=${pal.glow} strokeWidth="0.06"/>
+            </g>`
+          : html`<g>
+              <line x1="-0.38" y1="-0.08" x2="0.28" y2="-0.88" stroke=${pal.glow} strokeWidth="0.11" strokeLinecap="round"/>
+              <line x1="0.38" y1="-0.08" x2="-0.28" y2="-0.88" stroke=${pal.glow} strokeWidth="0.11" strokeLinecap="round"/>
+              <circle cx="0" cy="-0.02" r="0.21" fill=${pal.body} stroke=${pal.metal} strokeWidth="0.06"/>
+              <circle cx="-0.07" cy="-0.13" r="0.05" fill=${pal.glow}/>
+              <circle cx="0.07" cy="-0.13" r="0.05" fill=${pal.glow}/>
+            </g>`}
+      </g>`;
+    }
+
+    // 12. Corpuscarii & Fulgurite Electro-Priests (voltagheist halo + cyan gauntlets / diagonal stave)
+    if (vk === 'electropriest_corp' || vk === 'electropriest_fulg') {
+      var isFulg = vk === 'electropriest_fulg';
+      return html`<g>
+        <path d="M-0.4 0.14 Q0 0.72 0.4 0.14 Z" fill=${pal.body} stroke=${pal.trim} strokeWidth="0.06"/>
+        <path d="M-0.38 0.04 A0.38 0.38 0 1 1 0.38 0.04" fill="none" stroke=${pal.trim} strokeWidth="0.09"/>
+        <ellipse cx="0" cy="0.02" rx="0.46" ry="0.24" fill=${pal.skin} stroke="#161414" strokeWidth="0.07"/>
+        ${isFulg
+          ? html`<g>
+              <line x1="-0.58" y1="0.44" x2="0.52" y2="-0.86" stroke=${pal.trim} strokeWidth="0.12" strokeLinecap="round"/>
+              <line x1="0.24" y1="-0.53" x2="0.52" y2="-0.86" stroke=${pal.glow} strokeWidth="0.16" strokeLinecap="round"/>
+            </g>`
+          : html`<g>
+              <circle cx="-0.44" cy="-0.48" r="0.18" fill=${pal.glow} opacity=".9" stroke="#161414" strokeWidth="0.05"/>
+              <circle cx="0.44" cy="-0.48" r="0.18" fill=${pal.glow} opacity=".9" stroke="#161414" strokeWidth="0.05"/>
+              <path d="M-0.44 -0.66 L-0.56 -0.88 M0.44 -0.66 L0.56 -0.88" stroke=${pal.glow} strokeWidth="0.08" strokeLinecap="round"/>
+            </g>`}
+        <circle cx="0" cy="-0.04" r="0.2" fill=${pal.skin} stroke="#161414" strokeWidth="0.06"/>
+        <path d="M-0.1 -0.14 L0.1 -0.14" stroke=${pal.glow} strokeWidth="0.07" strokeLinecap="round"/>
+      </g>`;
+    }
+
+    // 13. Archaeopter Round Roster Thumbnail (matches rectangular board ornithopter)
+    if (vk === 'archaeopter_stratoraptor' || vk === 'archaeopter_fusilave') {
+      return html`<g>
+        <polygon points="0,-0.26 -0.94,-0.08 -0.82,0.34 -0.44,0.22 -0.22,0.34 0,0.84 0.22,0.34 0.44,0.22 0.82,0.34 0.94,-0.08"
+          fill=${pal.body} stroke=${pal.trim} strokeWidth="0.07"/>
+        <path d="M-0.2 -0.18 L-0.88 -0.04 M-0.2 -0.04 L-0.76 0.28 M0.2 -0.18 L0.88 -0.04 M0.2 -0.04 L0.76 0.28"
+          stroke=${pal.metal} strokeWidth="0.06"/>
+        <ellipse cx="0" cy="-0.38" rx="0.18" ry="0.34" fill=${pal.glow} opacity=".88" stroke="#161414" strokeWidth="0.06"/>
+      </g>`;
+    }
+
+    // 14. Skitarii Rangers, Skitarii Vanguard, Hastarii Fusiliers/Exterminators & Servitor Battleclade
+    if (vk === 'servitor_clade') {
+      return html`<g>
+        <rect x="-0.52" y="-0.18" width="1.04" height="0.4" rx="0.18" fill=${pal.armor} stroke="#161414" strokeWidth="0.08"/>
+        <rect x="0.22" y="-0.78" width="0.18" height="0.6" rx="0.04" fill=${pal.metal} stroke="#161414" strokeWidth="0.05"/>
+        <path d="M-0.38 -0.16 L-0.46 -0.58 L-0.32 -0.7" stroke=${pal.metal} strokeWidth="0.11" strokeLinecap="round" fill="none"/>
+        <circle cx="0" cy="-0.03" r="0.22" fill=${pal.skin} stroke="#161414" strokeWidth="0.07"/>
+        <circle cx="0.06" cy="-0.13" r="0.05" fill=${pal.glow}/>
+      </g>`;
+    }
+
+    var isVanguard = vk === 'skitarii_vanguard';
+    var isHastarii = vk === 'hastarii_fusilier' || vk === 'hastarii_exterminator';
+    var isExterm = vk === 'hastarii_exterminator';
+    return html`<g>
+      <rect x="-0.32" y="0.16" width="0.64" height="0.28" rx="0.08" fill=${pal.armor} stroke="#161414" strokeWidth="0.07"/>
+      <line x1="-0.24" y1="0.18" x2="-0.3" y2="0.54" stroke=${pal.metal} strokeWidth="0.07" strokeLinecap="round"/>
+      <rect x=${isHastarii ? -0.64 : -0.56} y="-0.2" width=${isHastarii ? 1.28 : 1.12} height="0.42" rx="0.2"
+        fill=${pal.body} stroke="#161414" strokeWidth="0.08"/>
+      <circle cx=${isHastarii ? -0.46 : -0.42} cy="0.01" r=${isHastarii ? 0.24 : 0.2}
+        fill=${isHastarii ? pal.armor : pal.body} stroke=${pal.trim} strokeWidth="0.07"/>
+      <circle cx=${isHastarii ? 0.46 : 0.42} cy="0.01" r=${isHastarii ? 0.24 : 0.2}
+        fill=${isHastarii ? pal.armor : pal.body} stroke=${pal.trim} strokeWidth="0.07"/>
+      <line x1="0.12" y1="-0.22" x2="0.24" y2=${isVanguard ? -0.74 : -0.92}
+        stroke=${isExterm ? pal.trim : pal.metal} strokeWidth=${isExterm ? 0.2 : (isHastarii ? 0.16 : 0.14)} strokeLinecap="round"/>
+      ${!isVanguard && !isExterm ? html`<line x1="0.15" y1="-0.42" x2="0.22" y2="-0.74" stroke="#7a4b2a" strokeWidth="0.08" strokeLinecap="round"/>` : null}
+      ${isVanguard
+        ? html`<g>
+            <circle cx="0" cy="-0.04" r="0.24" fill=${pal.metal} stroke="#161414" strokeWidth="0.08"/>
+            <rect x="-0.15" y="-0.2" width="0.3" height="0.09" rx="0.04" fill=${pal.glow}/>
+          </g>`
+        : html`<g>
+            <path d="M-0.25 0.1 L0 -0.34 L0.25 0.1 Q0 0.22 -0.25 0.1 Z" fill=${pal.body} stroke=${pal.accent} strokeWidth="0.07"/>
+            <circle cx="-0.07" cy="-0.13" r="0.05" fill=${pal.glow}/>
+            <circle cx="0.07" cy="-0.13" r="0.05" fill=${pal.glow}/>
+          </g>`}
+    </g>`;
+  }
+
+  function renderRoundMiniSvg(fid, arch, pal, unitName) {
+    var fk = normFactionKey(fid);
+    if (fk === 'tyranids' && arch !== 'fortification') {
       return renderBioMini(arch, pal);
+    }
+    if (fk === 'admech' && arch !== 'fortification') {
+      return renderAdmechMini(unitName, arch, pal);
     }
 
     if (arch === 'character') {
@@ -532,9 +942,74 @@
     </g>`;
   }
 
-  function renderRectHullSvg(fid, arch, pal, bw, l) {
+  function renderRectHullSvg(fid, arch, pal, bw, l, unitName) {
     var hw = bw / 2, hl = l / 2;
     var fk = normFactionKey(fid);
+
+    if (fk === 'admech') {
+      var avk = admechVariantKey(unitName, arch);
+      if (avk === 'archaeopter_stratoraptor' || avk === 'archaeopter_fusilave' || arch === 'flyer') {
+        var isBomb = avk === 'archaeopter_fusilave';
+        return html`<g>
+          <polygon points=${'0,' + (-hl * 0.34) + ' ' + (-hw + 0.12) + ',' + (-hl * 0.08) + ' ' + (-hw + 0.28) + ',' + (hl * 0.34) + ' ' + (-hw * 0.48) + ',' + (hl * 0.18) + ' ' + (-hw * 0.22) + ',' + (hl * 0.36) + ' ' + (hw * 0.22) + ',' + (hl * 0.36) + ' ' + (hw * 0.48) + ',' + (hl * 0.18) + ' ' + (hw - 0.28) + ',' + (hl * 0.34) + ' ' + (hw - 0.12) + ',' + (-hl * 0.08)}
+            fill=${pal.body} stroke="#161414" strokeWidth="0.11"/>
+          <path d=${'M-0.4 ' + (-hl * 0.22) + ' L' + (-hw + 0.18) + ' ' + (-hl * 0.05) + ' M-0.4 ' + (-hl * 0.08) + ' L' + (-hw + 0.32) + ' ' + (hl * 0.28) + ' M0.4 ' + (-hl * 0.22) + ' L' + (hw - 0.18) + ' ' + (-hl * 0.05) + ' M0.4 ' + (-hl * 0.08) + ' L' + (hw - 0.32) + ' ' + (hl * 0.28)}
+            stroke=${pal.trim} strokeWidth="0.09"/>
+          <rect x="-0.42" y=${-hl * 0.56} width="0.84" height=${hl * 1.38} rx="0.26" fill=${pal.armor} stroke=${pal.trim} strokeWidth="0.09"/>
+          <ellipse cx="0" cy=${-hl * 0.56} rx="0.34" ry=${hl * 0.26} fill=${pal.glow} opacity=".86" stroke="#161414" strokeWidth="0.08"/>
+          ${isBomb
+            ? html`<g>
+                <circle cx="-0.16" cy="0.06" r="0.16" fill=${pal.trim} stroke="#161414" strokeWidth="0.06"/>
+                <circle cx="0.16" cy="0.06" r="0.16" fill=${pal.trim} stroke="#161414" strokeWidth="0.06"/>
+                <circle cx="-0.16" cy="0.46" r="0.16" fill=${pal.trim} stroke="#161414" strokeWidth="0.06"/>
+                <circle cx="0.16" cy="0.46" r="0.16" fill=${pal.trim} stroke="#161414" strokeWidth="0.06"/>
+              </g>`
+            : html`<g>
+                <rect x="-0.22" y=${-hl + 0.04} width="0.12" height=${hl * 0.36} rx="0.03" fill=${pal.metal} stroke="#161414" strokeWidth="0.05"/>
+                <rect x="0.1" y=${-hl + 0.04} width="0.12" height=${hl * 0.36} rx="0.03" fill=${pal.metal} stroke="#161414" strokeWidth="0.05"/>
+                <rect x="-0.74" y=${-hl * 0.38} width="0.18" height="0.62" rx="0.05" fill=${pal.metal} stroke="#161414" strokeWidth="0.06"/>
+                <rect x="0.56" y=${-hl * 0.38} width="0.18" height="0.62" rx="0.05" fill=${pal.metal} stroke="#161414" strokeWidth="0.06"/>
+              </g>`}
+        </g>`;
+      }
+
+      // Skorpius Dunerider (open-topped Mars hover-barge) & Skorpius Disintegrator (hover-tank)
+      var skirtW = Math.max(0.36, bw * 0.16);
+      var hullW = bw - skirtW * 2;
+      var isDunerider = avk === 'skorpius_dunerider' || arch === 'transport';
+      return html`<g>
+        <rect x=${-hw + 0.06} y=${-hl + 0.16} width=${skirtW} height=${l - 0.32} rx="0.22"
+          fill=${pal.armor} stroke="#141212" strokeWidth="0.1"/>
+        <rect x=${hw - 0.06 - skirtW} y=${-hl + 0.16} width=${skirtW} height=${l - 0.32} rx="0.22"
+          fill=${pal.armor} stroke="#141212" strokeWidth="0.1"/>
+        <rect x=${-hullW / 2} y=${-hl + 0.12} width=${hullW} height=${l - 0.24} rx="0.2"
+          fill=${pal.body} stroke=${pal.trim} strokeWidth="0.1"/>
+        ${isDunerider
+          ? html`<g>
+              <rect x=${-hullW * 0.42} y=${-hl + 0.14} width=${hullW * 0.84} height=${hl * 0.34} rx="0.06"
+                fill=${pal.metal} stroke="#161414" strokeWidth="0.08"/>
+              <rect x=${-hullW * 0.36} y=${-hl * 0.44} width=${hullW * 0.72} height=${hl * 0.96} rx="0.08"
+                fill="#2a221e" stroke=${pal.trim} strokeWidth="0.08"/>
+              ${[-0.24, 0.02, 0.28].map(function (rf, ri) {
+                return html`<line key=${ri} x1=${-hullW * 0.32} y1=${hl * rf} x2=${hullW * 0.32} y2=${hl * rf}
+                  stroke="#564840" strokeWidth="0.08"/>`;
+              })}
+              <circle cx="0" cy=${hl * 0.66} r=${Math.min(hullW, l) * 0.2} fill=${pal.armor} stroke=${pal.accent} strokeWidth="0.07"/>
+              <line x1="-0.12" y1=${hl * 0.62} x2="-0.12" y2=${hl * 0.16} stroke=${pal.metal} strokeWidth="0.1" strokeLinecap="round"/>
+              <line x1="0.12" y1=${hl * 0.62} x2="0.12" y2=${hl * 0.16} stroke=${pal.metal} strokeWidth="0.1" strokeLinecap="round"/>
+            </g>`
+          : html`<g>
+              <rect x=${-hullW * 0.38} y=${-hl + 0.2} width=${hullW * 0.76} height=${hl * 0.3} rx="0.08"
+                fill=${pal.armor} stroke=${pal.trim} strokeWidth="0.07"/>
+              <circle cx=${-hullW * 0.2} cy=${-hl + 0.34} r="0.09" fill=${pal.glow}/>
+              <circle cx=${hullW * 0.2} cy=${-hl + 0.34} r="0.09" fill=${pal.glow}/>
+              <circle cx="0" cy="0.12" r=${Math.min(hullW, l) * 0.32} fill=${pal.armor} stroke=${pal.accent} strokeWidth="0.09"/>
+              <circle cx="-0.18" cy="0.14" r="0.11" fill=${pal.glow}/>
+              <rect x="-0.16" y=${-hl - 0.14} width="0.32" height=${hl * 1.18} rx="0.07"
+                fill=${pal.metal} stroke="#161414" strokeWidth="0.08"/>
+            </g>`}
+      </g>`;
+    }
 
     if (fk === 'drukhari') {
       // Sleek pointed skiff / Raider / Venom prow
@@ -657,7 +1132,7 @@
         : html`<g clipPath=${'url(#' + clipId + ')'}
             transform=${'translate(' + m.x + ' ' + cy + ') rotate(' + poseDeg + ') scale(' + (innerR * 0.92) + ')'}
             pointerEvents="none">
-            ${renderRoundMiniSvg(fid, arch, pal)}
+            ${renderRoundMiniSvg(fid, arch, pal, spriteName)}
           </g>`}
       ${isLdr ? html`<circle cx=${m.x + r * 0.62} cy=${cy - r * 0.62} r=${Math.max(0.16, r * 0.22)}
         fill="#f2c94c" stroke="#181818" strokeWidth="0.06" pointerEvents="none"/>` : null}
@@ -670,7 +1145,8 @@
     var selected = opts.selected, isBad = opts.isBad, badge = opts.badge;
     var pal = getPalette(fid);
     var arch = archetypeOf(u, m);
-    var resolved = resolveImage(fid, (u && u.name) || m.n || '', arch, 'large');
+    var spriteName = (u && u.name) || m.n || '';
+    var resolved = resolveImage(fid, spriteName, arch, 'large');
     var cy = H - m.y;
     var bw = m.bw || 2.4, l = m.l || 4.0, ang = m.a || 0;
     var rimCol = m.p ? 'var(--p1)' : 'var(--p0)';
@@ -695,7 +1171,7 @@
               preserveAspectRatio="xMidYMid meet" clipPath=${'url(#' + clipId + ')'}
               onError=${function () { markImageFailed(resolved.url); }}
               pointerEvents="none"/>`
-          : html`<g pointerEvents="none">${renderRectHullSvg(fid, arch, pal, bw, l)}</g>`}
+          : html`<g pointerEvents="none">${renderRectHullSvg(fid, arch, pal, bw, l, spriteName)}</g>`}
         <polygon points=${'0,' + (-l / 2 + 0.06) + ' -0.26,' + (-l / 2 + 0.42) + ' 0.26,' + (-l / 2 + 0.42)}
           fill="#fff" opacity=".85" pointerEvents="none"/>
       </g>
@@ -731,12 +1207,12 @@
       ${isVeh
         ? html`<g>
             <rect x="-1.04" y="-1.04" width="2.08" height="2.08" rx="0.28" fill=${pal.base} stroke=${rimCol} strokeWidth="0.18"/>
-            <g transform="scale(0.44)">${renderRectHullSvg(fid, arch, pal, 3.2, 4.0)}</g>
+            <g transform="scale(0.44)">${renderRectHullSvg(fid, arch, pal, 3.2, 4.0, unit.name)}</g>
           </g>`
         : html`<g>
             <circle cx="0" cy="0" r="1.04" fill=${rimCol}/>
             <circle cx="0" cy="0" r="0.86" fill=${pal.base}/>
-            <g transform="scale(0.84)">${renderRoundMiniSvg(fid, arch, pal)}</g>
+            <g transform="scale(0.84)">${renderRoundMiniSvg(fid, arch, pal, unit.name)}</g>
           </g>`}
     </svg>`;
   }
@@ -914,6 +1390,7 @@
     slugify: slugify,
     shortCodeOf: shortCodeOf,
     archetypeOf: archetypeOf,
+    admechVariantKey: admechVariantKey,
     resolveImage: resolveImage,
     markImageFailed: markImageFailed,
     computeUnitBadges: computeUnitBadges,
