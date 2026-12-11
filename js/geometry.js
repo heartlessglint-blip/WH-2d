@@ -110,8 +110,74 @@
     return !(m.x < r || m.x > B.W - r || m.y < r || m.y > B.H - r);
   }
 
+  function isRotRect(w) {
+    return !!(w && w.a && Math.abs(w.a % 180) > 1e-6);
+  }
+
+  function rectObb(w) {
+    return {
+      x: (w.x0 + w.x1) / 2,
+      y: (w.y0 + w.y1) / 2,
+      bw: w.x1 - w.x0,
+      l: w.y1 - w.y0,
+      a: (w && w.a) || 0
+    };
+  }
+
+  function rotPt(p, w) {
+    if (!isRotRect(w)) return { x: p.x, y: p.y };
+    var cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2;
+    var t = (w.a || 0) * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+    var dx = p.x - cx, dy = p.y - cy;
+    return { x: cx + dx * c + dy * s, y: cy - dx * s + dy * c };
+  }
+
+  function unrotPt(p, w) {
+    if (!isRotRect(w)) return p;
+    var cx = (w.x0 + w.x1) / 2, cy = (w.y0 + w.y1) / 2;
+    var t = (w.a || 0) * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+    var dx = p.x - cx, dy = p.y - cy;
+    return { x: cx + dx * c - dy * s, y: cy + dx * s + dy * c };
+  }
+
+  function rotateRectAround(r, px, py, deg) {
+    if (!r) return r;
+    var curA = r.a || 0;
+    if (!deg) return Object.assign({}, r);
+    var cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
+    var bw = r.x1 - r.x0, l = r.y1 - r.y0;
+    var t = deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+    var dx = cx - px, dy = cy - py;
+    var nx = px + dx * c + dy * s;
+    var ny = py - dx * s + dy * c;
+    var na = (((curA + deg) % 360) + 540) % 360 - 180;
+    if (Math.abs(na + 180) < 1e-6) na = 180;
+    if (Math.abs(na) < 1e-6) na = 0;
+    var out = Object.assign({}, r, {
+      x0: Math.round((nx - bw / 2) * 1000) / 1000,
+      x1: Math.round((nx + bw / 2) * 1000) / 1000,
+      y0: Math.round((ny - l / 2) * 1000) / 1000,
+      y1: Math.round((ny + l / 2) * 1000) / 1000
+    });
+    if (na) out.a = Math.round(na * 1000) / 1000;
+    else delete out.a;
+    return out;
+  }
+
   function box(w) {
+    if (isRotRect(w)) return corners(rectObb(w));
     return [{ x: w.x0, y: w.y0 }, { x: w.x1, y: w.y0 }, { x: w.x1, y: w.y1 }, { x: w.x0, y: w.y1 }];
+  }
+
+  function rectBounds(r) {
+    if (!r || !isRotRect(r)) return r;
+    var cs = corners(rectObb(r));
+    return {
+      x0: Math.min(cs[0].x, cs[1].x, cs[2].x, cs[3].x),
+      x1: Math.max(cs[0].x, cs[1].x, cs[2].x, cs[3].x),
+      y0: Math.min(cs[0].y, cs[1].y, cs[2].y, cs[3].y),
+      y1: Math.max(cs[0].y, cs[1].y, cs[2].y, cs[3].y)
+    };
   }
 
   function satOv(P, Q) {
@@ -246,7 +312,7 @@
     return out;
   }
 
-  function clipRect(a, b, r, strict) {
+  function clipRectRaw(a, b, r, strict) {
     var t0 = 0, t1 = 1, dx = b.x - a.x, dy = b.y - a.y;
     var edges = [[-dx, a.x - r.x0], [dx, r.x1 - a.x], [-dy, a.y - r.y0], [dy, r.y1 - a.y]];
     for (var i = 0; i < 4; i++) {
@@ -262,18 +328,29 @@
     return strict ? (t1 - t0 > 1e-9) : true;
   }
 
+  function clipRect(a, b, r, strict) {
+    if (isRotRect(r)) return clipRectRaw(unrotPt(a, r), unrotPt(b, r), r, strict);
+    return clipRectRaw(a, b, r, strict);
+  }
+
   function segBox(a, b, r) { return clipRect(a, b, r, true); }
   function segX(a, b, w) { return clipRect(a, b, w, false); }
 
-  function rD(w, p) {
+  function rDRaw(w, p) {
     return Math.hypot(Math.max(w.x0 - p.x, 0, p.x - w.x1), Math.max(w.y0 - p.y, 0, p.y - w.y1));
   }
 
+  function rD(w, p) {
+    return rDRaw(w, isRotRect(w) ? unrotPt(p, w) : p);
+  }
+
   function wDist(a, b, w) {
-    return segX(a, b, w) ? 0 : Math.min(
-      rD(w, a), rD(w, b),
-      segD(a, b, { x: w.x0, y: w.y0 }), segD(a, b, { x: w.x1, y: w.y0 }),
-      segD(a, b, { x: w.x0, y: w.y1 }), segD(a, b, { x: w.x1, y: w.y1 })
+    var ua = isRotRect(w) ? unrotPt(a, w) : a;
+    var ub = isRotRect(w) ? unrotPt(b, w) : b;
+    return clipRectRaw(ua, ub, w, false) ? 0 : Math.min(
+      rDRaw(w, ua), rDRaw(w, ub),
+      segD(ua, ub, { x: w.x0, y: w.y0 }), segD(ua, ub, { x: w.x1, y: w.y0 }),
+      segD(ua, ub, { x: w.x0, y: w.y1 }), segD(ua, ub, { x: w.x1, y: w.y1 })
     );
   }
 
@@ -281,7 +358,8 @@
     if (!p || !r) return false;
     if (isR(p)) return satOv(corners(p), box(r));
     if (p.r != null && p.r > 1e-6) return rD(r, p) < p.r - 1e-6;
-    return p.x >= r.x0 - 1e-9 && p.x <= r.x1 + 1e-9 && p.y >= r.y0 - 1e-9 && p.y <= r.y1 + 1e-9;
+    var up = isRotRect(r) ? unrotPt(p, r) : p;
+    return up.x >= r.x0 - 1e-9 && up.x <= r.x1 + 1e-9 && up.y >= r.y0 - 1e-9 && up.y <= r.y1 + 1e-9;
   }
 
   function ruinGroups(ruins) {
@@ -365,10 +443,8 @@
   }
 
   function crossCr(a, b, terrain) {
-    for (var i = 0; i <= 20; i++) {
-      if (inCr({ x: a.x + (b.x - a.x) * i / 20, y: a.y + (b.y - a.y) * i / 20 }, terrain)) return true;
-    }
-    return false;
+    var crs = Array.isArray(terrain) ? terrain : normTerrain(terrain).crater;
+    return crs.some(function (r) { return segX(a, b, r); });
   }
 
   function wallPen(a, b, kw, r, terrain) {
@@ -413,7 +489,7 @@
 
     var blockingModels = directClearB ? [] : localBlockers.filter(function (bo) { return blkSeg(s, e, m, bo); });
     var localWalls = (!fly && !passDense && walls.length)
-      ? walls.filter(function (w) { return rD(w, s) + rD(w, e) <= effMx + 2 * mBound + 0.6; })
+      ? walls.filter(function (w) { return rD(w, s) + rD(w, e) <= effMx + 2 * mBound + 1.5; })
       : [];
     if (!localWalls.length && !blockingModels.length) return null;
 
@@ -426,10 +502,31 @@
     };
 
     localWalls.forEach(function (lw) {
-      var pad = (rectModel ? Math.max(m.l, m.bw) / 2 : r) + 0.12;
-      var a = lw.x0 - pad, b = lw.x1 + pad, c = lw.y0 - pad, d = lw.y1 + pad;
+      var dAng = rectModel ? (((m.a || 0) - (lw.a || 0)) * Math.PI / 180) : 0;
+      var basePadX = rectModel ? (Math.abs(Math.cos(dAng)) * m.bw + Math.abs(Math.sin(dAng)) * m.l) / 2 : r;
+      var basePadY = rectModel ? (Math.abs(Math.sin(dAng)) * m.bw + Math.abs(Math.cos(dAng)) * m.l) / 2 : r;
+      var padX = basePadX + 0.14, padY = basePadY + 0.14;
+      var a = lw.x0 - padX, b = lw.x1 + padX, c = lw.y0 - padY, d = lw.y1 + padY;
       var cx = (lw.x0 + lw.x1) / 2, cy = (lw.y0 + lw.y1) / 2;
-      [[a, c], [b, c], [a, d], [b, d], [a, cy], [b, cy], [cx, c], [cx, d]].forEach(function (pt) { addNode(pt[0], pt[1]); });
+      var rot = isRotRect(lw);
+      var pts = [[a, c], [b, c], [a, d], [b, d], [a, cy], [b, cy], [cx, c], [cx, d]];
+      if (rectModel) {
+        var wPadX = basePadX + 0.62, wPadY = basePadY + 0.62;
+        pts.push(
+          [lw.x0 - wPadX, lw.y0 - wPadY],
+          [lw.x1 + wPadX, lw.y0 - wPadY],
+          [lw.x0 - wPadX, lw.y1 + wPadY],
+          [lw.x1 + wPadX, lw.y1 + wPadY]
+        );
+      }
+      pts.forEach(function (pt) {
+        if (rot) {
+          var wp = rotPt({ x: pt[0], y: pt[1] }, lw);
+          addNode(wp.x, wp.y);
+        } else {
+          addNode(pt[0], pt[1]);
+        }
+      });
     });
 
     (blockingModels.length ? localBlockers.slice(0, 10) : []).forEach(function (o) {
@@ -675,7 +772,8 @@
 
   Object.assign(WH.geometry, {
     ENGAGEMENT_RANGE, OBJ_MARKER_RADIUS, SP, normTerrain, inBoard,
-    baseR, rOf, dist, segD, isR, frame, corners, box, satOv, ptR, polyD,
+    baseR, rOf, dist, segD, isR, isRotRect, rectObb, rotPt, unrotPt, rotateRectAround, rectBounds,
+    frame, corners, box, satOv, ptR, polyD,
     shapeD, ed: shapeD, ovl, ovlG: ovl, hull, sweepHit, ptPolyD, segCross,
     segPolyD, blkSeg, ptsOf, segBox, rD, segX, wDist, inRect, ruinGroups,
     er, inER, eligM, coh, cen, hullPt, hitW, inRuin, inCr, crossCr,

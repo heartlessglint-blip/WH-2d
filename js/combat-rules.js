@@ -549,6 +549,11 @@
     var indAct = mode === 'spotted' || mode === 'blind';
     var ignoresCv = /Ignores Cover/i.test(kw) || /Ignores Cover/i.test(kx) || !!R.ignoresCover || !!R.sg || !!R.mk2;
     var trueCv = ignoresCv ? 0 : ((R.cv || indAct) ? 1 : 0);
+    var baseSkill = (w && w.k != null) ? (R.setBS != null ? R.setBS : w.k) : null;
+    var bsMod = R.bsMod || 0;
+    var effSkillVal = baseSkill != null
+      ? Math.max(2, Math.min(6, baseSkill + ((c && c.kind === 'shoot') ? trueCv : 0) + bsMod))
+      : null;
     var effAp = R.ap != null ? R.ap : Math.abs((w && w.AP) || 0);
     var sn = R.sv != null ? Math.min(R.sv + effAp, R.inv != null ? R.inv : 9) : R.sn;
     var snG = R.mk ? (R.sv != null ? Math.min(R.sv + effAp, Math.min(4, R.tGg ? 6 : 9)) : R.snG) : sn;
@@ -568,7 +573,9 @@
       wm: Math.max(-1, Math.min(1, R.wm || 0)),
       cv: trueCv,
       trueCv: trueCv,
-      effBS: (c && c.kind === 'shoot' && w && w.k != null) ? (w.k + trueCv) : (w ? w.k : null),
+      effBS: effSkillVal != null ? effSkillVal : (w ? w.k : null),
+      bsMod: bsMod,
+      setBS: R.setBS != null ? R.setBS : null,
       sn: sn,
       snG: snG,
       indMode: mode,
@@ -609,8 +616,10 @@
     if (hasClassicLord) return true;
     var side = armPair && armPair[pIdx];
     var fh = side && getFactionHooks(side.f);
-    if (fh && typeof fh.hasTranshumanStrategistCp === 'function') {
-      return !!fh.hasTranshumanStrategistCp(pIdx, us, armPair);
+    if (fh) {
+      if (typeof fh.hasTranshumanStrategistCp === 'function' && fh.hasTranshumanStrategistCp(pIdx, us, armPair)) return true;
+      if (typeof fh.hasBonusCommandCp === 'function' && fh.hasBonusCommandCp(pIdx, us, armPair)) return true;
+      if (typeof fh.onCommandPhaseCp === 'function' && fh.onCommandPhaseCp(pIdx, { units: us, arm: armPair }) > 0) return true;
     }
     return false;
   }
@@ -626,8 +635,10 @@
     if (u.kt === 'con') return true;
     if (ctx) {
       var C = normCtx(ctx), fh = getFactionHooks(C.arm[u.p] && C.arm[u.p].f);
-      if (fh && typeof fh.canPerformActionWhileEngagedOrShocked === 'function' && fh.canPerformActionWhileEngagedOrShocked(u, buildCompatCtx(C, true))) {
-        return true;
+      if (fh) {
+        var compatAct = buildCompatCtx(C, true);
+        if (typeof fh.canShootWhileDoingAction === 'function' && fh.canShootWhileDoingAction(u, compatAct)) return true;
+        if (typeof fh.canPerformActionWhileEngagedOrShocked === 'function' && fh.canPerformActionWhileEngagedOrShocked(u, compatAct)) return true;
       }
     }
     return u.name === 'Intercessor Squad';
@@ -692,18 +703,41 @@
     var pc = isShoot && !t.mkd && !hasInd && G.partialCover(models, t, terrain);
     var cv = isShoot && !t.mkd && (t.gg || pc || (lb && hasInd)) ? 1 : 0;
 
-    var lp = hasKw(kw, 'PREC') && !!t.ldr && tPlaced.some(function (m) { return m.ld; });
-    var lo = lp && !!c.ld;
-    var SvL = lo ? +(/Sv(\d)\+/.exec(t.lst || '') || [])[1] : Svn(t, C);
+    var hasPrecKw = function (s) {
+      return hasKw(s, 'PREC') || /\b(?:PREC|Precision)\b/i.test(s || '');
+    };
+    var isEpicChall = !!(isMelee && u.ec && (u.ldr ? (w.own === 'ld' && /Character/i.test(u.ldk || '')) : /Character/i.test(u.kw || '')));
+    var isDeathJesterPrec = !!(isShoot && u.name === 'Death Jester' && u.jesterMode === 'precision');
+    var hasPrec0 = hasPrecKw(kw) || isEpicChall || isDeathJesterPrec || !!c.dynPrec;
+    var ldrModels = t.ldr ? tPlaced.filter(function (m) { return !!m.ld; }) : [];
+    var bgModels = t.ldr ? tPlaced.filter(function (m) { return !m.ld; }) : tPlaced;
+    var hasAttachedLdr = !!(t.ldr && ldrModels.length && bgModels.length);
+    var ldrOnlyUnit = hasAttachedLdr ? Object.assign({}, t, { models: ldrModels }) : null;
+    var ldrVisible = !!(hasAttachedLdr && models.some(function (x) {
+      return !G.mSeeU || G.mSeeU(x.m, ldrOnlyUnit, ct, terrain);
+    }));
+    var lp = hasPrec0 && hasAttachedLdr && ldrVisible;
+    var wantLdr = c.ld == null ? true : !!c.ld;
+    var lo = lp && wantLdr;
+
+    var svBgBase = Svn(t, C);
+    var svLdrRaw = +((/Sv(\d)\+/.exec(t.lst || '') || [])[1] || svBgBase || 4);
+    var SvL = lo ? svLdrRaw : svBgBase;
     var Tval = Tn(t, C);
 
     var gz = !lo && tPlaced.every(function (m) { return m.n === 'Ghazghkull' || m.n === 'Makari'; });
     var mk = gz && tPlaced.some(function (m) { return m.n === 'Makari'; });
     var invTbl = D.INVL || {}, exInv = Math.min(t.ru ? 5 : 9, t.gg ? 6 : 9);
-    var inv = Math.min(lo ? (invTbl[t.ldr] || 9) : (gz ? (mk ? 2 : 4) : (t.ninv ? 9 : (invTbl[t.name] || 9))), exInv);
+    var invLdrBase = Math.min(invTbl[t.ldr] || 9, exInv);
+    var invBgBase = Math.min(gz ? (mk ? 2 : 4) : (t.ninv ? 9 : (invTbl[t.name] || 9)), exInv);
+    var inv = lo ? invLdrBase : invBgBase;
     var ap = Math.abs(w.AP || 0);
     var sn = Math.min(SvL + ap, inv);
     var snG = mk ? Math.min(SvL + ap, Math.min(4, exInv)) : sn;
+    var ldrWLeft = ldrModels.reduce(function (sum, lm) {
+      var mx = lm.mx != null ? lm.mx : +((/W(\d+)/.exec(t.lst || '') || [])[1] || Wof(t, lm.j) || 1);
+      return sum + (lm.w != null ? lm.w : mx);
+    }, 0);
 
     var uMoveMod = getMoveMod(u, C), isEngagedU = eng(u, C), isEngagedT = eng(t, C);
     var bg = isShoot && !hasKw(kw, 'PIS') &&
@@ -711,7 +745,9 @@
     var bk = brk(u);
 
     var owMin = 6;
-    if (c.ow && u.name === 'Firestrike Servo-turrets') {
+    if (c.ow && u.name === 'Kataphron Destroyers') {
+      owMin = 5;
+    } else if (c.ow && u.name === 'Firestrike Servo-turrets') {
       owMin = 4;
     } else if (c.ow && u.name === 'Hive Guard') {
       var objsOw = terrain.obj || [];
@@ -733,7 +769,8 @@
       r1: false, rha: false, wr1: false, wra: false, sr1: false,
       ow: !!c.ow, owMin: owMin, kx: kw, sh: 0, shd: false, lh: false, dw: false, dm: false,
       hz: 0, hzt: 1, anti: 0, sg: false, mk2: false,
-      ch: owMin < 6 ? [['ok', (u.name === 'Firestrike Servo-turrets' ? 'Sentinel Protocols (Firestrike)' : 'Defensive Stance (Hive Guard)') + ': Fire Overwatch hits on unmodified ' + owMin + '+.']] : [],
+      bsMod: 0, setBS: null,
+      ch: owMin < 6 ? [['ok', (u.name === 'Kataphron Destroyers' ? 'Sentinel Directives (Kataphron Destroyers)' : u.name === 'Firestrike Servo-turrets' ? 'Sentinel Protocols (Firestrike)' : 'Defensive Stance (Hive Guard)') + ': Fire Overwatch hits on unmodified ' + owMin + '+.']] : [],
       cw: [], cs: []
     };
 
@@ -801,10 +838,72 @@
       }
     }
 
+    // Post-hook [PRECISION] re-evaluation (24.28): captures dynamic faction/detachment Precision & Epic Challenge
+    if (isEpicChall && !hasPrecKw(R.kx)) R.kx = ((R.kx || '') + ' PREC').trim();
+    if (isDeathJesterPrec && !hasPrecKw(R.kx)) R.kx = ((R.kx || '') + ' PREC').trim();
+    if (!c.ow && (u.name === 'Belial' || u.ldr === 'Belial')) R.critPrec = true;
+
+    var hasPrecFinal = hasPrecKw(R.kx) || hasPrec0;
+    var lpFinal = hasPrecFinal && hasAttachedLdr && ldrVisible;
+    var loFinal = lpFinal && wantLdr;
+    var lpBlockedByLos = hasPrecFinal && hasAttachedLdr && !ldrVisible;
+
+    if (lpFinal && !lp) {
+      R.lp = true;
+      R.lo = loFinal;
+      if (loFinal) {
+        R.sv = svLdrRaw;
+        R.inv = invLdrBase;
+        R.mk = false;
+      }
+    } else {
+      R.lp = lpFinal;
+      R.lo = loFinal;
+    }
+
+    var effApFin = R.ap != null ? R.ap : ap;
+    var svLdrFin = R.lo ? R.sv : svLdrRaw;
+    var invLdrFin = R.lo ? R.inv : invLdrBase;
+    var svBgFin = R.lo ? svBgBase : R.sv;
+    var invBgFin = R.lo ? invBgBase : R.inv;
+    var snLdrFin = Math.min(svLdrFin + effApFin, invLdrFin);
+    var snBgFin = Math.min(svBgFin + effApFin, invBgFin);
+
+    var isFixedDmg = !/D/i.test(String(w.D || '1'));
+    var fixedDmgVal = isFixedDmg ? Math.max(1, (+w.D || 1) + (R.dm ? 1 : 0) + (R.dmgMod || 0)) : 0;
+    var isPsyW = /\b(?:PSY|Psychic)\b/i.test(R.kx || kw);
+    var ldrFnpVal = hasAttachedLdr ? fnpOf(t, false, C, { forLeader: true, isPsychic: isPsyW }) : null;
+    var failsToKillLdr = (R.lo && isFixedDmg && fixedDmgVal > 0 && !ldrFnpVal && !R.mtX && ldrWLeft > 0)
+      ? Math.ceil(ldrWLeft / fixedDmgVal)
+      : 0;
+
+    R.hasPrec = hasPrecFinal;
+    R.hasAttachedLdr = hasAttachedLdr;
+    R.ldrVisible = ldrVisible;
+    R.lpBlockedByLos = lpBlockedByLos;
+    R.ldrName = t.ldr || null;
+    R.ldrWLeft = ldrWLeft;
+    R.svLdr = svLdrFin;
+    R.invLdr = invLdrFin;
+    R.snLdr = snLdrFin;
+    R.svBg = svBgFin;
+    R.invBg = invBgFin;
+    R.snBg = snBgFin;
+    R.failsToKillLdr = failsToKillLdr;
+    R.ldrHasFnp = !!ldrFnpVal;
+
     if (pc && R.cv && isShoot && !R.ignoresCover && !R.sg && !R.mk2) {
       R.ch = (R.ch || []).concat([['bad', 'Benefit of Cover (13.08): directional sightlines/terrain grant Cover (-1 BS).']]);
     }
     return clampA(R, c, w, lb, indMode);
+  }
+
+  function aiShouldSnipeLeader11e(u, t, w, a, ctx) {
+    if (!a || !a.lp) return false;
+    if (u && u.ec) return true;
+    var dAvg = w ? avg(w.D) : 1;
+    if (dAvg <= 1 && a.snLdr <= 2 && a.snBg >= 5 && (a.ldrWLeft || 4) >= 5) return false;
+    return true;
   }
 
   function expA(a, w) {
@@ -835,11 +934,38 @@
   function expDmg(c, ctx) { return expA(calcAtk(c, ctx), c.w); }
 
   function seq(arr, a) {
-    var hasMakari = !!(a && a.mk), m = hasMakari;
-    return (arr || []).map(function (x) {
-      var need = hasMakari ? (m ? a.sn : a.snG) : a.sn, ok = x.v !== 1 && x.v >= need, mk = false;
-      if (!ok && m) { m = false; mk = true; }
-      return Object.assign({}, x, { ok: ok, mk: mk, need: need });
+    var list = arr || [];
+    var hasMakari = !!(a && a.mk);
+    if (hasMakari) {
+      var m = true;
+      return list.map(function (x) {
+        var need = m ? a.sn : a.snG, ok = x.v !== 1 && x.v >= need, mk = false;
+        if (!ok && m) { m = false; mk = true; }
+        return Object.assign({}, x, { ok: ok, mk: mk, need: need });
+      });
+    }
+    // 11e 05.04 & 24.28: When [PRECISION] targets an attached Leader with a different Save from the Bodyguard
+    // and fixed Damage (no Leader FNP), resolve lowest die results first against the Leader until slain,
+    // then immediately spill remaining saves onto the Bodyguard group's Save!
+    if (a && a.lo && a.failsToKillLdr > 0 && a.snBg != null && a.snBg !== a.sn) {
+      var order = list.map(function (x, idx) { return { idx: idx, v: x.v }; })
+        .sort(function (p, q) { return p.v - q.v || p.idx - q.idx; });
+      var out = new Array(list.length);
+      var ldrFails = 0;
+      for (var oi = 0; oi < order.length; oi++) {
+        var idx = order[oi].idx;
+        var die = list[idx];
+        var spilled = ldrFails >= a.failsToKillLdr;
+        var need0 = spilled ? a.snBg : a.sn;
+        var ok0 = die.v !== 1 && die.v >= need0;
+        if (!spilled && !ok0) ldrFails++;
+        out[idx] = Object.assign({}, die, { ok: ok0, mk: false, need: need0, spilledToBg: spilled });
+      }
+      return out;
+    }
+    var snBase = a ? a.sn : 7;
+    return list.map(function (x) {
+      return Object.assign({}, x, { ok: x.v !== 1 && x.v >= snBase, mk: false, need: snBase, spilledToBg: false });
     });
   }
 
@@ -2186,7 +2312,7 @@
     rx: rx, avg: avg, p6: p6, r6: r6, wnf: wnf, Wof: Wof, Tn: Tn, Tof: Tn, Svn: Svn, Ldn: Ldn,
     ocKw: ocKw, ocU0: ocU0, ocU: ocU, hasO: hasO, half: half, strength: strength, brk: brk, mulA: mulA,
     WPb: WPb, fdWeapons: fdWeapons, WPof: WPof, armed: armed, usable: usable, chain: chain, shuf: shuf,
-    hitOk: hitOk, wndOk: wndOk, clampA: clampA, calcAtk: calcAtk, expA: expA, expDmg: expDmg, seq: seq,
+    hitOk: hitOk, wndOk: wndOk, clampA: clampA, calcAtk: calcAtk, aiShouldSnipeLeader11e: aiShouldSnipeLeader11e, expA: expA, expDmg: expDmg, seq: seq,
     resolveHazardRolls11e: resolveHazardRolls11e, applyDamagePackets11e: applyDamagePackets11e,
     cant: cant, isOneShotWeapon: isOneShotWeapon, isOneShotExpended: isOneShotExpended, deadlyDemiseOf11e: deadlyDemiseOf11e, checkUnitPose11e: checkUnitPose11e, tgtsB: tgtsB, tgts: tgts,
     overwatchWeapons11e: overwatchWeapons11e, buildOverwatchChain11e: buildOverwatchChain11e,

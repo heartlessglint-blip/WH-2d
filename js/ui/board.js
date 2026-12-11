@@ -66,6 +66,14 @@
     return false;
   }
 
+  function rectRotTf(r, H) {
+    var ang = (r && r.a) || 0;
+    if (!ang || Math.abs(ang % 180) <= 1e-6) return undefined;
+    var cx = (r.x0 + r.x1) / 2;
+    var cy = H - (r.y0 + r.y1) / 2;
+    return 'rotate(' + ang + ' ' + cx + ' ' + cy + ')';
+  }
+
   function buildBadIdSet(state, au) {
     if (state.badIds instanceof Set) return state.badIds;
     if (Array.isArray(state.badIds)) return new Set(state.badIds);
@@ -678,18 +686,21 @@
       ${terrain.ruin.map(function (r, i) {
         if (SP && SP.renderRuinPiece) return SP.renderRuinPiece(r, i, H);
         return html`<rect key=${'ru' + i} x=${r.x0} y=${H - r.y1} width=${r.x1 - r.x0} height=${r.y1 - r.y0}
+          transform=${rectRotTf(r, H)}
           fill="var(--mute)" opacity=".35" stroke="var(--ink)" strokeWidth=".15"/>`;
       })}
 
       ${terrain.crater.map(function (r, i) {
         if (SP && SP.renderCraterPiece) return SP.renderCraterPiece(r, i, H);
         return html`<rect key=${'cr' + i} x=${r.x0} y=${H - r.y1} width=${r.x1 - r.x0} height=${r.y1 - r.y0}
+          transform=${rectRotTf(r, H)}
           fill="var(--p1)" opacity=".22" stroke="var(--ink)" strokeWidth=".15" strokeDasharray=".4 .3"/>`;
       })}
 
       ${terrain.wall.map(function (w, i) {
         if (SP && SP.renderSolidWallPiece) return SP.renderSolidWallPiece(w, i, H);
-        return html`<rect key=${'wl' + i} x=${w.x0} y=${H - w.y1} width=${w.x1 - w.x0} height=${w.y1 - w.y0} fill="var(--ink)" opacity=".85"/>`;
+        return html`<rect key=${'wl' + i} x=${w.x0} y=${H - w.y1} width=${w.x1 - w.x0} height=${w.y1 - w.y0}
+          transform=${rectRotTf(w, H)} fill="var(--ink)" opacity=".85"/>`;
       })}
     </g>`;
   }, function (a, b) {
@@ -721,6 +732,7 @@
                 ${(toGroup || []).map(function (tr, ti) {
                   return html`<rect key=${'tof_' + i + '_' + ti}
                     x=${tr.x0} y=${H - tr.y1} width=${tr.x1 - tr.x0} height=${tr.y1 - tr.y0}
+                    transform=${rectRotTf(tr, H)}
                     fill=${h == null ? '#f2c94c' : fillCol} fillOpacity=${h == null ? 0.08 : 0.18}
                     stroke=${toBorderCol} strokeWidth=".22" strokeDasharray=".55 .3"/>`;
                 })}
@@ -736,6 +748,7 @@
               ? toGroup.map(function (tr, ti) {
                   return html`<rect key=${'tos_' + i + '_' + ti}
                     x=${tr.x0 - 0.25} y=${H - tr.y1 - 0.25} width=${tr.x1 - tr.x0 + 0.5} height=${tr.y1 - tr.y0 + 0.5}
+                    transform=${rectRotTf(tr, H)}
                     fill="none" stroke=${secColor} strokeWidth=".24" strokeDasharray=".6 .35"/>`;
                 })
               : html`<circle cx=${o.x} cy=${H - o.y} r=${3 + markerR + 0.35}

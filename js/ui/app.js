@@ -511,9 +511,9 @@
           if (!pool.length) pool = u.models;
         } else if (al.mk) {
           pool = u.models.filter(function (m) { return m.j === 1; });
-        } else if (al.sel === 'ld') {
+        } else if (al.sel === 'ld' && u.models.some(function (m) { return m.ld; })) {
           pool = u.models.filter(function (m) { return m.ld; });
-        } else if (!al.pr && u.models.some(function (m) { return !m.ld; })) {
+        } else if (u.models.some(function (m) { return !m.ld; })) {
           pool = u.models.filter(function (m) { return !m.ld; });
         }
         var m = pool.slice().sort(function (a, b) { return ld(a) - ld(b) || w(a) - w(b); })[0];
@@ -1057,7 +1057,8 @@
       q.x = e.clientX;
       q.y = e.clientY;
       var r = q.matrixTransform(s.getScreenCTM().inverse());
-      return { x: Math.round(r.x * 2) / 2, y: Math.round((board.H - r.y) * 2) / 2 };
+      var snap = step === 'map' ? 2 : 20;
+      return { x: Math.round(r.x * snap) / snap, y: Math.round((board.H - r.y) * snap) / snap };
     };
 
     var toPtF = function (e) {
@@ -1420,7 +1421,7 @@
       var p = toPt(e);
       // Update footer coordinates directly in DOM (0 React re-renders!)
       if (cursorRef.current) {
-        cursorRef.current.textContent = 'Cursor: X ' + p.x + ', Y ' + p.y + '. ';
+        cursorRef.current.textContent = 'Cursor: X ' + p.x.toFixed(1) + ', Y ' + p.y.toFixed(1) + '. ';
       }
 
       // Only update React `hov` state when a placement ghost actually needs it
@@ -1472,7 +1473,7 @@
       dr.current.lx = p.x;
       dr.current.ly = p.y;
       if (dr.current.mode === 'move' && !dr.current.started) {
-        if (Math.hypot(p.x - dr.current.x0, p.y - dr.current.y0) < 0.25) return;
+        if (Math.hypot(p.x - dr.current.x0, p.y - dr.current.y0) < 0.08) return;
         dr.current.started = true;
       }
       if (!rafMoveRef.current) {
@@ -1523,7 +1524,7 @@
         pickIds(d.sh && uid === mu ? Array.from(new Set(ms.concat(g[uid]))) : g[uid], uid);
         return;
       }
-      if (Math.hypot(dx, dy) < 0.25) return;
+      if (!d.started && Math.hypot(dx, dy) < 0.08) return;
       var isChgMove = !!(cg && cg.stage === 'move' && (phase === 'Charge' || cg.heroicMode));
       var why = phase === 'Fight'
         ? pileCheck(d.ids, dx, dy)
@@ -3060,7 +3061,8 @@
       var cost = R.stratCost11e(c.by, c.uid, 1, ctx);
       if (!/D/.test(String(w.D)) || (r.dr || []).indexOf(i) >= 0 || (ai && c.by === 1) ||
           cp[c.by] < cost || !R.canS(c.by, 'rr', c.uid, ctx)) return;
-      var failedSaves = r.sr.filter(function (x) { return !x.ok; });
+      var rawFailedSr = r.sr.filter(function (x) { return !x.ok; });
+      var failedSaves = rawFailedSr.filter(function (x) { return !x.spilledToBg; }).concat(rawFailedSr.filter(function (x) { return !!x.spilledToBg; }));
       var v = Math.max(1, R.rx(w.D).t + (a.dm ? 1 : 0) + (a.dmgMod || 0) + ((failedSaves[i] && failedSaves[i].mt) || 0));
       spendCp(c.by, cost);
       useS(c.by, 'rr', c.uid);
@@ -3079,6 +3081,13 @@
       var a = R.calcAtk(c, ctx);
       var w = c.w;
       var r = c.res || { st: 0, log: [] };
+      if ((r.st === 0 || r.st === 2) && a && a.lp && c.ld == null && ai && c.by === 1 && R.aiShouldSnipeLeader11e) {
+        var attAiU = units.find(function (x) { return x.id === c.uid; });
+        var tgtAiU = units.find(function (x) { return x.id === c.tid; });
+        var aiPickLd = R.aiShouldSnipeLeader11e(attAiU, tgtAiU, w, a, ctx);
+        c = Object.assign({}, c, { ld: aiPickLd });
+        a = R.calcAtk(c, ctx);
+      }
       var dx = a.dm ? 1 : 0;
       var L = r.log.slice();
       var n;
@@ -3285,6 +3294,10 @@
           }
           return { v: v, ok: R.wndOk(v, a), rr: rrFlag, mt: wmt[j] || 0 };
         });
+        if (a.critPrec && crit > 0 && !c.dynPrec) {
+          c = Object.assign({}, c, { dynPrec: true });
+          L.push('Grand Master of the Deathwing (Belial): ' + crit + ' Critical Hit' + (crit > 1 ? 's' : '') + ' unlock [PRECISION] (24.28)!');
+        }
         L.push('Hits: ' + hits + (lh ? ' (' + lh + ' Lethal)' : '') + (a.lh && !applyLH ? ' (Lethal declined)' : '') + (sus ? ' (+' + sus + ' Sustained)' : ''));
         n = Object.assign({}, r, { st: 2, hits: hits, lh: lh, sus: sus, wr: wr, lmt: lmt });
         if (WH.aiStrats && WH.aiStrats.maybeAiRerollStep) {
@@ -3305,6 +3318,10 @@
           if (a.sr1 && sv0 === 1) { sv0 = R.r6(); srRr = true; }
           return { v: sv0, rr: srRr, mt: sm2[j] || 0 };
         }), a);
+        if (a.lo && a.ldrName) {
+          var spilledCnt = sr.filter(function (x) { return x.spilledToBg; }).length;
+          L.push('[PRECISION] (24.28): allocated to ' + a.ldrName + (spilledCnt ? (' (' + spilledCnt + ' excess save' + (spilledCnt > 1 ? 's' : '') + ' spilled to Bodyguard)') : '') + '.');
+        }
         L.push('Wounds: ' + nw + (dw ? ' (' + dw + ' Devastating, 1-model cap)' : ''));
         n = Object.assign({}, r, { st: 3, dw: dw, nw: nw, sr: sr, dmw: dmw });
         if (WH.aiStrats && WH.aiStrats.maybeAiRerollStep) {
@@ -3314,7 +3331,9 @@
         var u1 = units.find(function (x) { return x.id === c.uid; });
         var t1 = units.find(function (x) { return x.id === c.tid; });
         var dMod = a.dmgMod || 0;
-        var dmg = r.sr.filter(function (x) { return !x.ok; }).map(function (x) { return Math.max(1, R.rx(w.D).t + dx + dMod + (x.mt || 0)); });
+        var failedSr = r.sr.filter(function (x) { return !x.ok; });
+        var orderedFailedSr = failedSr.filter(function (x) { return !x.spilledToBg; }).concat(failedSr.filter(function (x) { return !!x.spilledToBg; }));
+        var dmg = orderedFailedSr.map(function (x) { return Math.max(1, R.rx(w.D).t + dx + dMod + (x.mt || 0)); });
         var dwSrc = r.dmw && r.dmw.length === r.dw ? r.dmw : Array(r.dw).fill(0);
         var dwPkts = dwSrc.map(function (m) {
           return { dmg: Math.max(1, R.rx(a.usd6 ? 'D6' : w.D).t + dx + dMod + m), cap1: true, isMW: true };
@@ -3505,25 +3524,38 @@
       var r = c && c.res;
       if (!c || !r) return;
       var it = [];
+      var aAfter = R.calcAtk ? R.calcAtk(c, ctx) : null;
       var dwList = r.dwPkts || (r.mw ? [{ dmg: r.mw, cap1: true, isMW: true }] : []);
       var spList = r.sporeMW ? Array(r.sporeMW).fill({ dmg: 1, cap1: false, isMW: true }) : [];
-      var q = (r.dmg || []).concat(dwList, spList);
+      var wpnQ = (r.dmg || []).concat(dwList);
       setCb(null);
       if (c.w.n === 'Dread of the Deep Void' && r.hits > 0) {
         patchU(c.tid, function (x) { return Object.assign({}, x, { rv: tNoVal }); });
       }
       if (c.kind === 'melee' && !qa) setCn(c.uid);
       var tu = units.find(function (x) { return x.id === c.tid; });
-      var lp = /PREC/.test(c.w.kw || '') && tu && tu.ldr && tu.models.some(function (m) { return m.ld; });
-      var isPsyAtk = /\b(?:PSY|Psychic)\b/i.test((c.w && c.w.kw) || '');
-      if (q.length) {
+      var lp = aAfter ? !!aAfter.lp : (/PREC/.test(c.w.kw || '') && tu && tu.ldr && tu.models.some(function (m) { return m.ld; }));
+      var lo = aAfter ? !!aAfter.lo : (lp && c.ld !== false);
+      var isPsyAtk = /\b(?:PSY|Psychic)\b/i.test((aAfter && aAfter.kx) || (c.w && c.w.kw) || '');
+      if (wpnQ.length) {
         it.push({
           uid: c.tid,
-          q: q,
+          q: wpnQ,
           mk: !!r.mk,
-          pr: /PREC/.test(c.w.kw || ''),
+          pr: !!(aAfter ? aAfter.hasPrec : /PREC/.test(c.w.kw || '')),
           isPsy: isPsyAtk,
-          sel: lp ? (c.ld ? 'ld' : 'bg') : undefined,
+          sel: lp ? (lo ? 'ld' : 'bg') : undefined,
+          src: { uid: c.uid, kind: c.kind }
+        });
+      }
+      if (spList.length) {
+        it.push({
+          uid: c.tid,
+          q: spList,
+          mk: false,
+          pr: false,
+          isPsy: false,
+          sel: undefined,
           src: { uid: c.uid, kind: c.kind }
         });
       }
@@ -3688,7 +3720,11 @@
       var isTrDead = !ml.length && /Transport/i.test(u.kw || '');
       var ddSpecDead = !ml.length && R.deadlyDemiseOf11e ? R.deadlyDemiseOf11e(u) : null;
       var bt2 = !ml.length && (isTrDead || !!ddSpecDead);
-      if (q.length && ml.length) na = Object.assign({}, al, { q: q, mk: false, lastFnp: lastFnp });
+      if (q.length && ml.length) {
+        var ldrStillAlive = ml.some(function (x) { return x.ld; });
+        var nextSel = (al.sel === 'ld' && !ldrStillAlive) ? 'bg' : al.sel;
+        na = Object.assign({}, al, { q: q, mk: false, sel: nextSel, pr: (al.sel === 'ld' && !ldrStillAlive) ? false : al.pr, lastFnp: lastFnp });
+      }
       else if (pq.length && !bt2) na = { uid: pq[0].uid, q: pq[0].q, forced: false, mk: !!pq[0].mk, pr: !!pq[0].pr, isPsy: !!pq[0].isPsy, sel: pq[0].sel, src: pq[0].src, lastFnp: lastFnp, pq: pq.slice(1) };
 
       var died = !ml.find(function (x) { return x.id === mid; });

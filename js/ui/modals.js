@@ -83,7 +83,15 @@
     var runTests = function () {
       closePop();
       var fn = (WH.tests && WH.tests.run11eSelfTests) || global.run11eSelfTests;
-      if (actions && actions.setTestRep && typeof fn === 'function') actions.setTestRep(fn());
+      var rep = typeof fn === 'function' ? fn() : { ok: true, passed: 0, total: 0, results: [] };
+      if (WH.mapsAPI && typeof WH.mapsAPI.verifyAllLayouts11e === 'function' &&
+          !(rep.results || []).some(function (r) { return r && r.id === 'maps_42_blueprints'; })) {
+        var mRep = WH.mapsAPI.verifyAllLayouts11e();
+        var merged = (rep.results || []).concat(mRep.results || []);
+        var passed = merged.filter(function (r) { return r && r.pass; }).length;
+        rep = { ok: passed === merged.length, passed: passed, total: merged.length, results: merged };
+      }
+      if (actions && actions.setTestRep && rep.total > 0) actions.setTestRep(rep);
     };
 
     return html`<div className="hud-pop-wrap auto">
@@ -257,7 +265,9 @@
         ? (rs.wr || []).filter(function (x) { return x.ok && (x.v === 6 || (a.anti && x.v >= a.anti)); }).length
         : 0;
       var nw = (rs.wr || []).filter(function (x) { return x.ok; }).length + (rs.lh || 0);
-      return nw - dw > 0 && (a.sn <= 6 || !!a.mk);
+      var saveCount = nw - dw;
+      var bgSpillSave = !!(a.lo && a.snBg != null && a.snBg <= 6 && a.failsToKillLdr > 0 && saveCount > a.failsToKillLdr);
+      return saveCount > 0 && (a.sn <= 6 || !!a.mk || bgSpillSave);
     }
     if (st === 3) return /D/.test(String(w.D)) || !!a.hz;
     return true;
@@ -341,12 +351,14 @@
         <p className=${testRep.ok ? 'ok sans' : 'bad sans'}>
           <b>${testRep.passed} / ${testRep.total} checks passed</b> ${testRep.ok ? '\u2014 ALL PASS' : '\u2014 FAILURES DETECTED'}
         </p>
-        ${(testRep.results || []).map(function (r, i) {
-          return html`<div key=${i} className="row">
-            <span>${r.name}${r.detail ? ' \u2014 ' + r.detail : ''}</span>
-            <span className=${'chip ' + (r.pass ? 'y' : 'n')} style=${{ padding: '0 6px' }}>${r.pass ? 'PASS' : 'FAIL'}</span>
-          </div>`;
-        })}
+        <div style=${{ maxHeight: '60vh', overflowY: 'auto', paddingRight: '4px' }}>
+          ${(testRep.results || []).map(function (r, i) {
+            return html`<div key=${i} className="row">
+              <span><b>${r.name}</b>${r.detail ? html` <small className="mute">— ${r.detail}</small>` : ''}</span>
+              <span className=${'chip ' + (r.pass ? 'y' : 'n')} style=${{ padding: '0 6px', flexShrink: 0 }}>${r.pass ? 'PASS' : 'FAIL'}</span>
+            </div>`;
+          })}
+        </div>
         <div className="btns"><button className="go" onClick=${close}>Close</button></div>
       </div>
     </div>`;
@@ -655,14 +667,32 @@
       else if (actions.rollStep) actions.rollStep();
     };
 
+    var precAttackerLocked = !!(ai && c.by === 1);
+    var spilledSaveCount = st === 3 && rs && Array.isArray(rs.sr)
+      ? rs.sr.filter(function (x) { return x.spilledToBg; }).length
+      : 0;
+
     return html`${rs ? (rs.log || []).map(function (l, i) { return html`<div key=${i} className="mute">${l}</div>`; }) : null}
-      ${st === 2 && a0.lp ? html`<div className="step">
-        <b>Precision</b>: the defender may allocate this attack to the attached Leader.
-        <label>
-          <input type="checkbox" disabled=${ai && t.p === 1} checked=${!!c.ld}
-            onChange=${function () { if (actions.setCb) actions.setCb(Object.assign({}, c, { ld: !c.ld })); }}/>
-          Allocate to the Leader (use the Leader's saves)
-        </label>
+      ${st < 3 && a0.lp ? html`<div className="step" style=${{ borderLeftColor: a0.lo ? 'var(--ok)' : undefined }}>
+        <b>[PRECISION] (24.28)</b> — ${tag(c.by)} (Attacker) chooses Allocation Order (05.03):
+        <div className="btns" style=${{ marginTop: '5px', gap: '6px' }}>
+          <button type="button" className=${a0.lo ? 'go' : ''} disabled=${precAttackerLocked}
+            onClick=${function () { if (actions.setCb) actions.setCb(Object.assign({}, c, { ld: true })); }}>
+            🎯 Attached Leader: ${a0.ldrName || t.ldr} (Sv ${a0.svLdr}+${a0.invLdr < 9 ? '/' + a0.invLdr + '++' : ''}, ${a0.ldrWLeft}W)
+          </button>
+          <button type="button" className=${!a0.lo ? 'go' : ''} disabled=${precAttackerLocked}
+            onClick=${function () { if (actions.setCb) actions.setCb(Object.assign({}, c, { ld: false })); }}>
+            🛡️ Bodyguard: ${t.name} (Sv ${a0.svBg}+${a0.invBg < 9 ? '/' + a0.invBg + '++' : ''})
+          </button>
+        </div>
+        <small className="mute">
+          ${a0.lo
+            ? 'Attacks target ' + (a0.ldrName || t.ldr) + ' first using their Save/Invuln; any excess attacks after they are destroyed spill onto the Bodyguard.'
+            : 'Targeting Bodyguard models instead of the attached Leader.'}
+        </small>
+      </div>` : null}
+      ${st < 3 && a0.lpBlockedByLos ? html`<div className="step">
+        <b>[PRECISION] (24.28) — Leader Not Visible:</b> No attacking model has Line of Sight to <b>${t.ldr}</b> (blocked by terrain or &gt;15" Hidden). Attacks must be allocated to the Bodyguard.
       </div>` : null}
       ${gg ? html`<div className="step">
         <b>Go to Ground</b> (${ggCost} CP, ${tag(t.p)}): the target gets the Benefit of Cover and a 6+ Invulnerable Save.
@@ -678,10 +708,17 @@
       <p>
         ${(rs[k] || []).map(function (x, i) {
           var noClick = x.rr || (st === 1 && (a0.ow || a0.indBlind));
-          return html`<span key=${i} className=${'chip ' + (x.ok ? 'y' : 'n')}
-            style=${{ cursor: noClick ? 'default' : 'pointer', outline: x.rr ? '2px solid var(--ink)' : 'none' }}
+          var tipTxt = st === 3 && x.spilledToBg
+            ? ('Spilled to Bodyguard save (' + (x.need > 6 ? 'impossible' : x.need + '+') + ')')
+            : (st === 3 && a0.lo ? ('Leader save (' + (x.need > 6 ? 'impossible' : x.need + '+') + ')') : undefined);
+          return html`<span key=${i} className=${'chip ' + (x.ok ? 'y' : 'n')} title=${tipTxt}
+            style=${{
+              cursor: noClick ? 'default' : 'pointer',
+              outline: x.rr ? '2px solid var(--ink)' : (st === 3 && x.spilledToBg ? '2px dashed var(--ink)' : 'none')
+            }}
             onClick=${function () { if (actions.rerollDie) actions.rerollDie(st, i); }}>${x.v}</span>`;
         })}
+        ${spilledSaveCount ? html`<br/><small className="mute">Dashed outline = ${spilledSaveCount} excess save${spilledSaveCount > 1 ? 's' : ''} spilled to Bodyguard (${a0.snBg > 6 ? 'impossible' : a0.snBg + '+'}) after ${a0.ldrName || t.ldr} was slain (05.04).</small>` : null}
       </p>` : null}
       ${badge(
         st === 0 && a0.tor ? ro(c, 1) : ro(c, st),
@@ -712,7 +749,7 @@
     if (!a || !attacker || !t) return null;
 
     var rs = c.res, sk = c.kind === 'shoot' ? 'BS' : 'WS';
-    var effSkill = c.kind === 'shoot' && w.k != null ? (a.effBS != null ? a.effBS : w.k + (a.trueCv || 0)) : w.k;
+    var effSkill = w.k != null ? (a.effBS != null ? a.effBS : (w.k + (c.kind === 'shoot' ? (a.trueCv || 0) : 0))) : w.k;
     var minFail = a.indMode === 'blind' ? 6 : a.indMode === 'spotted' ? 4 : 2;
     var hn = a.ow ? (a.owMin || 6) : Math.min(6, Math.max((effSkill || 4) - (a.hm || 0), minFail));
     var sn = a.sn;
@@ -786,7 +823,7 @@
         ${a.trueCv ? html`<span className="bad">Benefit of Cover (13.08): Base BS ${w.k}+ \u2192 Effective BS ${effSkill}+ (+1 BS; stacks with Hit modifiers).</span><br/>` : null}
         ${indDesc ? html`<span className=${a.indMode === 'direct' ? 'ok' : 'bad'}>${indDesc}</span><br/>` : null}
         ${(a.ch || []).map(function (x, i) { return html`<span key=${'h' + i} className=${x[0]}>${x[1]}<br/></span>`; })}
-        ${a.tor ? 'Torrent weapon' : (c.kind === 'shoot' && a.trueCv ? 'Base BS ' + w.k + '+ \u2192 Effective BS ' + effSkill + '+' : sk + ' ' + w.k + '+')}${a.hm && !a.tor ? ', Hit modifier ' + (a.hm > 0 ? '+' : '') + a.hm : ''}${a.ow ? '. Fire Overwatch (Snap Shooting, 15.09): hits only on unmodified ' + (a.owMin || 6) + ((a.owMin && a.owMin < 6) ? '+' : '') + ', no re-rolls' : ''}.
+        ${a.tor ? 'Torrent weapon' : (effSkill != null && effSkill !== w.k ? 'Base ' + sk + ' ' + w.k + '+ \u2192 Effective ' + sk + ' ' + effSkill + '+' : sk + ' ' + w.k + '+')}${a.hm && !a.tor ? ', Hit modifier ' + (a.hm > 0 ? '+' : '') + a.hm : ''}${a.ow ? '. Fire Overwatch (Snap Shooting, 15.09): hits only on unmodified ' + (a.owMin || 6) + ((a.owMin && a.owMin < 6) ? '+' : '') + ', no re-rolls' : ''}.
         ${a.tor
           ? html` <b>Torrent: every attack hits automatically (no Hit roll).</b>`
           : html` <b>Needs a ${hn}+ to Hit.</b> An unmodified 6 always hits, and an unmodified 1 always fails.`}
@@ -811,7 +848,7 @@
       <div className="step">
         <b>Step C: Armor Save (defender)</b><br/>
         Sv ${a.sv}+ with AP -${a.ap} gives ${a.sv + a.ap}+ (armor).${a.inv < 9 ? ' Invulnerable save ' + a.inv + '+ (ignores AP).' : ''}
-        ${a.lo ? ' Precision: saves use the Leader (' + t.ldr + '): Sv ' + a.sv + '+' + (a.inv < 9 ? ', Invulnerable ' + a.inv + '+' : ', no Invulnerable save') + '. ' : ' '}
+        ${a.lo ? ' [PRECISION] (24.28): saves use the Leader (' + t.ldr + '): Sv ' + a.sv + '+' + (a.inv < 9 ? ', Invulnerable ' + a.inv + '+' : ', no Invulnerable save') + (a.failsToKillLdr > 0 && a.snBg !== a.sn ? ' (lowest dice first until ' + a.failsToKillLdr + ' fail' + (a.failsToKillLdr > 1 ? 's' : '') + ' slay ' + t.ldr + ', then remaining saves spill to Bodyguard ' + nd(a.snBg) + ')' : '') + '. ' : ' '}
         ${(a.cs || []).map(function (x, i) { return html`<span key=${'s' + i} className=${x[0]}>${x[1]} </span>`; })}
         <b>Uses the better: needs a ${nd(sn)} to Save.</b>
         ${a.mk ? ' Makari is alive, so saves are rolled one by one at his 2+ Invulnerable Save. The first failed save destroys Makari; every remaining wound then uses Ghazghkull: needs a ' + nd(a.snG) + ' (better of armour ' + (a.sv + a.ap) + '+ or his 4+ Invulnerable Save).' : ''}
@@ -819,8 +856,8 @@
 
       ${(function () {
         var isPsyW = /\b(?:PSY|Psychic)\b/i.test((w && w.kw) || '');
-        var fnpNorm = R.fnpOf ? R.fnpOf(t, false, ctx, { forLeader: !!c.ld, isPsychic: isPsyW }) : null;
-        var fnpMw = R.fnpOf ? R.fnpOf(t, true, ctx, { forLeader: !!c.ld, isPsychic: isPsyW }) : null;
+        var fnpNorm = R.fnpOf ? R.fnpOf(t, false, ctx, { forLeader: !!a.lo, isPsychic: isPsyW }) : null;
+        var fnpMw = R.fnpOf ? R.fnpOf(t, true, ctx, { forLeader: !!a.lo, isPsychic: isPsyW }) : null;
         var fnpNote = '';
         if (fnpNorm) {
           fnpNote = 'Defender Feel No Pain ' + fnpNorm + '+ (24.12): rolled per point of damage during casualty allocation' +

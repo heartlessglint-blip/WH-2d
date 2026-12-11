@@ -792,8 +792,17 @@
     </defs>`;
   }
 
+  function terrainRotStr(piece, H) {
+    var ang = (piece && piece.a) || 0;
+    if (!ang || Math.abs(ang % 180) <= 1e-6) return '';
+    var cx = (piece.x0 + piece.x1) / 2;
+    var cy = H - (piece.y0 + piece.y1) / 2;
+    return 'rotate(' + ang + ' ' + cx + ' ' + cy + ')';
+  }
+
   function renderRuinPiece(r, idx, H) {
     var x = r.x0, y = H - r.y1, w = r.x1 - r.x0, h = r.y1 - r.y0;
+    var rotTf = terrainRotStr(r, H);
     var variant = idx % 3;
     var isThinCoverWall = Math.min(w, h) < 2.35;
 
@@ -808,27 +817,30 @@
         var ry = horiz ? (y + h * (s % 2 ? 0.16 : 0.84)) : (y + h * frac);
         rubble.push({ x: rx, y: ry, rad: 0.14 + ((s + idx) % 3) * 0.05 });
       }
+      var shadowTf = 'translate(0.14 0.16)' + (rotTf ? (' ' + rotTf) : '');
       return html`<g key=${'rcw_' + idx}>
-        <rect x=${x + 0.14} y=${y + 0.16} width=${w} height=${h} rx="0.15" fill="#000" opacity=".2"/>
-        <rect x=${x} y=${y} width=${w} height=${h} rx="0.15"
-          fill="url(#wh-crumble-pat)" stroke="var(--ink)" strokeWidth="0.14" strokeDasharray="0.9 0.22 0.45 0.18"/>
-        <rect x=${x + 0.18} y=${y + 0.18} width=${Math.max(0.1, w - 0.36)} height=${Math.max(0.1, h - 0.36)}
-          fill="none" stroke="var(--panel)" strokeOpacity=".35" strokeWidth="0.08" strokeDasharray="0.7 0.4"/>
-        ${rubble.map(function (rb, ri) {
-          return html`<circle key=${ri} cx=${rb.x} cy=${rb.y} r=${rb.rad}
-            fill="var(--mute)" stroke="var(--ink)" strokeWidth="0.06" opacity=".82"/>`;
-        })}
+        <rect x=${x} y=${y} width=${w} height=${h} rx="0.15" transform=${shadowTf} fill="#000" opacity=".2"/>
+        <g transform=${rotTf || undefined}>
+          <rect x=${x} y=${y} width=${w} height=${h} rx="0.15"
+            fill="url(#wh-crumble-pat)" stroke="var(--ink)" strokeWidth="0.14" strokeDasharray="0.9 0.22 0.45 0.18"/>
+          <rect x=${x + 0.18} y=${y + 0.18} width=${Math.max(0.1, w - 0.36)} height=${Math.max(0.1, h - 0.36)}
+            fill="none" stroke="var(--panel)" strokeOpacity=".35" strokeWidth="0.08" strokeDasharray="0.7 0.4"/>
+          ${rubble.map(function (rb, ri) {
+            return html`<circle key=${ri} cx=${rb.x} cy=${rb.y} r=${rb.rad}
+              fill="var(--mute)" stroke="var(--ink)" strokeWidth="0.06" opacity=".82"/>`;
+          })}
+        </g>
       </g>`;
     }
 
-    // Standard Ruin Area Footprint (just a ruin — cracked stone foundation + corner debris)
+    // Standard Ruin Area Footprint (cracked stone foundation + corner debris)
     var corners = variant === 0
       ? [[x + 0.45, y + 0.45], [x + w - 0.5, y + h - 0.48], [x + 0.6, y + h - 0.52]]
       : variant === 1
         ? [[x + w - 0.48, y + 0.48], [x + 0.52, y + h - 0.5], [x + w * 0.52, y + h * 0.52]]
         : [[x + 0.5, y + 0.5], [x + w - 0.55, y + 0.52], [x + w - 0.48, y + h - 0.52]];
 
-    return html`<g key=${'ru_' + idx}>
+    return html`<g key=${'ru_' + idx} transform=${rotTf || undefined}>
       <rect x=${x} y=${y} width=${w} height=${h} rx="0.2"
         fill=${'url(#wh-ruin-tile-' + variant + ')'} stroke="var(--ink)" strokeOpacity=".55" strokeWidth="0.12" strokeDasharray="1.1 0.25 0.5 0.2"/>
       <path d=${'M' + (x + 0.15) + ' ' + (y + 1.1) + ' L' + (x + 0.15) + ' ' + (y + 0.15) + ' L' + (x + 1.15) + ' ' + (y + 0.15)}
@@ -847,8 +859,10 @@
   }
 
   function renderSolidWallPiece(wObj, idx, H) {
-    // Solid LoS-blocking wall (intact heavy masonry parapet + buttresses + drop shadow)
+    // Solid LoS-blocking wall (intact heavy masonry parapet + buttresses + screen-space drop shadow)
     var x = wObj.x0, y = H - wObj.y1, w = wObj.x1 - wObj.x0, h = wObj.y1 - wObj.y0;
+    var rotTf = terrainRotStr(wObj, H);
+    var shadowTf = 'translate(0.2 0.24)' + (rotTf ? (' ' + rotTf) : '');
     var horiz = w >= h;
     var count = Math.max(2, Math.round((horiz ? w : h) / 1.4));
     var seams = [];
@@ -860,21 +874,24 @@
     }
     var bevel = Math.min(0.22, Math.min(w, h) * 0.24);
     return html`<g key=${'sw_' + idx}>
-      <rect x=${x + 0.2} y=${y + 0.24} width=${w} height=${h} rx="0.08" fill="#000" opacity=".36"/>
-      <rect x=${x} y=${y} width=${w} height=${h} rx="0.08"
-        fill="url(#wh-solid-masonry)" stroke="#141816" strokeWidth="0.16"/>
-      <rect x=${x + bevel} y=${y + bevel} width=${Math.max(0.1, w - bevel * 2)} height=${Math.max(0.1, h - bevel * 2)}
-        fill="#666d68" fillOpacity=".45" stroke="#9aa39c" strokeOpacity=".55" strokeWidth="0.08"/>
-      ${seams.map(function (ln, si) {
-        return html`<line key=${si} x1=${ln.x1} y1=${ln.y1} x2=${ln.x2} y2=${ln.y2}
-          stroke="#191d1b" strokeWidth="0.09" opacity=".75"/>`;
-      })}
+      <rect x=${x} y=${y} width=${w} height=${h} rx="0.08" transform=${shadowTf} fill="#000" opacity=".36"/>
+      <g transform=${rotTf || undefined}>
+        <rect x=${x} y=${y} width=${w} height=${h} rx="0.08"
+          fill="url(#wh-solid-masonry)" stroke="#141816" strokeWidth="0.16"/>
+        <rect x=${x + bevel} y=${y + bevel} width=${Math.max(0.1, w - bevel * 2)} height=${Math.max(0.1, h - bevel * 2)}
+          fill="#666d68" fillOpacity=".45" stroke="#9aa39c" strokeOpacity=".55" strokeWidth="0.08"/>
+        ${seams.map(function (ln, si) {
+          return html`<line key=${si} x1=${ln.x1} y1=${ln.y1} x2=${ln.x2} y2=${ln.y2}
+            stroke="#191d1b" strokeWidth="0.09" opacity=".75"/>`;
+        })}
+      </g>
     </g>`;
   }
 
   function renderCraterPiece(r, idx, H) {
     var cx = (r.x0 + r.x1) / 2, cy = H - (r.y0 + r.y1) / 2;
     var rx = (r.x1 - r.x0) / 2, ry = (r.y1 - r.y0) / 2;
+    var rotTf = terrainRotStr(r, H);
     var pts = [];
     var nPts = 14;
     for (var i = 0; i < nPts; i++) {
@@ -882,7 +899,7 @@
       var jag = 0.86 + (((i * 7 + idx * 5) % 5) * 0.035);
       pts.push((cx + Math.cos(ang) * rx * jag).toFixed(2) + ',' + (cy + Math.sin(ang) * ry * jag).toFixed(2));
     }
-    return html`<g key=${'cr_' + idx}>
+    return html`<g key=${'cr_' + idx} transform=${rotTf || undefined}>
       <polygon points=${pts.join(' ')} fill="#7a5e44" opacity=".28" stroke="var(--ink)" strokeOpacity=".5" strokeWidth="0.12" strokeDasharray="0.5 0.22"/>
       <ellipse cx=${cx} cy=${cy} rx=${rx * 0.66} ry=${ry * 0.66} fill="#3d3024" opacity=".26" stroke="#2c2218" strokeOpacity=".45" strokeWidth="0.1"/>
       <ellipse cx=${cx} cy=${cy} rx=${rx * 0.34} ry=${ry * 0.34} fill="#1f1914" opacity=".25"/>
@@ -900,6 +917,7 @@
     resolveImage: resolveImage,
     markImageFailed: markImageFailed,
     computeUnitBadges: computeUnitBadges,
+    terrainRotStr: terrainRotStr,
     renderBoardDefs: renderBoardDefs,
     renderRuinPiece: renderRuinPiece,
     renderSolidWallPiece: renderSolidWallPiece,

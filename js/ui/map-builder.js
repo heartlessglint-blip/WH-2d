@@ -1,509 +1,843 @@
 // js/ui/map-builder.js
+// 11th Edition Interactive Map Builder — Supports Angled Terrain & L-Walls (15°/45°/90°),
+// Linked Ruin + L-Wall Assemblies, Live Deployment Map & Chapter Approved Layout Switching, and Terrain Objectives (14.01).
 (function (global) {
   'use strict';
 
   var WH = (global.WH = global.WH || {});
   WH.ui = WH.ui || {};
 
-  var html = global.htm.bind(global.React.createElement);
+  var React = global.React;
+  var html = global.htm.bind(React.createElement);
 
-  var fallbackSkipRef = { current: false };
-  var fallbackDragRef = { current: null };
+  var ALL_BUCKETS = ['ruin', 'cra', 'lwall', 'wallx', 'wally'];
+  var WALL_BUCKETS = ['lwall', 'wallx', 'wally'];
+  var AREA_BUCKETS = ['ruin', 'cra'];
+  var MAX_OBJ = 5;
 
   function S() { return WH.ui.shared || {}; }
+  function geo() { return WH.geometry || {}; }
+  function maps() { return WH.mapsAPI || {}; }
 
   function unpack(params) {
-    return S().unpack ? S().unpack(params) : { state: (params && params.state) || {}, ctx: (params && params.ctx) || {}, actions: (params && params.actions) || {} };
+    return S().unpack
+      ? S().unpack(params)
+      : { state: (params && params.state) || {}, ctx: (params && params.ctx) || {}, actions: (params && params.actions) || {} };
   }
 
-  function dist2D(a, b) {
-    return WH.geometry && typeof WH.geometry.dist === 'function' ? WH.geometry.dist(a, b) : Math.hypot(a.x - b.x, a.y - b.y);
+  function r4(v) { return Math.round(v * 4) / 4; }
+  function r1000(v) { return Math.round(v * 1000) / 1000; }
+
+  function normDeg(deg) {
+    if (!deg) return 0;
+    var a = (((deg % 360) + 540) % 360) - 180;
+    if (Math.abs(a + 180) < 1e-6) a = 180;
+    return Math.abs(a) < 1e-6 ? 0 : Math.round(a * 100) / 100;
   }
 
-  function resolveBoard(ctx, state, cfg) {
-    if (S().resolveBoard) return S().resolveBoard(ctx, state, cfg);
-    var b = (ctx && ctx.board) || (state && state.board);
-    return b && b.W != null && b.H != null ? { W: b.W, H: b.H } : { W: 44, H: 44 };
+  function rectRotTf(r, H) {
+    var ang = (r && r.a) || 0;
+    if (!ang || Math.abs(ang % 180) <= 1e-6) return undefined;
+    return 'rotate(' + ang + ' ' + ((r.x0 + r.x1) / 2) + ' ' + (H - (r.y0 + r.y1) / 2) + ')';
   }
 
-  function resolveZoneRect(mapId, p, board) {
-    if (S().resolveZoneRect) return S().resolveZoneRect(mapId, p, board);
-    var zd = board.H >= 60 ? 15 : 11;
-    return p === 0 ? [0, board.H - zd, board.W, board.H] : [0, 0, board.W, zd];
+  function cornersOfRect(r) {
+    var G = geo();
+    if (G.box) return G.box(r);
+    var ang = (r && r.a) || 0;
+    if (!ang || Math.abs(ang % 180) <= 1e-6) {
+      return [
+        { x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 },
+        { x: r.x1, y: r.y1 }, { x: r.x0, y: r.y1 }
+      ];
+    }
+    var cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
+    var hw = (r.x1 - r.x0) / 2, hl = (r.y1 - r.y0) / 2;
+    var t = ang * Math.PI / 180, s = Math.sin(t), c = Math.cos(t);
+    return [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(function (pair) {
+      return {
+        x: cx + s * hl * pair[0] + c * hw * pair[1],
+        y: cy + c * hl * pair[0] - s * hw * pair[1]
+      };
+    });
   }
 
-  function renderMapBuilder(params) {
-    var u = unpack(params);
+  function rotateRect(r, px, py, deg) {
+    var G = geo();
+    if (G.rotateRectAround) return G.rotateRectAround(r, px, py, deg);
+    if (!r || !deg) return Object.assign({}, r);
+    var cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
+    var bw = r.x1 - r.x0, l = r.y1 - r.y0;
+    var t = deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+    var dx = cx - px, dy = cy - py;
+    var nx = px + dx * c + dy * s, ny = py - dx * s + dy * c;
+    var na = normDeg((r.a || 0) + deg);
+    var out = Object.assign({}, r, {
+      x0: r1000(nx - bw / 2), x1: r1000(nx + bw / 2),
+      y0: r1000(ny - l / 2),  y1: r1000(ny + l / 2)
+    });
+    if (na) out.a = na;
+    else delete out.a;
+    return out;
+  }
+
+  function rectsOverlap(a, b) {
+    var G = geo();
+    if (G.satOv) return G.satOv(cornersOfRect(a), cornersOfRect(b));
+    return !(a.x1 <= b.x0 + 1e-6 || b.x1 <= a.x0 + 1e-6 || a.y1 <= b.y0 + 1e-6 || b.y1 <= a.y0 + 1e-6);
+  }
+
+  function ptToRectDist(pt, r) {
+    var G = geo();
+    if (G.rD) return G.rD(r, pt);
+    var px = pt.x, py = pt.y;
+    if (r.a && Math.abs(r.a % 180) > 1e-6) {
+      var cx = (r.x0 + r.x1) / 2, cy = (r.y0 + r.y1) / 2;
+      var t = r.a * Math.PI / 180, c = Math.cos(t), s = Math.sin(t);
+      var dx = px - cx, dy = py - cy;
+      px = cx + dx * c - dy * s;
+      py = cy + dx * s + dy * c;
+    }
+    return Math.hypot(Math.max(r.x0 - px, 0, px - r.x1), Math.max(r.y0 - py, 0, py - r.y1));
+  }
+
+  function rectInsideBoard(r, W, H) {
+    return cornersOfRect(r).every(function (c) {
+      return c.x >= -1e-5 && c.x <= W + 1e-5 && c.y >= -1e-5 && c.y <= H + 1e-5;
+    });
+  }
+
+  function isWallBucket(k) {
+    return WALL_BUCKETS.indexOf(k) >= 0;
+  }
+
+  /* ---- 11e Map Builder Legality Validation ----
+   * - Ruins & Craters MAY contain Objective Markers (forming 11e Terrain Objectives, 14.01),
+   *   and Solid Walls MAY sit inside Ruin footprints.
+   * - Separate Terrain Areas (different group g) cannot overlap each other.
+   * - Separate Solid Walls (different group g) cannot overlap each other or sit within 1.15" of an Objective center.
+   */
+  function validatePieces(entries, ignoreSel, mbState, W, H) {
+    var objs = mbState.obj || [];
+    for (var i = 0; i < entries.length; i++) {
+      var item = entries[i], b = item.r, bk = item.k;
+      if (!rectInsideBoard(b, W, H)) return 'That would push the piece off the battlefield edge.';
+      if (isWallBucket(bk)) {
+        for (var oi = 0; oi < objs.length; oi++) {
+          if (ptToRectDist(objs[oi], b) < 1.15 - 1e-6) {
+            return 'Solid walls must stay at least 1.15" clear of Objective Markers so models can stand on the marker.';
+          }
+        }
+        for (var wi = 0; wi < WALL_BUCKETS.length; wi++) {
+          var wk = WALL_BUCKETS[wi], wArr = mbState[wk] || [];
+          for (var wj = 0; wj < wArr.length; wj++) {
+            var qW = wArr[wj];
+            if (isSelectedPiece(wk, wj, qW, ignoreSel)) continue;
+            if (rectsOverlap(b, qW)) return 'That would overlap another solid wall.';
+          }
+        }
+      } else {
+        for (var ai = 0; ai < AREA_BUCKETS.length; ai++) {
+          var ak = AREA_BUCKETS[ai], aArr = mbState[ak] || [];
+          for (var aj = 0; aj < aArr.length; aj++) {
+            var qA = aArr[aj];
+            if (isSelectedPiece(ak, aj, qA, ignoreSel)) continue;
+            if (rectsOverlap(b, qA)) return 'That would overlap another Ruin or Crater terrain area.';
+          }
+        }
+      }
+    }
+    return '';
+  }
+
+  function validateObjective(pt, idx, mbState, W, H) {
+    if (pt.x < 2.5 - 1e-6 || pt.x > W - 2.5 + 1e-6 || pt.y < 2.5 - 1e-6 || pt.y > H - 2.5 + 1e-6) {
+      return 'Objectives must stay inside the battlefield (at least 2.5" from board edges).';
+    }
+    var objs = mbState.obj || [];
+    for (var j = 0; j < objs.length; j++) {
+      if (j !== idx && Math.hypot(objs[j].x - pt.x, objs[j].y - pt.y) < 6 - 1e-6) {
+        return 'Objectives must be at least 6" apart (center-to-center).';
+      }
+    }
+    for (var wi = 0; wi < WALL_BUCKETS.length; wi++) {
+      var wArr = mbState[WALL_BUCKETS[wi]] || [];
+      for (var wj = 0; wj < wArr.length; wj++) {
+        if (ptToRectDist(pt, wArr[wj]) < 1.15 - 1e-6) {
+          return 'An Objective Marker cannot be placed inside or flush against a Solid Wall (needs 1.15" clearance).';
+        }
+      }
+    }
+    return '';
+  }
+
+  function isSelectedPiece(k, idx, r, sel) {
+    if (!sel || sel.k === 'obj') return false;
+    if (sel.g != null && r && r.g === sel.g) {
+      return sel.linked !== false || sel.k === k;
+    }
+    return sel.k === k && sel.idx === idx;
+  }
+
+  function collectSelectedEntries(mbState, sel) {
+    if (!sel || sel.k === 'obj') return [];
+    var out = [];
+    ALL_BUCKETS.forEach(function (k) {
+      (mbState[k] || []).forEach(function (r, idx) {
+        if (isSelectedPiece(k, idx, r, sel)) out.push({ k: k, idx: idx, r: r });
+      });
+    });
+    return out;
+  }
+
+  function pivotOfEntries(entries) {
+    var ruinMat = entries.filter(function (e) { return e.k === 'ruin'; });
+    if (ruinMat.length === 1) {
+      return {
+        x: (ruinMat[0].r.x0 + ruinMat[0].r.x1) / 2,
+        y: (ruinMat[0].r.y0 + ruinMat[0].r.y1) / 2
+      };
+    }
+    var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
+    entries.forEach(function (e) {
+      cornersOfRect(e.r).forEach(function (c) {
+        if (c.x < minX) minX = c.x;
+        if (c.x > maxX) maxX = c.x;
+        if (c.y < minY) minY = c.y;
+        if (c.y > maxY) maxY = c.y;
+      });
+    });
+    return { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+  }
+
+  function MapBuilderView(props) {
+    var u = unpack(props.params);
     var state = u.state, ctx = u.ctx, actions = u.actions;
-    var cfg = ctx.cfg || state.cfg || { points: 1000, dp: 2, map: 'dow' };
-    var board = resolveBoard(ctx, state, cfg);
+    var M = maps(), SP = WH.sprites || null;
+
+    var cfg = state.cfg || { points: 1000, dp: 2, map: 'dow', layout: 'A' };
+    var board = S().resolveBoard ? S().resolveBoard(ctx, state, cfg) : { W: 44, H: 60 };
     var W = board.W, H = board.H;
+    var mb = state.mb || { obj: [], ruin: [], cra: [], wallx: [], wally: [], lwall: [], tool: 'obj' };
+    var linkGroups = mb.linkGroups !== false;
 
-    var rawMb = state.mb || {};
-    var mb = {
-      obj: Array.isArray(rawMb.obj) ? rawMb.obj : [],
-      ruin: Array.isArray(rawMb.ruin) ? rawMb.ruin : [],
-      cra: Array.isArray(rawMb.cra) ? rawMb.cra : [],
-      wallx: Array.isArray(rawMb.wallx) ? rawMb.wallx : [],
-      wally: Array.isArray(rawMb.wally) ? rawMb.wally : [],
-      lwall: Array.isArray(rawMb.lwall) ? rawMb.lwall : [],
-      tool: rawMb.tool || 'obj',
-      L: !!rawMb.L,
-      LT: rawMb.LT || 'ruin',
-      gid: rawMb.gid || 0,
-      last: rawMb.last || null
-    };
+    var setMb = actions.setMb || function () {};
+    var setMsg = actions.setMsg || function () {};
+    var svgRef = state.svg;
+    var mskip = state.mskip || { current: false };
+    var mdr = state.mdr || { current: null };
 
-    var msg = state.msg || '';
-    var svgRef = state.svg || null;
-    var mskip = state.mskip || fallbackSkipRef;
-    var mdr = state.mdr || fallbackDragRef;
-
-    var setMb = function (next) { if (actions.setMb) actions.setMb(next); };
-    var setMsg = function (text) { if (actions.setMsg) actions.setMsg(text); };
-
-    var toPt = function (e) {
-      if (typeof actions.toPt === 'function') return actions.toPt(e);
-      var s = (svgRef && svgRef.current) || e.currentTarget;
+    var toFinePt = function (e) {
+      var s = svgRef && svgRef.current;
+      if (!s || !s.createSVGPoint) return actions.toPt ? actions.toPt(e) : { x: 0, y: 0 };
       var q = s.createSVGPoint();
       q.x = e.clientX;
       q.y = e.clientY;
       var r = q.matrixTransform(s.getScreenCTM().inverse());
-      return { x: Math.round(r.x * 2) / 2, y: Math.round((H - r.y) * 2) / 2 };
+      var step = e.shiftKey ? 20 : 4;
+      return { x: Math.round(r.x * step) / step, y: Math.round((H - r.y) * step) / step };
     };
 
-    var MX = { obj: 5 };
-    var TK = ['obj', 'ruin', 'cra', 'wallx', 'wally'];
-    var BK = ['ruin', 'cra', 'lwall', 'wallx', 'wally'];
-    var TH = 1.5;
-    var NM = {
-      wallx: 'Wall X-axis (solid, 6 \u00d7 1: blocks movement and all line of sight)',
-      wally: 'Wall Y-axis (solid, 1 \u00d7 6: blocks movement and all line of sight)',
-      obj: 'Objective Markers',
-      ruin: 'Ruins / L-shaped pieces (see the L-shape options below)',
-      cra: 'Craters (Exposed terrain: Benefit of Cover for Infantry/Beast/Swarm inside; 0 movement/charge penalty, 13.03)'
-    };
-
-    var hit = function (b, q) {
-      return !(b.x1 <= q.x0 || q.x1 <= b.x0 || b.y1 <= q.y0 || q.y1 <= b.y0);
-    };
-    var rO = function (o, r) {
-      return Math.hypot(Math.max(r.x0 - o.x, 0, o.x - r.x1), Math.max(r.y0 - o.y, 0, o.y - r.y1));
-    };
-    var ok = mb.obj.length === MX.obj;
-    var cnt = function (k) {
-      return new Set((mb[k] || []).map(function (r, i) { return r.g != null ? r.g : 'd' + i; })).size;
-    };
-    var lg = mb.last && mb.last.k !== 'obj' && (mb[mb.last.k] || []).some(function (r) { return r.g === mb.last.g; }) ? mb.last : null;
-    var so = mb.last && mb.last.k === 'obj' && mb.obj[mb.last.i] ? mb.last.i : -1;
-
-    var allT = function (s) {
-      return BK.reduce(function (acc, k) {
-        (s[k] || []).forEach(function (r) { acc.push(Object.assign({}, r, { k: k })); });
-        return acc;
-      }, []);
-    };
-
-    var isWallKind = function (k) { return k === 'lwall' || k === 'wallx' || k === 'wally'; };
-    var wallPiecesOf = function (s) {
-      return [].concat(s.lwall || [], s.wallx || [], s.wally || []);
-    };
-
-    /* 11e Legality (14.01): Terrain Areas (ruin/cra) may contain Objectives (Terrain Objectives); solid walls stay >= 1" clear of Objective pins */
-    var tErr = function (bs, g, s, kind) {
-      if (bs.some(function (b) { return b.x0 < -1e-9 || b.x1 > W + 1e-9 || b.y0 < -1e-9 || b.y1 > H + 1e-9; })) {
-        return 'That would push the piece off the board.';
+    var rawLast = mb.last || null;
+    var sel = null;
+    if (rawLast) {
+      if (rawLast.k === 'obj' && mb.obj && mb.obj[rawLast.i]) {
+        sel = { k: 'obj', i: rawLast.i };
+      } else if (rawLast.k && rawLast.k !== 'obj') {
+        var selCandidate = { k: rawLast.k, g: rawLast.g, idx: rawLast.idx, linked: linkGroups };
+        if (collectSelectedEntries(mb, selCandidate).length > 0) sel = selCandidate;
       }
-      var existing = allT(s);
-      var wallK = isWallKind(kind);
-      if (bs.some(function (b) {
-        return existing.some(function (q) {
-          if (q.g === g) return false;
-          if (wallK && q.k === 'ruin') return false;
-          if (kind === 'ruin' && isWallKind(q.k)) return false;
-          return hit(b, q);
+    }
+    var selEntries = collectSelectedEntries(mb, sel);
+
+    var applyTransformedEntries = function (nextEntries, selAfter) {
+      var err = validatePieces(nextEntries, sel, mb, W, H);
+      if (err) { setMsg(err); return false; }
+      var patch = {};
+      ALL_BUCKETS.forEach(function (k) {
+        if (!Array.isArray(mb[k])) return;
+        patch[k] = mb[k].map(function (r, idx) {
+          var hit = nextEntries.find(function (e) { return e.k === k && e.idx === idx; });
+          return hit ? hit.r : r;
         });
-      })) {
-        return 'That would overlap other terrain.';
-      }
-      if (wallK && bs.some(function (b) { return (s.obj || []).some(function (o) { return rO(o, b) < 1.0 - 1e-9; }); })) {
-        return 'Solid walls must stay at least 1" clear of Objective Marker pins.';
-      }
-      return '';
+      });
+      if (selAfter !== undefined) patch.last = selAfter;
+      setMb(Object.assign({}, mb, patch));
+      setMsg('');
+      return true;
     };
 
-    var oErr = function (p, i, s) {
-      if (p.x < 3 - 1e-9 || p.x > W - 3 + 1e-9 || p.y < 3 - 1e-9 || p.y > H - 3 + 1e-9) {
-        return 'Objectives must stay inside the board (3 Units from every edge).';
-      }
-      if ((s.obj || []).some(function (o, j) { return j !== i && dist2D(o, p) < 6 - 1e-9; })) {
-        return 'Objectives must be at least 6 Units apart.';
-      }
-      if (wallPiecesOf(s).some(function (q) { return rO(p, q) < 1.0 - 1e-9; })) {
-        return 'An Objective pin cannot sit within 1" of a solid wall (placing inside a Ruin or Crater footprint makes a 11e Terrain Objective!).';
-      }
-      return '';
+    var rotateSelected = function (deg) {
+      if (!selEntries.length) return;
+      var piv = pivotOfEntries(selEntries);
+      var nextEntries = selEntries.map(function (e) {
+        return { k: e.k, idx: e.idx, r: rotateRect(e.r, piv.x, piv.y, deg) };
+      });
+      applyTransformedEntries(nextEntries);
     };
 
-    var put = function (e) {
+    var resetSelectedAngle = function () {
+      if (!selEntries.length) return;
+      var curAng = selEntries[0].r.a || 0;
+      if (!curAng) return;
+      rotateSelected(-curAng);
+    };
+
+    var scaleSelected = function (dir) {
+      if (!selEntries.length) return;
+      var piv = pivotOfEntries(selEntries);
+      var baseAng = selEntries[0].r.a || 0;
+      var unrot = selEntries.map(function (e) {
+        return { k: e.k, idx: e.idx, r: baseAng ? rotateRect(e.r, piv.x, piv.y, -baseAng) : Object.assign({}, e.r) };
+      });
+
+      var isTwoArmL = unrot.length === 2 && unrot[0].k === unrot[1].k && (unrot[0].k === 'lwall' || unrot[0].k === 'ruin');
+      var scaledLocal;
+
+      if (isTwoArmL) {
+        var rA = unrot[0].r, rB = unrot[1].r;
+        var V = (rA.y1 - rA.y0) >= (rA.x1 - rA.x0) ? rA : rB;
+        var B = V === rA ? rB : rA;
+        var thV = Math.min(V.x1 - V.x0, V.y1 - V.y0);
+        var thB = Math.min(B.x1 - B.x0, B.y1 - B.y0);
+        var vx = (V.x0 + V.x1) / 2, by = (B.y0 + B.y1) / 2;
+        var sx = Math.abs(vx - B.x0) < Math.abs(vx - B.x1) ? 1 : -1;
+        var sy = Math.abs(by - V.y0) < Math.abs(by - V.y1) ? 1 : -1;
+        var ox = sx > 0 ? Math.min(V.x0, B.x0) : Math.max(V.x1, B.x1);
+        var oy = sy > 0 ? Math.min(V.y0, B.y0) : Math.max(V.y1, B.y1);
+        var cl = function (v) { return Math.max(2.5, Math.min(12, v)); };
+        var lv = cl((V.y1 - V.y0) + dir);
+        var lh = cl((B.x1 - B.x0) + dir);
+        if (Math.abs(lv - (V.y1 - V.y0)) < 1e-6 && Math.abs(lh - (B.x1 - B.x0)) < 1e-6) {
+          setMsg('L-shaped arm length is limited to 2.5" to 12".');
+          return;
+        }
+        var nV = Object.assign({}, V, {
+          x0: Math.min(ox, ox + sx * thV), x1: Math.max(ox, ox + sx * thV),
+          y0: Math.min(oy, oy + sy * lv),  y1: Math.max(oy, oy + sy * lv)
+        });
+        var nB = Object.assign({}, B, {
+          x0: Math.min(ox, ox + sx * lh),  x1: Math.max(ox, ox + sx * lh),
+          y0: Math.min(oy, oy + sy * thB), y1: Math.max(oy, oy + sy * thB)
+        });
+        scaledLocal = unrot.map(function (e) {
+          return { k: e.k, idx: e.idx, r: e.r === V ? nV : nB };
+        });
+      } else {
+        var factor = dir > 0 ? 1.15 : (1 / 1.15);
+        for (var si = 0; si < unrot.length; si++) {
+          var ur = unrot[si].r, minDim = isWallBucket(unrot[si].k) ? 0.5 : 1.5;
+          if ((ur.x1 - ur.x0) * factor < minDim || (ur.y1 - ur.y0) * factor < minDim) {
+            setMsg('That change would make the terrain piece too small.');
+            return;
+          }
+        }
+        scaledLocal = unrot.map(function (e) {
+          var ur = e.r;
+          var keepWallThick = isWallBucket(e.k) && unrot.some(function (o) { return o.k === 'ruin'; });
+          var w0 = ur.x1 - ur.x0, h0 = ur.y1 - ur.y0;
+          var cx0 = (ur.x0 + ur.x1) / 2, cy0 = (ur.y0 + ur.y1) / 2;
+          var ncx = piv.x + (cx0 - piv.x) * factor;
+          var ncy = piv.y + (cy0 - piv.y) * factor;
+          var nw = (keepWallThick && w0 < h0) ? w0 : w0 * factor;
+          var nh = (keepWallThick && h0 <= w0) ? h0 : h0 * factor;
+          return {
+            k: e.k,
+            idx: e.idx,
+            r: Object.assign({}, ur, {
+              x0: r1000(ncx - nw / 2), x1: r1000(ncx + nw / 2),
+              y0: r1000(ncy - nh / 2), y1: r1000(ncy + nh / 2)
+            })
+          };
+        });
+      }
+
+      var finalEntries = scaledLocal.map(function (e) {
+        return { k: e.k, idx: e.idx, r: baseAng ? rotateRect(e.r, piv.x, piv.y, baseAng) : e.r };
+      });
+      applyTransformedEntries(finalEntries);
+    };
+
+    var deleteSelected = function () {
+      if (!sel) return;
+      if (sel.k === 'obj') {
+        var nextObj = (mb.obj || []).filter(function (_, idx) { return idx !== sel.i; });
+        setMb(Object.assign({}, mb, { obj: nextObj, last: null }));
+        setMsg('');
+        return;
+      }
+      if (!selEntries.length) return;
+      var patch = { last: null };
+      ALL_BUCKETS.forEach(function (k) {
+        if (!Array.isArray(mb[k])) return;
+        patch[k] = mb[k].filter(function (r, idx) { return !isSelectedPiece(k, idx, r, sel); });
+      });
+      setMb(Object.assign({}, mb, patch));
+      setMsg('');
+    };
+
+    var kbRef = React.useRef(null);
+    kbRef.current = function (e) {
+      var tgt = e.target;
+      var tagNm = tgt && tgt.tagName ? tgt.tagName.toUpperCase() : '';
+      if (tagNm === 'INPUT' || tagNm === 'TEXTAREA' || tagNm === 'SELECT') return;
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      var kLow = String(e.key || '').toLowerCase();
+      if ((kLow === 'q' || kLow === 'e') && selEntries.length) {
+        e.preventDefault();
+        var stepDeg = (e.shiftKey ? 45 : 15) * (kLow === 'q' ? -1 : 1);
+        rotateSelected(stepDeg);
+      } else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) {
+        e.preventDefault();
+        deleteSelected();
+      } else if (e.key === '0' && selEntries.length) {
+        e.preventDefault();
+        resetSelectedAngle();
+      }
+    };
+
+    React.useEffect(function () {
+      var onKey = function (e) { if (kbRef.current) kbRef.current(e); };
+      global.window.addEventListener('keydown', onKey);
+      return function () { global.window.removeEventListener('keydown', onKey); };
+    }, []);
+
+    var hitAt = function (x, y) {
+      var order = ['lwall', 'wallx', 'wally', 'ruin', 'cra'];
+      var oi = (mb.obj || []).findIndex(function (o) { return Math.hypot(o.x - x, o.y - y) <= 1.35; });
+      if (oi >= 0) return { k: 'obj', i: oi };
+      for (var bi = 0; bi < order.length; bi++) {
+        var k = order[bi], arr = mb[k] || [];
+        for (var idx = arr.length - 1; idx >= 0; idx--) {
+          if (ptToRectDist({ x: x, y: y }, arr[idx]) <= 0.25) {
+            return { k: k, g: arr[idx].g, idx: idx };
+          }
+        }
+      }
+      var oiOuter = (mb.obj || []).findIndex(function (o) { return Math.hypot(o.x - x, o.y - y) <= 2.4; });
+      return oiOuter >= 0 ? { k: 'obj', i: oiOuter } : null;
+    };
+
+    var putPiece = function (e) {
       if (mskip.current) { mskip.current = false; return; }
-      var pt = toPt(e), x = pt.x, y = pt.y, t = mb.tool;
+      var pt = toFinePt(e), x = r4(pt.x), y = r4(pt.y);
+      var t = mb.tool || 'obj';
 
       if (t === 'obj') {
-        if (mb.obj.length >= MX.obj) { setMsg('All ' + MX.obj + ' Objective Markers are placed. Undo one first.'); return; }
-        var wObj = oErr({ x: x, y: y }, -1, mb);
-        if (wObj) { setMsg(wObj); return; }
-        setMb(Object.assign({}, mb, { obj: mb.obj.concat([{ x: x, y: y }]), last: { k: 'obj', i: mb.obj.length } }));
+        if ((mb.obj || []).length >= MAX_OBJ) {
+          setMsg('All ' + MAX_OBJ + ' Objective Markers are placed. Drag an existing marker or delete one first.');
+          return;
+        }
+        var oErrMsg = validateObjective({ x: x, y: y }, -1, mb, W, H);
+        if (oErrMsg) { setMsg(oErrMsg); return; }
+        var nextObjs = (mb.obj || []).concat([{ x: x, y: y }]);
+        setMb(Object.assign({}, mb, { obj: nextObjs, last: { k: 'obj', i: nextObjs.length - 1 } }));
         setMsg('');
         return;
       }
 
-      var L = t === 'ruin' && mb.L;
-      var k = L && mb.LT === 'lwall' ? 'lwall' : t;
-      var bs = t === 'wallx'
-        ? [{ x0: x - 3, y0: y - 0.5, x1: x + 3, y1: y + 0.5 }]
-        : t === 'wally'
-          ? [{ x0: x - 0.5, y0: y - 3, x1: x + 0.5, y1: y + 3 }]
-          : L
-            ? [{ x0: x - 3, y0: y - 3, x1: x - 3 + TH, y1: y + 3 }, { x0: x - 3, y0: y - 3, x1: x + 3, y1: y - 3 + TH }]
-            : [{ x0: x - 2, y0: y - 2, x1: x + 2, y1: y + 2 }];
-      var g = (mb.gid || 0) + 1;
-      var w = tErr(bs, g, mb, k);
-      if (w) { setMsg('Terrain (' + (L ? 'L-shape in a 6 \u00d7 6 box, 1.5 thick' : '4 \u00d7 4') + '): ' + w); return; }
-      var patch = { gid: g, last: { k: k, g: g } };
-      patch[k] = (mb[k] || []).concat(bs.map(function (b) { return Object.assign({}, b, { g: g }); }));
-      setMb(Object.assign({}, mb, patch));
-      setMsg('');
-    };
+      var gid = (mb.gid || 0) + 1;
+      var newEntries = [];
+      if (t === 'ruin' && mb.L && mb.LT === 'ruin_lwall') {
+        // Complete 11e Chapter Approved Ruin Footprint + Inset Solid L-Wall Assembly!
+        var fp = { x0: x - 3.5, x1: x + 3.5, y0: y - 2.25, y1: y + 2.25, g: gid };
+        var bar = { x0: x - 3.1, x1: x + 1.8, y0: y + 0.85, y1: y + 1.85, g: gid };
+        var post = { x0: x - 3.1, x1: x - 2.1, y0: y - 1.4, y1: y + 1.85, g: gid };
+        newEntries = [{ k: 'ruin', idx: -1, r: fp }, { k: 'lwall', idx: -1, r: bar }, { k: 'lwall', idx: -1, r: post }];
+      } else if (t === 'wallx') {
+        newEntries = [{ k: 'wallx', idx: -1, r: { x0: x - 3, y0: y - 0.5, x1: x + 3, y1: y + 0.5, g: gid } }];
+      } else if (t === 'wally') {
+        newEntries = [{ k: 'wally', idx: -1, r: { x0: x - 0.5, y0: y - 3, x1: x + 0.5, y1: y + 3, g: gid } }];
+      } else if (t === 'ruin' && mb.L) {
+        var bkL = mb.LT === 'lwall' ? 'lwall' : 'ruin';
+        var TH = bkL === 'lwall' ? 1.0 : 1.5;
+        newEntries = [
+          { k: bkL, idx: -1, r: { x0: x - 3, y0: y - 3, x1: x - 3 + TH, y1: y + 3, g: gid } },
+          { k: bkL, idx: -1, r: { x0: x - 3, y0: y - 3, x1: x + 3, y1: y - 3 + TH, g: gid } }
+        ];
+      } else {
+        var szX = t === 'ruin' ? 3.25 : 2.5, szY = t === 'ruin' ? 2.25 : 2.25;
+        newEntries = [{ k: t, idx: -1, r: { x0: x - szX, y0: y - szY, x1: x + szX, y1: y + szY, g: gid } }];
+      }
 
-    var uk = mb.tool === 'ruin' && mb.L && mb.LT === 'lwall' ? 'lwall' : mb.tool;
-    var undo = function () {
-      var a = mb[uk] || [], l = a[a.length - 1];
-      var r = uk === 'obj' ? a.slice(0, -1) : (l && l.g ? a.filter(function (q) { return q.g !== l.g; }) : a.slice(0, -1));
-      var clearLast = mb.last && mb.last.k === uk && (uk === 'obj' ? mb.last.i >= r.length : l && mb.last.g === l.g);
-      var patch = { last: clearLast ? null : mb.last };
-      patch[uk] = r;
-      setMb(Object.assign({}, mb, patch));
-      setMsg('');
-    };
+      var err = validatePieces(newEntries, null, mb, W, H);
+      if (err) { setMsg(err); return; }
 
-    var rot = function (r, cx, cy) {
-      var rx = (r.x0 + r.x1) / 2, ry = (r.y0 + r.y1) / 2, w = r.x1 - r.x0, h = r.y1 - r.y0;
-      var nx = cx - (ry - cy), ny = cy + (rx - cx);
-      return { x0: nx - h / 2, x1: nx + h / 2, y0: ny - w / 2, y1: ny + w / 2 };
-    };
-
-    var sc = function (k) {
-      return function (r, cx, cy) {
-        return { x0: cx + (r.x0 - cx) * k, x1: cx + (r.x1 - cx) * k, y0: cy + (r.y0 - cy) * k, y1: cy + (r.y1 - cy) * k };
-      };
-    };
-
-    var xf = function (f) {
-      if (!lg) return;
-      var k = lg.k, gr = (mb[k] || []).filter(function (r) { return r.g === lg.g; });
-      var cx = (Math.min.apply(null, gr.map(function (r) { return r.x0; })) + Math.max.apply(null, gr.map(function (r) { return r.x1; }))) / 2;
-      var cy = (Math.min.apply(null, gr.map(function (r) { return r.y0; })) + Math.max.apply(null, gr.map(function (r) { return r.y1; }))) / 2;
-      var q4 = function (v) { return Math.round(v * 4) / 4; };
-      var nr = gr.map(function (r) {
-        var n = f(r, cx, cy);
-        return Object.assign({}, r, { x0: q4(n.x0), x1: q4(n.x1), y0: q4(n.y0), y1: q4(n.y1) });
+      var nextMb = Object.assign({}, mb, {
+        gid: gid,
+        last: { k: newEntries[0].k, g: gid, idx: (mb[newEntries[0].k] || []).length }
       });
-      var minDim = k[0] === 'w' ? 0.5 : 1;
-      if (nr.some(function (b) { return b.x1 - b.x0 < minDim || b.y1 - b.y0 < minDim; })) {
-        setMsg('That change would make the piece too small.');
-        return;
-      }
-      var w = tErr(nr, lg.g, mb, k);
-      if (w) { setMsg(w); return; }
-      var patch = {};
-      patch[k] = mb[k].map(function (r) { return r.g === lg.g ? nr[gr.indexOf(r)] : r; });
-      setMb(Object.assign({}, mb, patch));
+      newEntries.forEach(function (e) {
+        nextMb[e.k] = (nextMb[e.k] || []).concat([e.r]);
+      });
+      setMb(nextMb);
       setMsg('');
     };
 
-    /* L-shaped pieces: Scale changes ARM LENGTH ONLY (±1 Unit, 3..12), anchored at outer corner; thickness stays 1.5 */
-    var armL = function (d) {
-      if (!lg) return;
-      var k = lg.k, gr = (mb[k] || []).filter(function (r) { return r.g === lg.g; });
-      var V = gr.find(function (r) { return r.y1 - r.y0 > r.x1 - r.x0; }) || gr[0];
-      var B = gr.find(function (r) { return r !== V; });
-      var vx = (V.x0 + V.x1) / 2, by = (B.y0 + B.y1) / 2;
-      var sx = Math.abs(vx - B.x0) < Math.abs(vx - B.x1) ? 1 : -1;
-      var sy = Math.abs(by - V.y0) < Math.abs(by - V.y1) ? 1 : -1;
-      var ox = sx > 0 ? Math.min(V.x0, B.x0) : Math.max(V.x1, B.x1);
-      var oy = sy > 0 ? Math.min(V.y0, B.y0) : Math.max(V.y1, B.y1);
-      var cl = function (v) { return Math.max(3, Math.min(12, v)); };
-      var lv = cl(V.y1 - V.y0 + d), lh = cl(B.x1 - B.x0 + d);
-      if (Math.abs(lv - (V.y1 - V.y0)) < 1e-9 && Math.abs(lh - (B.x1 - B.x0)) < 1e-9) {
-        setMsg('L-shaped arm length is limited to 3 to 12 Units.');
-        return;
-      }
-      var rg = function (p, q) { return [Math.min(p, q), Math.max(p, q)]; };
-      var vxPair = rg(ox, ox + sx * TH), vyPair = rg(oy, oy + sy * lv);
-      var bxPair = rg(ox, ox + sx * lh), byPair = rg(oy, oy + sy * TH);
-      var nV = Object.assign({}, V, { x0: vxPair[0], x1: vxPair[1], y0: vyPair[0], y1: vyPair[1] });
-      var nB = Object.assign({}, B, { x0: bxPair[0], x1: bxPair[1], y0: byPair[0], y1: byPair[1] });
-      var nr = gr.map(function (r) { return r === V ? nV : nB; });
-      var w = tErr(nr, lg.g, mb, k);
-      if (w) { setMsg(w); return; }
-      var patch = {};
-      patch[k] = mb[k].map(function (r) { return r.g === lg.g ? nr[gr.indexOf(r)] : r; });
-      setMb(Object.assign({}, mb, patch));
-      setMsg('');
-    };
-
-    var scale = function (d) {
-      if (!lg) return;
-      if ((mb[lg.k] || []).filter(function (r) { return r.g === lg.g; }).length === 2) armL(d);
-      else xf(sc(d > 0 ? 1.25 : 0.8));
-    };
-
-    var hitAt = function (x, y) {
-      var cats = ['wallx', 'wally', 'lwall', 'ruin', 'cra'];
-      for (var ci = 0; ci < cats.length; ci++) {
-        var k = cats[ci];
-        var r = (mb[k] || []).find(function (rect) {
-          return x >= rect.x0 - 0.35 && x <= rect.x1 + 0.35 && y >= rect.y0 - 0.35 && y <= rect.y1 + 0.35;
-        });
-        if (r) return { k: k, g: r.g };
-      }
-      var i = (mb.obj || []).findIndex(function (o) { return dist2D(o, { x: x, y: y }) <= 3; });
-      return i >= 0 ? { k: 'obj', i: i } : null;
-    };
-
-    var mdown = function (e) {
-      var pt = toPt(e), h = hitAt(pt.x, pt.y);
+    var onPointerDown = function (e) {
+      if (e.button != null && e.button !== 0) return;
+      var pt = toFinePt(e);
+      var h = hitAt(pt.x, pt.y);
       mskip.current = !!h;
       if (!h) return;
       try { e.currentTarget.setPointerCapture(e.pointerId); } catch (_) {}
-      mdr.current = { h: h, x0: pt.x, y0: pt.y, lx: 0, ly: 0, base: mb };
-      setMb(Object.assign({}, mb, { last: h.k === 'obj' ? { k: 'obj', i: h.i } : { k: h.k, g: h.g } }));
+      var nextLast = h.k === 'obj' ? { k: 'obj', i: h.i } : { k: h.k, g: h.g, idx: h.idx };
+      var dragSel = h.k === 'obj' ? nextLast : { k: h.k, g: h.g, idx: h.idx, linked: linkGroups };
+      mdr.current = { sel: dragSel, x0: pt.x, y0: pt.y, lx: 0, ly: 0, base: mb };
+      setMb(Object.assign({}, mb, { last: nextLast }));
       setMsg('');
     };
 
-    var mpos = function (d, dx, dy) {
-      var b = d.base, h = d.h;
-      if (h.k === 'obj') {
-        var o = b.obj[h.i], p = { x: o.x + dx, y: o.y + dy }, wObj = oErr(p, h.i, b);
-        return wObj ? { w: wObj } : { o: b.obj.map(function (q, i) { return i === h.i ? p : q; }) };
+    var tryMoveDelta = function (baseMb, dragSel, dx, dy) {
+      if (dragSel.k === 'obj') {
+        var o0 = baseMb.obj[dragSel.i];
+        var np = { x: r4(o0.x + dx), y: r4(o0.y + dy) };
+        var oErr = validateObjective(np, dragSel.i, baseMb, W, H);
+        if (oErr) return { err: oErr };
+        return { patch: { obj: baseMb.obj.map(function (q, i) { return i === dragSel.i ? np : q; }) } };
       }
-      var nr = (b[h.k] || []).map(function (r) {
-        return r.g === h.g ? Object.assign({}, r, { x0: r.x0 + dx, x1: r.x1 + dx, y0: r.y0 + dy, y1: r.y1 + dy }) : r;
+      var baseEntries = collectSelectedEntries(baseMb, dragSel);
+      var movedEntries = baseEntries.map(function (e) {
+        return {
+          k: e.k,
+          idx: e.idx,
+          r: Object.assign({}, e.r, {
+            x0: r1000(e.r.x0 + dx), x1: r1000(e.r.x1 + dx),
+            y0: r1000(e.r.y0 + dy), y1: r1000(e.r.y1 + dy)
+          })
+        };
       });
-      var w = tErr(nr.filter(function (r) { return r.g === h.g; }), h.g, b, h.k);
-      if (w) return { w: w };
-      var linkedLw = null;
-      if (h.k === 'ruin' && (b.lwall || []).some(function (lw) { return lw.g === h.g; })) {
-        linkedLw = b.lwall.map(function (r) {
-          return r.g === h.g ? Object.assign({}, r, { x0: r.x0 + dx, x1: r.x1 + dx, y0: r.y0 + dy, y1: r.y1 + dy }) : r;
+      var tErr = validatePieces(movedEntries, dragSel, baseMb, W, H);
+      if (tErr) return { err: tErr };
+      var patch = {};
+      ALL_BUCKETS.forEach(function (k) {
+        if (!Array.isArray(baseMb[k])) return;
+        patch[k] = baseMb[k].map(function (r, idx) {
+          var hit = movedEntries.find(function (e) { return e.k === k && e.idx === idx; });
+          return hit ? hit.r : r;
         });
-        var wLw = tErr(linkedLw.filter(function (r) { return r.g === h.g; }), h.g, b, 'lwall');
-        if (wLw) return { w: wLw };
-      }
-      return { t: nr, lw: linkedLw };
+      });
+      return { patch: patch };
     };
 
-    var mmove = function (e) {
+    var onPointerMove = function (e) {
       var d = mdr.current;
       if (!d) return;
-      var pt = toPt(e), dx = pt.x - d.x0, dy = pt.y - d.y0;
+      var pt = toFinePt(e);
+      var dx = r4(pt.x - d.x0), dy = r4(pt.y - d.y0);
       if (dx === d.lx && dy === d.ly) return;
-
-      var res = null, lastErr = '';
-      var attempts = [[dx, dy], [dx, d.ly], [d.lx, dy]];
-      for (var ai = 0; ai < attempts.length; ai++) {
-        var a = attempts[ai][0], c = attempts[ai][1], r = mpos(d, a, c);
-        if (!r.w) { res = { a: a, c: c, r: r }; break; }
-        lastErr = r.w;
+      var tries = [[dx, dy], [dx, d.ly], [d.lx, dy]];
+      var okRes = null, lastErr = '';
+      for (var i = 0; i < tries.length; i++) {
+        var tr = tryMoveDelta(d.base, d.sel, tries[i][0], tries[i][1]);
+        if (!tr.err) { okRes = { dx: tries[i][0], dy: tries[i][1], patch: tr.patch }; break; }
+        lastErr = tr.err;
       }
-      if (!res) { setMsg(lastErr); return; }
-      d.lx = res.a;
-      d.ly = res.c;
-      var h = d.h;
-      setMb(function (m) {
-        if (h.k === 'obj') return Object.assign({}, m, { obj: res.r.o });
-        var patch = {};
-        patch[h.k] = res.r.t;
-        if (res.r.lw) patch.lwall = res.r.lw;
-        return Object.assign({}, m, patch);
+      if (!okRes) { setMsg(lastErr); return; }
+      d.lx = okRes.dx;
+      d.ly = okRes.dy;
+      setMb(function (prev) { return Object.assign({}, prev, okRes.patch); });
+      setMsg('');
+    };
+
+    var onPointerUp = function () { mdr.current = null; };
+
+    var loadPresetLayout = function (nextMapId, nextLayoutId) {
+      var mId = nextMapId || cfg.map || 'dow';
+      var lId = String(nextLayoutId || cfg.layout || mb.layoutId || 'A').toUpperCase();
+      if (actions.setCfg && (mId !== cfg.map || lId !== String(cfg.layout || 'A').toUpperCase())) {
+        actions.setCfg(Object.assign({}, cfg, { map: mId, layout: lId }));
+      }
+      var gen = M.generateDefaultTerrain
+        ? M.generateDefaultTerrain(mId, board, lId)
+        : { obj: [], ruin: [], cra: [], wallx: [], wally: [], lwall: [], gid: 0, last: null };
+      setMb(Object.assign({}, gen, {
+        layoutId: lId,
+        mapKey: mId + '|' + W + 'x' + H,
+        tool: mb.tool || 'obj',
+        L: !!mb.L,
+        LT: mb.LT || 'ruin_lwall',
+        linkGroups: linkGroups
+      }));
+      setMsg('');
+    };
+
+    var mapList = Object.values(WH.maps || {});
+    var layoutList = M.listTerrainLayouts ? M.listTerrainLayouts() : [
+      { id: 'A', name: 'Layout A — Citadel Bastions (Balanced)' },
+      { id: 'B', name: 'Layout B — Twin Fortress (Melee Lanes)' },
+      { id: 'C', name: 'Layout C — Shattered Sector (Combined Arms)' }
+    ];
+    var activeLayoutId = String(mb.layoutId || cfg.layout || 'A').toUpperCase();
+
+    var allWalls = [].concat(mb.lwall || [], mb.wallx || [], mb.wally || []);
+    var previewTerrain = { obj: mb.obj || [], ruin: mb.ruin || [], crater: mb.cra || [], wall: allWalls };
+    var markerR = (geo().OBJ_MARKER_RADIUS != null) ? geo().OBJ_MARKER_RADIUS : 0.7874;
+
+    var countGroups = function (k) {
+      var arr = mb[k] || [];
+      return new Set(arr.map(function (r, i) { return r.g != null ? ('g' + r.g) : ('i' + i); })).size;
+    };
+
+    var toolDefs = [
+      ['obj', 'Objective Marker (40mm)', (mb.obj || []).length + '/' + MAX_OBJ],
+      ['ruin', 'Ruins / L-Bastion (Obscuring + Cover)', countGroups('ruin') + ' placed'],
+      ['cra', 'Crater Area (Cover)', countGroups('cra') + ' placed'],
+      ['wallx', 'Solid Wall — Horizontal (6" × 1")', countGroups('wallx') + ' placed'],
+      ['wally', 'Solid Wall — Vertical (1" × 6")', countGroups('wally') + ' placed']
+    ];
+
+    var mirrorSelected180 = function () {
+      if (!selEntries.length || !M.rotBoardRect) return;
+      var gid = (mb.gid || 0) + 1;
+      var mirrored = selEntries.map(function (e) {
+        return { k: e.k, idx: -1, r: Object.assign({}, M.rotBoardRect(e.r, board), { g: gid }) };
       });
+      var err = validatePieces(mirrored, null, mb, W, H);
+      if (err) { setMsg(err); return; }
+      var nextMb = Object.assign({}, mb, {
+        gid: gid,
+        last: { k: mirrored[0].k, g: gid, idx: (mb[mirrored[0].k] || []).length }
+      });
+      mirrored.forEach(function (e) {
+        nextMb[e.k] = (nextMb[e.k] || []).concat([e.r]);
+      });
+      setMb(nextMb);
       setMsg('');
     };
 
-    var mup = function () { mdr.current = null; };
+    var selWallCnt = selEntries.filter(function (e) { return isWallBucket(e.k); }).length;
+    var selHasRuin = selEntries.some(function (e) { return e.k === 'ruin'; });
+    var selAngle = selEntries.length ? (selEntries[0].r.a || 0) : 0;
+    var selAngTxt = selAngle ? ' (' + selAngle + '°)' : ' (0°)';
+    var selLabel = !sel
+      ? 'Nothing selected (click any terrain piece or Objective).'
+      : sel.k === 'obj'
+        ? ('Objective ' + (sel.i + 1) + (M.isTerrainObjective && M.isTerrainObjective(mb.obj[sel.i], previewTerrain) ? ' (Terrain Objective, 14.01)' : ' (Open-Ground 3" Marker)'))
+        : selHasRuin
+          ? ((selWallCnt >= 4 ? 'Ruin + 4-Wall Courtyard Plaza'
+            : selWallCnt === 3 ? 'Ruin + 3-Wall U-Bunker'
+            : selWallCnt === 2 ? 'Ruin + Solid L-Wall / Twin-Wall Assembly'
+            : selWallCnt === 1 ? 'Ruin + Forward Spine Parapet'
+            : 'Open Ruin Foundation (15" Hidden, No Walls)') + selAngTxt)
+          : ((sel.k === 'cra' ? 'Crater Area (Cover)' : 'Standalone Solid Barricade') + selAngTxt);
 
-    var layoutPresets = (WH.mapsAPI && typeof WH.mapsAPI.listTerrainLayouts === 'function')
-      ? WH.mapsAPI.listTerrainLayouts()
-      : [
-          { id: 'A', shortName: 'Layout A (Balanced)' },
-          { id: 'B', shortName: 'Layout B (Melee Lanes)' },
-          { id: 'C', shortName: 'Layout C (Combined Arms)' }
-        ];
-    var curLayoutId = String(mb.layoutId || cfg.layout || 'A').toUpperCase();
-
-    var loadDefaultLayout = function (layoutIdArg) {
-      var lid = String(typeof layoutIdArg === 'string' ? layoutIdArg : (cfg.layout || 'A')).toUpperCase();
-      var mapDef = (WH.maps && WH.maps[cfg.map]) || (WH.maps && WH.maps.dow);
-      var generated = mapDef && typeof mapDef.generateDefaultTerrain === 'function'
-        ? mapDef.generateDefaultTerrain(board, lid)
-        : (WH.mapsAPI && typeof WH.mapsAPI.generateDefaultTerrain === 'function'
-            ? WH.mapsAPI.generateDefaultTerrain(cfg.map, board, lid)
-            : { obj: [], ruin: [], cra: [], wallx: [], wally: [], lwall: [], gid: 0, last: null });
-      if (actions.setCfg && cfg.layout !== lid) actions.setCfg(Object.assign({}, cfg, { layout: lid }));
-      setMb(Object.assign({}, generated, { layoutId: lid, mapKey: cfg.map + '|' + W + 'x' + H, tool: mb.tool, L: mb.L, LT: mb.LT }));
-      setMsg('');
+    var renderZone = function (p) {
+      var col = p ? '#c8432b' : '#2b62c9';
+      var dPath = M.zoneSvgPath ? M.zoneSvgPath(cfg.map, p, board) : null;
+      if (dPath) {
+        return html`<g key=${'mbz' + p} pointerEvents="none">
+          <path d=${dPath} fill=${col} opacity=".14"/>
+          <path d=${dPath} fill="none" stroke=${col} strokeOpacity=".42" strokeWidth=".18" strokeDasharray=".7 .4"/>
+        </g>`;
+      }
+      var zr = M.zoneRect ? M.zoneRect(cfg.map, p, board) : [0, 0, W, 12];
+      return html`<rect key=${'mbz' + p} x=${zr[0]} y=${H - zr[3]} width=${zr[2] - zr[0]} height=${zr[3] - zr[1]}
+        fill=${col} opacity=".14" pointerEvents="none"/>`;
     };
 
-    var clearLayout = function () {
-      setMb({ obj: [], ruin: [], cra: [], wallx: [], wally: [], lwall: [], tool: mb.tool, L: mb.L, LT: mb.LT });
-      setMsg('');
-    };
+    var xTicks = [], yTicks = [];
+    for (var xi = 10; xi < W; xi += 10) xTicks.push(xi);
+    for (var yi = 10; yi < H; yi += 10) yTicks.push(yi);
 
-    var isSelectedLShape = lg && (mb[lg.k] || []).filter(function (r) { return r.g === lg.g; }).length === 2;
-    var selectedDesc = lg
-      ? (lg.k === 'lwall' ? 'L-shaped Solid Wall'
-        : lg.k === 'ruin' ? (isSelectedLShape ? 'L-shaped Ruin' : 'Ruin')
-        : lg.k === 'cra' ? 'Crater' : 'Wall')
-      : (so >= 0 ? 'Objective ' + (so + 1) : 'Nothing selected. Click a piece on the board.');
+    var okConfirm = (mb.obj || []).length === MAX_OBJ;
 
     return html`<div>
-      ${S().renderHeader ? S().renderHeader(html`1 Setup \u203a <b>2 Map Builder</b> \u203a 3 Deployment Roll-off \u203a 4 Deployment`, state, actions) : null}
-      ${S().renderGlobalModals ? S().renderGlobalModals(params, false) : null}
-      <div className="wrap" style=${{ gridTemplateColumns: 'minmax(0,1fr) 300px' }}>
+      ${S().renderHeader ? S().renderHeader(html`1 Setup › <b>2 Map Builder</b> › 3 Deployment Roll-off › 4 Deployment`, state, actions) : null}
+      ${S().renderGlobalModals ? S().renderGlobalModals(props.params, false) : null}
+
+      <div className="wrap" style=${{ gridTemplateColumns: 'minmax(0, 1fr) 340px' }}>
         <div>
           <svg ref=${svgRef} viewBox=${'0 0 ' + W + ' ' + H}
-            onClick=${put} onPointerDown=${mdown} onPointerMove=${mmove} onPointerUp=${mup} onPointerCancel=${mup}
-            role="img" aria-label="Map builder">
-            ${[0, 1].map(function (p) {
-              var col = p ? '#c8432b' : '#2b62c9';
-              var dPath = WH.mapsAPI && typeof WH.mapsAPI.zoneSvgPath === 'function'
-                ? WH.mapsAPI.zoneSvgPath(cfg.map, p, board)
-                : null;
-              if (dPath) {
-                return html`<g key=${'z' + p} pointerEvents="none">
-                  <path d=${dPath} fill=${col} opacity=".15"/>
-                  <path d=${dPath} fill="none" stroke=${col} strokeOpacity=".4" strokeWidth=".18" strokeDasharray=".7 .4"/>
-                </g>`;
-              }
-              var r = resolveZoneRect(cfg.map, p, board);
-              return html`<rect key=${'z' + p} x=${r[0]} y=${H - r[3]} width=${r[2] - r[0]} height=${r[3] - r[1]}
-                fill=${col} opacity=".16"/>`;
-            })}
+            onClick=${putPiece} onPointerDown=${onPointerDown} onPointerMove=${onPointerMove}
+            onPointerUp=${onPointerUp} onPointerCancel=${onPointerUp}
+            role="img" aria-label="Map Builder Grid">
+            ${SP && SP.renderBoardDefs ? SP.renderBoardDefs() : null}
+            <rect x="0" y="0" width=${W} height=${H} fill=${SP ? 'url(#wh-mat-grain)' : 'var(--board)'} pointerEvents="none"/>
+            ${renderZone(0)}
+            ${renderZone(1)}
+
             ${Array.from({ length: W + 1 }, function (_, i) {
-              return html`<line key=${'v' + i} x1=${i} y1="0" x2=${i} y2=${H} stroke="var(--grid)" strokeWidth=${i % 10 ? 0.04 : 0.12}/>`;
+              return html`<line key=${'v' + i} x1=${i} y1="0" x2=${i} y2=${H} stroke="var(--grid)" strokeOpacity=${i % 10 ? 0.5 : 0.75} strokeWidth=${i % 10 ? 0.035 : 0.11} pointerEvents="none"/>`;
             })}
             ${Array.from({ length: H + 1 }, function (_, i) {
-              return html`<line key=${'h' + i} x1="0" y1=${H - i} x2=${W} y2=${H - i} stroke="var(--grid)" strokeWidth=${i % 10 ? 0.04 : 0.12}/>`;
+              return html`<line key=${'h' + i} x1="0" y1=${H - i} x2=${W} y2=${H - i} stroke="var(--grid)" strokeOpacity=${i % 10 ? 0.5 : 0.75} strokeWidth=${i % 10 ? 0.035 : 0.11} pointerEvents="none"/>`;
             })}
-            ${[['ruin', 'var(--mute)', 'Ruins'], ['cra', 'var(--p1)', 'Crater'], ['lwall', 'var(--ink)', 'L-Wall'], ['wallx', 'var(--ink)', 'Wall'], ['wally', 'var(--ink)', 'Wall']]
-              .reduce(function (acc, spec) {
-                var k = spec[0], c = spec[1], l = spec[2];
-                (mb[k] || []).forEach(function (r, i) {
-                  var isSelected = lg && lg.k === k && r.g === lg.g;
-                  var showLabel = !(r.g && mb[k].findIndex(function (q) { return q.g === r.g; }) !== i);
-                  acc.push(html`<g key=${k + i} pointerEvents="none">
-                    <rect x=${r.x0} y=${H - r.y1} width=${r.x1 - r.x0} height=${r.y1 - r.y0}
-                      fill=${c} opacity=${k === 'ruin' || k === 'cra' ? 0.35 : 0.85}
-                      stroke=${isSelected ? 'var(--ok)' : 'var(--ink)'} strokeWidth=${isSelected ? 0.4 : 0.15}/>
-                    <text x=${(r.x0 + r.x1) / 2} y=${H - (r.y0 + r.y1) / 2 + 0.4}
-                      fontSize="1" textAnchor="middle"
-                      fill=${k === 'ruin' || k === 'cra' ? 'var(--ink)' : 'var(--panel)'}>${showLabel ? l : ''}</text>
-                  </g>`);
-                });
-                return acc;
-              }, [])}
-            ${(mb.obj || []).map(function (o, i) {
-              var mbT = { ruin: mb.ruin || [], crater: mb.cra || [] };
-              var toGrp = WH.mapsAPI && typeof WH.mapsAPI.terrainGroupAt === 'function'
-                ? (WH.mapsAPI.terrainGroupAt(o, mbT.ruin) || WH.mapsAPI.terrainGroupAt(o, mbT.crater))
-                : null;
-              return html`<g key=${'o' + i} pointerEvents="none">
-                ${toGrp
-                  ? html`<g>
-                      ${toGrp.map(function (tr, ti) {
-                        return html`<rect key=${'mto_' + i + '_' + ti} x=${tr.x0} y=${H - tr.y1} width=${tr.x1 - tr.x0} height=${tr.y1 - tr.y0}
-                          fill="#f2c94c" fillOpacity=".1" stroke=${so === i ? 'var(--ok)' : '#f2c94c'} strokeWidth=${so === i ? 0.35 : 0.22} strokeDasharray=".55 .3"/>`;
-                      })}
-                      <circle cx=${o.x} cy=${H - o.y} r="1.15" fill="var(--panel)" opacity=".9"
-                        stroke=${so === i ? 'var(--ok)' : '#f2c94c'} strokeWidth=${so === i ? 0.35 : 0.22}/>
-                    </g>`
-                  : html`<circle cx=${o.x} cy=${H - o.y} r="3" fill="var(--mute)" opacity=".3"
-                      stroke=${so === i ? 'var(--ok)' : 'var(--ink)'} strokeWidth=${so === i ? 0.4 : 0.15} strokeDasharray=".5 .3"/>`}
-                <text x=${o.x} y=${H - o.y + 0.5} fontSize="1.4" fontWeight="700" textAnchor="middle" fill="var(--ink)">${i + 1}</text>
-              </g>`;
-            })}
+            ${xTicks.map(function (i) { return html`<text key=${'xt' + i} x=${i + 0.25} y=${H - 0.35} fontSize="1.05" fill="var(--mute)" pointerEvents="none">${i}</text>`; })}
+            ${yTicks.map(function (i) { return html`<text key=${'yt' + i} x=".3" y=${H - i - 0.25} fontSize="1.05" fill="var(--mute)" pointerEvents="none">${i}</text>`; })}
+
+            <g pointerEvents="none">
+              ${(mb.ruin || []).map(function (r, i) {
+                return SP && SP.renderRuinPiece
+                  ? SP.renderRuinPiece(r, i, H)
+                  : html`<rect key=${'ru' + i} x=${r.x0} y=${H - r.y1} width=${r.x1 - r.x0} height=${r.y1 - r.y0}
+                      transform=${rectRotTf(r, H)} fill="var(--mute)" opacity=".35" stroke="var(--ink)" strokeWidth=".15"/>`;
+              })}
+              ${(mb.cra || []).map(function (r, i) {
+                return SP && SP.renderCraterPiece
+                  ? SP.renderCraterPiece(r, i, H)
+                  : html`<rect key=${'cr' + i} x=${r.x0} y=${H - r.y1} width=${r.x1 - r.x0} height=${r.y1 - r.y0}
+                      transform=${rectRotTf(r, H)} fill="var(--p1)" opacity=".22" stroke="var(--ink)" strokeWidth=".15" strokeDasharray=".4 .3"/>`;
+              })}
+              ${allWalls.map(function (w, i) {
+                return SP && SP.renderSolidWallPiece
+                  ? SP.renderSolidWallPiece(w, i, H)
+                  : html`<rect key=${'wl' + i} x=${w.x0} y=${H - w.y1} width=${w.x1 - w.x0} height=${w.y1 - w.y0}
+                      transform=${rectRotTf(w, H)} fill="var(--ink)" opacity=".85"/>`;
+              })}
+
+              ${(mb.obj || []).map(function (o, i) {
+                var isTO = M.isTerrainObjective ? M.isTerrainObjective(o, previewTerrain) : false;
+                var toGroup = isTO && M.terrainGroupAt
+                  ? (M.terrainGroupAt(o, previewTerrain.ruin) || M.terrainGroupAt(o, previewTerrain.crater))
+                  : null;
+                var isSelObj = sel && sel.k === 'obj' && sel.i === i;
+                return html`<g key=${'mbo_' + i}>
+                  ${isTO && toGroup
+                    ? toGroup.map(function (tr, ti) {
+                        return html`<rect key=${'mbtof_' + i + '_' + ti}
+                          x=${tr.x0} y=${H - tr.y1} width=${tr.x1 - tr.x0} height=${tr.y1 - tr.y0}
+                          transform=${rectRotTf(tr, H)}
+                          fill="#f2c94c" fillOpacity="0.09"
+                          stroke=${isSelObj ? 'var(--ok)' : '#f2c94c'} strokeWidth=${isSelObj ? 0.34 : 0.22} strokeDasharray=".55 .3"/>`;
+                      })
+                    : html`<circle cx=${o.x} cy=${H - o.y} r=${3 + markerR}
+                        fill="var(--mute)" opacity=".15"
+                        stroke=${isSelObj ? 'var(--ok)' : 'var(--ink)'} strokeWidth=${isSelObj ? 0.34 : 0.14} strokeDasharray=".5 .3"/>`}
+                  <circle cx=${o.x} cy=${H - o.y} r="1.05" fill="var(--panel)" opacity=".9"
+                    stroke=${isSelObj ? 'var(--ok)' : '#f2c94c'} strokeWidth=${isSelObj ? 0.32 : 0.22}/>
+                  <text x=${o.x} y=${H - o.y + 0.45} fontSize="1.25" fontWeight="700" textAnchor="middle" fill="var(--ink)">${i + 1}</text>
+                </g>`;
+              })}
+
+              ${selEntries.map(function (e, si) {
+                var r = e.r;
+                return html`<rect key=${'sel_' + si}
+                  x=${r.x0 - 0.14} y=${H - r.y1 - 0.14} width=${r.x1 - r.x0 + 0.28} height=${r.y1 - r.y0 + 0.28}
+                  rx="0.16" transform=${rectRotTf(r, H)}
+                  fill="none" stroke="var(--ok)" strokeWidth="0.28" strokeDasharray=".45 .22"/>`;
+              })}
+
+              ${selEntries.length ? (function () {
+                var piv = pivotOfEntries(selEntries);
+                return html`<g>
+                  <circle cx=${piv.x} cy=${H - piv.y} r="0.32" fill="var(--ok)" stroke="#fff" strokeWidth="0.1"/>
+                  ${selAngle ? html`<text x=${piv.x} y=${H - piv.y - 0.6} fontSize="0.95" fontWeight="700" textAnchor="middle" fill="var(--ok)">
+                    ${selAngle}°
+                  </text>` : null}
+                </g>`;
+              })() : null}
+            </g>
           </svg>
         </div>
 
         <div className="panel">
-          <h2>Map Builder</h2>
-          <div className="step" style=${{ marginBottom: '8px' }}>
-            <b>11e Chapter Approved Presets</b>
-            <div className="btns" style=${{ marginTop: '4px' }}>
-              ${layoutPresets.map(function (lp) {
-                return html`<button key=${lp.id} className=${curLayoutId === lp.id && mb.obj.length === 5 ? 'go' : ''}
-                  onClick=${function () { loadDefaultLayout(lp.id); }}>
-                  ${lp.shortName || ('Layout ' + lp.id)}
-                </button>`;
-              })}
-            </div>
-            <small className="mute">All 3 presets are 180\u00b0 symmetric, block Home-to-Home sniping, and place all 5 Objectives on Terrain Areas (14.01 Terrain Objectives).</small>
-          </div>
-
-          <p className="mute">
-            Pick a tool, then click the board to place or <b>drag any piece / Objective</b> on the 0.5" grid. Objectives placed inside a Ruin or Crater become <b>11e Terrain Objectives</b> (gold dashed border); solid walls stay \u2265 1" clear of Objective pins.
+          <h2>Map Builder (${W}" × ${H}")</h2>
+          <p className="mute" style=${{ marginTop: 0, fontSize: '12.5px' }}>
+            Click any placed terrain piece or Objective to select and drag it (hold <code>Shift</code> for fine 0.05" drag). Use <b>Q / E</b> or the angle buttons below to rotate terrain for diagonal deployment lanes!
           </p>
 
-          ${TK.map(function (k) {
+          <div className="step" style=${{ marginTop: '6px' }}>
+            <label style=${{ fontSize: '12.5px' }}><b>Deployment Map</b>
+              <select value=${cfg.map} onChange=${function (e) { loadPresetLayout(e.target.value, activeLayoutId); }}>
+                ${mapList.map(function (mObj) {
+                  var label = typeof mObj.describe === 'function' ? mObj.describe(board) : mObj.name;
+                  return html`<option key=${mObj.id} value=${mObj.id}>${label}</option>`;
+                })}
+              </select>
+            </label>
+            <label style=${{ fontSize: '12.5px', marginTop: '5px' }}><b>Chapter Approved Preset</b>
+              <select value=${activeLayoutId} onChange=${function (e) { loadPresetLayout(cfg.map, e.target.value); }}>
+                ${layoutList.map(function (lObj) {
+                  return html`<option key=${lObj.id} value=${lObj.id}>${lObj.name}</option>`;
+                })}
+              </select>
+            </label>
+          </div>
+
+          <h3>Place Tools</h3>
+          ${toolDefs.map(function (td) {
+            var k = td[0], label = td[1], countTxt = td[2];
             return html`<button key=${k} className=${'u' + (mb.tool === k ? ' act' : '')}
               onClick=${function () { setMb(Object.assign({}, mb, { tool: k })); }}>
-              ${NM[k]} <small>${k === 'obj' ? mb.obj.length + '/' + MX.obj : cnt(k) + ' placed'}</small>
+              ${label} <small className="mute">${countTxt}</small>
             </button>`;
           })}
 
-          ${mb.tool === 'ruin' ? html`<label>
-            <input type="checkbox" checked=${!!mb.L} onChange=${function () { setMb(Object.assign({}, mb, { L: !mb.L })); }}/>
-            Place L-shaped pieces (two overlapping arms)
-          </label>` : null}
-
-          ${mb.tool === 'ruin' && mb.L ? html`<div className="step">
-            <b>L-shape type</b>
+          ${mb.tool === 'ruin' ? html`<div className="step" style=${{ fontSize: '12px' }}>
             <label>
-              <input type="radio" name="lt" checked=${mb.LT !== 'lwall'} onChange=${function () { setMb(Object.assign({}, mb, { LT: 'ruin' })); }}/>
-              <b>L-shaped Ruin</b> (Cover + LoS window): blocks Line of Sight across it unless a model is inside the Ruin footprint. Benefit of Cover: -1 to ranged Hit rolls. Units may move in and out. <small className="mute">${cnt('ruin')} Ruin pieces placed</small>
+              <input type="checkbox" checked=${!!mb.L}
+                onChange=${function () { setMb(Object.assign({}, mb, { L: !mb.L, LT: mb.LT || 'ruin_lwall' })); }}/>
+              <b> Include L-Shaped Wall Structure</b>
             </label>
-            <label>
-              <input type="radio" name="lt" checked=${mb.LT === 'lwall'} onChange=${function () { setMb(Object.assign({}, mb, { LT: 'lwall' })); }}/>
-              <b>L-shaped Solid Wall</b> (total LoS block): nothing can be seen through it, even when adjacent, and it still grants Cover if it only partly hides a target. Infantry/Beast/Swarm/Mobile move horizontally through at 0 penalty (13.06); +6 Units for other non-Fly models; rectangular hulls cannot cross it; no model may end overlapping it. <small className="mute">${cnt('lwall')} solid L-walls placed</small>
-            </label>
+            ${mb.L ? html`<div style=${{ marginTop: '4px' }}>
+              <label>
+                <input type="radio" name="mblt" checked=${(mb.LT || 'ruin_lwall') === 'ruin_lwall'}
+                  onChange=${function () { setMb(Object.assign({}, mb, { LT: 'ruin_lwall' })); }}/>
+                Ruin Footprint + Inset Solid L-Wall (11e Standard)
+              </label>
+              <label>
+                <input type="radio" name="mblt" checked=${mb.LT === 'ruin'}
+                  onChange=${function () { setMb(Object.assign({}, mb, { LT: 'ruin' })); }}/>
+                L-Shaped Crumbled Ruin (Cover + LoS Window)
+              </label>
+              <label>
+                <input type="radio" name="mblt" checked=${mb.LT === 'lwall'}
+                  onChange=${function () { setMb(Object.assign({}, mb, { LT: 'lwall' })); }}/>
+                Standalone Solid L-Wall Only (Full LoS Block)
+              </label>
+            </div>` : null}
           </div>` : null}
 
-          <h3>Selected piece</h3>
-          <p className="mute">
-            ${selectedDesc}${isSelectedLShape ? ' Scale changes the arm length only (\u00b11 Unit per click, 3 to 12 Units, anchored at the corner); thickness stays 1.5 Units.' : ''}
-          </p>
+          <h3>Selected Piece</h3>
+          <p className="mute" style=${{ fontSize: '12.5px', margin: '3px 0 6px' }}>${selLabel}</p>
 
-          <div className="btns">
-            <button disabled=${!lg} onClick=${function () { xf(rot); }}>Rotate 90\u00b0</button>
-            <button disabled=${!lg} onClick=${function () { scale(1); }}>Scale up</button>
-            <button disabled=${!lg} onClick=${function () { scale(-1); }}>Scale down</button>
+          <label style=${{ fontSize: '12px', marginBottom: '6px' }}>
+            <input type="checkbox" checked=${linkGroups}
+              onChange=${function (e) { setMb(Object.assign({}, mb, { linkGroups: e.target.checked })); }}/>
+            Move &amp; rotate linked Ruin + L-Wall together
+          </label>
+
+          <div className="btns" style=${{ gap: '4px' }}>
+            <button disabled=${!selEntries.length} title="Rotate -90°" onClick=${function () { rotateSelected(-90); }}>⟲ 90°</button>
+            <button disabled=${!selEntries.length} title="Rotate -45° (Shift+Q)" onClick=${function () { rotateSelected(-45); }}>⟲ 45°</button>
+            <button disabled=${!selEntries.length} title="Rotate -15° (Q)" onClick=${function () { rotateSelected(-15); }}>⟲ 15°</button>
+            <button disabled=${!selEntries.length} title="Rotate +15° (E)" onClick=${function () { rotateSelected(15); }}>15° ⟳</button>
+            <button disabled=${!selEntries.length} title="Rotate +45° (Shift+E)" onClick=${function () { rotateSelected(45); }}>45° ⟳</button>
+            <button disabled=${!selEntries.length} title="Rotate +90°" onClick=${function () { rotateSelected(90); }}>90° ⟳</button>
           </div>
 
-          <div className="btns">
-            <button disabled=${!(mb[uk] && mb[uk].length)} onClick=${undo}>Undo last</button>
-            <button onClick=${function () { loadDefaultLayout(curLayoutId); }}>Reset Layout ${curLayoutId}</button>
-            <button onClick=${clearLayout}>Clear</button>
+          <div className="btns" style=${{ gap: '5px' }}>
+            <button disabled=${!selEntries.length || !selAngle} onClick=${resetSelectedAngle}>Reset 0°</button>
+            <button disabled=${!selEntries.length} title="Clone this piece rotated 180° across the board center for symmetric tables" onClick=${mirrorSelected180}>Mirror 180°</button>
+            <button disabled=${!selEntries.length} onClick=${function () { scaleSelected(1); }}>Scale +</button>
+            <button disabled=${!selEntries.length} onClick=${function () { scaleSelected(-1); }}>Scale −</button>
+            <button disabled=${!sel} onClick=${deleteSelected}>Delete</button>
           </div>
 
-          ${msg ? html`<p className="bad sans" style=${{ fontSize: 13 }}>${msg}</p>` : null}
-          <button className="go" disabled=${!ok} onClick=${function () { if (actions.confirmMap) actions.confirmMap(); }}>
-            Confirm map and roll for deployment
+          <div className="btns" style=${{ marginTop: '8px' }}>
+            <button onClick=${function () { loadPresetLayout(cfg.map, activeLayoutId); }}>Reload Default</button>
+            <button onClick=${function () {
+              setMb({ obj: [], ruin: [], cra: [], wallx: [], wally: [], lwall: [], gid: 0, last: null, tool: mb.tool || 'obj', L: !!mb.L, LT: mb.LT || 'ruin_lwall', linkGroups: linkGroups, layoutId: activeLayoutId, mapKey: cfg.map + '|' + W + 'x' + H });
+              setMsg('');
+            }}>Clear Table</button>
+          </div>
+
+          ${state.msg ? html`<p className="bad sans" style=${{ fontSize: '12.5px', margin: '6px 0' }}>${state.msg}</p>` : null}
+
+          <button className="go" style=${{ width: '100%', marginTop: '8px' }} disabled=${!okConfirm}
+            onClick=${function () { if (actions.confirmMap) actions.confirmMap(); }}>
+            ${okConfirm ? 'Confirm Map & Roll for Deployment ›' : ('Place ' + (MAX_OBJ - (mb.obj || []).length) + ' more Objective(s) to continue')}
           </button>
         </div>
       </div>
     </div>`;
   }
 
+  function renderMapBuilder(params) {
+    return html`<${MapBuilderView} params=${params} />`;
+  }
+
   WH.ui.renderMapBuilder = renderMapBuilder;
+  WH.ui.mapBuilder = { renderMapBuilder: renderMapBuilder };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
