@@ -655,6 +655,30 @@
         });
         return baseStr + (woundedNotes.length ? ' \u00b7 Wounded: ' + woundedNotes.join(', ') : '');
       })()}</div>
+      ${!def && d.trId ? (function () {
+        var trU = units.find(function (z) { return z.id === d.trId; });
+        if (!trU) return null;
+        var cap = (D.CAP && D.CAP[trU.name]) || 0;
+        var lqNow = state.lq || {};
+        var isPreDep = state.step === 'load';
+        var curCargo = units.filter(function (c) {
+          if (c.p !== trU.p) return false;
+          return isPreDep ? (lqNow[c.id] === trU.id) : (c.inT === trU.id && c.status === 'embarked');
+        });
+        var usedSlots = curCargo.reduce(function (sum, c) {
+          return sum + (R.transportSlots11e ? R.transportSlots11e(c, trU, ctx) : (c.models || []).length);
+        }, 0);
+        var reqSlots = R.transportSlots11e ? R.transportSlots11e(unit, trU, ctx) : (unit.models || []).length;
+        var alreadyIn = curCargo.some(function (c) { return c.id === unit.id; });
+        var fd = D.FDECK && D.FDECK[trU.name];
+        return html`<div className="step" style=${{
+          margin: '6px 0', padding: '5px 8px',
+          borderLeft: '3px solid #38bdf8', background: 'rgba(56, 189, 248, 0.10)', fontSize: '12px'
+        }}>
+          <b style=${{ color: '#7dd3fc' }}>\ud83d\ude9a Embarking into ${trU.label}:</b>
+          ${' '}Takes <b>${reqSlots}</b> slot${reqSlots === 1 ? '' : 's'} (${alreadyIn ? 'currently embarked \u00b7 ' : ''}${usedSlots}/${cap} used)${fd ? ' \u00b7 Firing Deck ' + fd : ''}
+        </div>`;
+      })() : null}
       ${!def && /\bTransport\b/i.test(unit.kw || '') ? (function () {
         var cap = (D.CAP && D.CAP[unit.name]) || 0;
         var lqNow = state.lq || {};
@@ -676,16 +700,30 @@
             \ud83d\ude9a Embarked Inside (${usedSlots}${cap ? ' / ' + cap : ''} capacity):
           </div>
           ${cargo.length
-            ? html`<ul style=${{ margin: '4px 0 0 16px', padding: 0 }}>
+            ? html`<div style=${{ display: 'flex', flexDirection: 'column', gap: '6px', marginTop: '5px' }}>
                 ${cargo.map(function (cu) {
                   var mLeft = (cu.models || []).length;
                   var enhList = WH.enhancements && WH.enhancements.activeEnhListForUnit ? WH.enhancements.activeEnhListForUnit(cu) : [];
-                  return html`<li key=${cu.id}>
-                    <b>${cu.label}</b> <small className="mute">(${mLeft} model${mLeft > 1 ? 's' : ''})</small>
-                    ${enhList.length ? html` <small className="ok">\u2726 ${enhList.map(function (e) { return e.enh.name; }).join(', ')}</small>` : null}
-                  </li>`;
+                  var cInv = INVL[cu.name] || (cu.ldr && INVL[cu.ldr]) || null;
+                  var cWs = R.WPof ? R.WPof(cu, ctx) : (WP[cu.name] || []);
+                  return html`<div key=${cu.id} style=${{ paddingTop: '4px', borderTop: '1px dashed rgba(125,211,252,0.28)', fontSize: '12px' }}>
+                    <div>
+                      <b>${cu.label}</b> <small className="mute">(${mLeft} model${mLeft > 1 ? 's' : ''})</small>
+                      ${enhList.length ? html` <small className="ok">\u2726 ${enhList.map(function (e) { return e.enh.name; }).join(', ')}</small>` : null}
+                    </div>
+                    <div className="sans" style=${{ fontSize: '11.5px', opacity: 0.92, marginTop: '1px' }}>
+                      <b>Stats:</b> ${cu.stats}${cInv && cInv < 9 ? ' Inv' + cInv + '++' : ''}${cu.ldr && cu.lst ? ' \u00b7 ' + cu.ldr + ': ' + cu.lst : ''}
+                    </div>
+                    ${cWs.length ? html`<div style=${{ fontSize: '11.5px', marginTop: '2px' }}>
+                      ${cWs.slice(0, 5).map(function (cw) {
+                        return html`<div key=${cw.n + (cw.own || '')}>
+                          \u2022 <b>${cw.n}</b> <span className="mute">(${cw.t === 'r' ? 'Ranged' : 'Melee'}${cw.own === 'ld' ? ', Ldr' : ''}: ${wfmtFn(cw)})</span>
+                        </div>`;
+                      })}
+                    </div>` : null}
+                  </div>`;
                 })}
-              </ul>`
+              </div>`
             : html`<div className="mute" style=${{ fontSize: '12px', marginTop: '2px' }}>Empty (no units currently embarked).</div>`}
         </div>`;
       })() : null}

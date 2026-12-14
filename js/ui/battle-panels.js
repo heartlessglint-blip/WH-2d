@@ -8607,6 +8607,7 @@
         var reqSlots = transportSlotsForUnit(au, t, ctx);
         var full = used + reqSlots > cap;
         return html`<button key=${t.id} className="u" disabled=${full}
+          ...${hvProps(actions, { t: 'unit', id: au.id, trId: t.id }, 1)}
           onClick=${function () { if (actions.embarkDeploy) actions.embarkDeploy(au, t); }}>
           Deploy Embarked in ${t.label}${reqSlots !== au.models.length ? ' (' + reqSlots + ' slots)' : ''}${full ? ' (full)' : ''} <small>${used}/${cap} cap</small>
         </button>`;
@@ -8680,9 +8681,13 @@
                 onClick=${function () { if (actions.finish) actions.finish(au, 'placed', 'deployed'); }}>
                 Confirm unit
               </button>
-              ${isRect(au.models[0]) ? html`<button onClick=${function () { if (actions.rotDep) actions.rotDep(); }}>
-                Rotate 90\u00b0 (facing ${au.models[0].a || 0}\u00b0)
-              </button>` : null}
+              ${(au.models || []).some(isRect) ? html`<span>
+                <span className="sans" style=${{ fontSize: 12 }}>Rotation (facing ${(au.models.find(isRect) || au.models[0]).a || 0}\u00b0): </span>
+                <button onClick=${function () { if (actions.rotDep) actions.rotDep(-90); }}>\u27f2 90\u00b0</button>
+                <button onClick=${function () { if (actions.rotDep) actions.rotDep(-15); }}>\u27f2 15\u00b0</button>
+                <button onClick=${function () { if (actions.rotDep) actions.rotDep(15); }}>15\u00b0 \u27f3</button>
+                <button onClick=${function () { if (actions.rotDep) actions.rotDep(90); }}>90\u00b0 \u27f3</button>
+              </span>` : null}
               <button disabled=${!placed.length} onClick=${function () {
                 if (actions.resetDeployUnit) actions.resetDeployUnit(au);
               }}>Reset unit</button>

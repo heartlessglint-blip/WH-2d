@@ -1770,9 +1770,10 @@
           ${ts.length
             ? ts.map(function (t) {
                 var cap = CAP[t.name] || 0;
-                return html`<div key=${t.id} style=${{ marginTop: '6px', paddingTop: '6px', borderTop: '1px solid var(--line)' }}
-                  ...${hvProps(actions, { t: 'unit', id: t.id }, 1)}>
-                  <b>${t.label}</b> <small className="mute">(${used(t)} / ${cap} capacity used${rq[t.id] ? ' \u00b7 In Strategic Reserves' : ''})</small>
+                return html`<div key=${t.id} style=${{ marginTop: '6px', paddingTop: '6px', borderTop: '1px solid var(--line)' }}>
+                  <div style=${{ padding: '2px 0', cursor: 'help' }} ...${hvProps(actions, { t: 'unit', id: t.id }, 1)}>
+                    <b>${t.label}</b> <small className="mute">(${used(t)} / ${cap} capacity used${rq[t.id] ? ' \u00b7 In Strategic Reserves' : ''})</small>
+                  </div>
                   ${us.map(function (unit) {
                     var here = lq[unit.id] === t.id;
                     var other = !!lq[unit.id] && !here;
@@ -1782,7 +1783,7 @@
                     var over = !here && used(t) + uSlots > cap;
                     var slotNote = uSlots !== mCnt ? (' (' + uSlots + ' slots)') : '';
                     var note = other ? ', in another Transport' : incompat ? ', incompatible' : over ? ', full' : '';
-                    return html`<label key=${unit.id}>
+                    return html`<label key=${unit.id} ...${hvProps(actions, { t: 'unit', id: unit.id, trId: t.id }, 1)}>
                       <input type="checkbox" checked=${here} disabled=${lk || other || incompat || over}
                         onChange=${function () { togTransport(unit, t); }}/>
                       ${' '}${unit.label}

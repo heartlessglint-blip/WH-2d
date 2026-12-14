@@ -5651,7 +5651,7 @@
 
     var hvKeyFor = function (d) {
       if (!d) return '';
-      if (d.t === 'unit') return 'u:' + d.id;
+      if (d.t === 'unit') return 'u:' + d.id + (d.trId ? ':' + d.trId : '');
       if (d.t === 'def') return 'df:' + d.f + ':' + d.i + ':' + d.p;
       if (d.t === 'det') return 'dt:' + d.f + ':' + d.d;
       if (d.t === 'sec') return 'sec:' + d.p + ':' + d.k;
