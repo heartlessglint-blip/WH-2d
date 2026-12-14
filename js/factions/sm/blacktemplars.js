@@ -61,8 +61,8 @@
   // TODO(11e-verify): Confirm exact October 2026 MFM points for Black Templars supplement datasheets.
   var UNITS = [
     // Epic Heroes & Crusade Characters
-    'High Marshal Helbrecht|130|1|Infantry, Character, Epic Hero, Grenades, Imperium, Tacticus, Chapter Master, Adeptus Astartes, Black Templars|M6 T5 Sv2+ W6 Ld5+ OC2',
-    'Chaplain Grimaldus|120|4|Infantry, Character, Epic Hero, Grenades, Imperium, Tacticus, Chaplain, Adeptus Astartes, Black Templars|M6 T5 Sv3+ W4 W1 W1 W1 Ld5+ OC1',
+    'High Marshal Helbrecht|115|1|Infantry, Character, Epic Hero, Grenades, Imperium, Tacticus, Chapter Master, Adeptus Astartes, Black Templars|M6 T5 Sv2+ W6 Ld5+ OC2',
+    'Chaplain Grimaldus|110|4|Infantry, Character, Epic Hero, Grenades, Imperium, Tacticus, Chaplain, Adeptus Astartes, Black Templars|M6 T5 Sv3+ W4 W1 W1 W1 Ld5+ OC1',
     "The Emperor's Champion|85|1|Infantry, Character, Epic Hero, Grenades, Imperium, Tacticus, Adeptus Astartes, Black Templars|M7 T5 Sv2+ W5 Ld6+ OC1",
     'Marshal|80|1|Infantry, Character, Grenades, Imperium, Tacticus, Captain, Adeptus Astartes, Black Templars|M6 T5 Sv3+ W5 Ld6+ OC1',
     'Castellan|65|1|Infantry, Character, Grenades, Imperium, Tacticus, Lieutenant, Adeptus Astartes, Black Templars|M6 T5 Sv3+ W4 Ld6+ OC1',
@@ -70,12 +70,12 @@
     // Crusader Battleline & Sword Brethren Veterans
     'Primaris Crusader Squad|150|10|Infantry, Battleline, Grenades, Imperium, Tacticus, Adeptus Astartes, Black Templars|M6 T4 Sv3+ W2 Ld6+ OC2',
     'Crusader Squad|85|5|Infantry, Battleline, Grenades, Imperium, Adeptus Astartes, Black Templars|M6 T4 Sv3+ W2 Ld6+ OC2',
-    'Primaris Sword Brethren|145|5|Infantry, Grenades, Imperium, Tacticus, Adeptus Astartes, Black Templars|M6 T4 Sv3+ W3 Ld6+ OC1',
+    'Primaris Sword Brethren|135|5|Infantry, Grenades, Imperium, Tacticus, Adeptus Astartes, Black Templars|M6 T4 Sv3+ W3 Ld6+ OC1',
 
     // Black Templars Multi-Melta Armour & Dedicated Transports
-    'Black Templars Impulsor|90|1|Vehicle, Transport, Dedicated Transport, Imperium, Adeptus Astartes, Black Templars|M12 T9 Sv3+ W11 Ld6+ OC2',
+    'Black Templars Impulsor|100|1|Vehicle, Transport, Dedicated Transport, Imperium, Adeptus Astartes, Black Templars|M12 T9 Sv3+ W11 Ld6+ OC2',
     'Black Templars Gladiator Lancer|170|1|Vehicle, Smoke, Imperium, Adeptus Astartes, Black Templars|M10 T10 Sv3+ W12 Ld6+ OC3',
-    'Black Templars Repulsor Executioner|230|1|Vehicle, Transport, Smoke, Imperium, Adeptus Astartes, Black Templars|M10 T12 Sv3+ W16 Ld6+ OC5'
+    'Black Templars Repulsor Executioner|280|1|Vehicle, Transport, Smoke, Imperium, Adeptus Astartes, Black Templars|M10 T12 Sv3+ W16 Ld6+ OC5'
   ];
 
   var WEAPONS = {
@@ -143,7 +143,7 @@
 
   var SZ = {
     'Primaris Crusader Squad': [[10, 150], [20, 300]],
-    'Primaris Sword Brethren': [[5, 145], [10, 290]]
+    'Primaris Sword Brethren': [[5, 135], [10, 270]]
   };
 
   var ALT = {

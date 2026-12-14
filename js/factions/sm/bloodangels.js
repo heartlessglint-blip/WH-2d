@@ -17,9 +17,9 @@
 
   var UNITS = [
     // Epic Heroes & Chapter Characters
-    'Commander Dante|140|1|Infantry, Character, Epic Hero, Fly, Jump Pack, Grenades, Imperium, Tacticus, Chapter Master, Adeptus Astartes, Blood Angels|M12 T5 Sv2+ W6 Ld6+ OC1',
-    'Chief Librarian Mephiston|175|1|Infantry, Character, Epic Hero, Psyker, Librarius, Grenades, Imperium, Tacticus, Adeptus Astartes, Blood Angels|M7 T6 Sv2+ W6 Ld6+ OC1',
-    'The Sanguinor|120|1|Infantry, Character, Epic Hero, Fly, Jump Pack, Imperium, Tacticus, Adeptus Astartes, Blood Angels|M12 T5 Sv2+ W6 Ld6+ OC1',
+    'Commander Dante|130|1|Infantry, Character, Epic Hero, Fly, Jump Pack, Grenades, Imperium, Tacticus, Chapter Master, Adeptus Astartes, Blood Angels|M12 T5 Sv2+ W6 Ld6+ OC1',
+    'Chief Librarian Mephiston|160|1|Infantry, Character, Epic Hero, Psyker, Librarius, Grenades, Imperium, Tacticus, Adeptus Astartes, Blood Angels|M7 T6 Sv2+ W6 Ld6+ OC1',
+    'The Sanguinor|110|1|Infantry, Character, Epic Hero, Fly, Jump Pack, Imperium, Tacticus, Adeptus Astartes, Blood Angels|M12 T5 Sv2+ W6 Ld6+ OC1',
     'Lemartes|110|1|Infantry, Character, Epic Hero, Fly, Jump Pack, Grenades, Imperium, Tacticus, Chaplain, Death Company, Adeptus Astartes, Blood Angels|M12 T5 Sv3+ W5 Ld5+ OC1',
     'Astorath|90|1|Infantry, Character, Epic Hero, Fly, Jump Pack, Grenades, Imperium, Tacticus, Chaplain, Adeptus Astartes, Blood Angels|M12 T5 Sv2+ W5 Ld5+ OC1',
     'Blood Angels Captain|90|1|Infantry, Character, Grenades, Imperium, Tacticus, Captain, Adeptus Astartes, Blood Angels|M6 T5 Sv3+ W5 Ld6+ OC1',
@@ -30,7 +30,7 @@
     // Sanguinary Guard, Death Company & Baal Armour
     'Sanguinary Guard|135|3|Infantry, Fly, Jump Pack, Grenades, Imperium, Tacticus, Adeptus Astartes, Blood Angels|M12 T5 Sv2+ W3 Ld6+ OC2',
     'Death Company Marines|90|5|Infantry, Grenades, Imperium, Tacticus, Death Company, Adeptus Astartes, Blood Angels|M6 T5 Sv3+ W2 Ld6+ OC1',
-    'Death Company Marines with Jump Packs|130|5|Infantry, Fly, Jump Pack, Grenades, Imperium, Tacticus, Death Company, Adeptus Astartes, Blood Angels|M12 T5 Sv3+ W2 Ld6+ OC1',
+    'Death Company Marines with Jump Packs|120|5|Infantry, Fly, Jump Pack, Grenades, Imperium, Tacticus, Death Company, Adeptus Astartes, Blood Angels|M12 T5 Sv3+ W2 Ld6+ OC1',
     'Death Company Dreadnought|165|1|Vehicle, Walker, Smoke, Dreadnought, Imperium, Death Company, Adeptus Astartes, Blood Angels|M8 T10 Sv2+ W12 Ld6+ OC4',
     'Baal Predator|135|1|Vehicle, Smoke, Imperium, Adeptus Astartes, Blood Angels|M12 T10 Sv3+ W11 Ld6+ OC3'
   ];
@@ -106,7 +106,7 @@
   var SZ = {
     'Sanguinary Guard': [[3, 135], [6, 275]],
     'Death Company Marines': [[5, 90], [10, 180]],
-    'Death Company Marines with Jump Packs': [[5, 130], [10, 260]]
+    'Death Company Marines with Jump Packs': [[5, 120], [10, 240]]
   };
 
   var ALT = {

@@ -547,8 +547,9 @@
     var isInd = !!(c && c.kind === 'shoot' && (/\bIND\b/.test(kw) || /\bIND\b/.test(kx)));
     var mode = indMode || R.indMode || (isInd ? (!lb ? 'direct' : ((R.indSpotted || (c && c.indSpotted)) ? 'spotted' : 'blind')) : null);
     var indAct = mode === 'spotted' || mode === 'blind';
-    var ignoresCv = /Ignores Cover/i.test(kw) || /Ignores Cover/i.test(kx) || !!R.ignoresCover || !!R.sg || !!R.mk2;
-    var trueCv = ignoresCv ? 0 : ((R.cv || indAct) ? 1 : 0);
+    var hardNoCover = !!R.cannotHaveCover || !!R.sg || !!R.mk2;
+    var ignoresCv = !R.hasStealth && (/Ignores Cover/i.test(kw) || /Ignores Cover/i.test(kx) || !!R.ignoresCover);
+    var trueCv = (hardNoCover || ignoresCv) ? 0 : ((R.cv || R.hasStealth || indAct) ? 1 : 0);
     var baseSkill = (w && w.k != null) ? (R.setBS != null ? R.setBS : w.k) : null;
     var bsMod = R.bsMod || 0;
     var effSkillVal = baseSkill != null
@@ -606,20 +607,98 @@
     return (u.models && u.models.length) ? u.models.length : (u.n || 1);
   }
 
-  function hasBonusCommandCp11e(pIdx, unitsList, armPair) {
-    var us = unitsList || [];
-    var hasClassicLord = us.some(function (z) {
-      return z && z.p === pIdx && z.status === 'placed' && (z.models || []).some(function (m) {
-        return m.n === 'Lord Solar Leontus' || m.n === 'Trajann Valoris' || m.n === 'The Swarmlord';
-      });
+  var CORE_STRAT_CODES_11E = new Set(['rr', 'ec', 'ib', 'exp', 'ci', 'ts', 'ri', 'ow', 'smk', 'gg', 'hi', 'co']);
+  function isCoreStratagem11e(code) { return !!(code && CORE_STRAT_CODES_11E.has(String(code))); }
+
+  var DEFAULT_STRATEGIC_COMMANDERS_11E = /^(Lord Solar Leontus|Ursula Creed|Trajann Valoris|Shield-Captain.*|Belisarius Cawl|Thulia Ghuld|Tech-Priest Dominus|Tech-Priest Manipulus|Castellan Crowe|Grand Master.*|Morvenn Vahl|Junith Eruita|Canoness.*|Canis Rex|Knight (?:Preceptor|Paladin|Errant|Gallant|Warden|Crusader|Defender|Destrier|Castellan|Valiant)|Watch Master|Watch Captain Artemis|Roboute Guilliman|Marneus Calgar|Lion El'Jonson|Azrael|Commander Dante|High Marshal Helbrecht|Logan Grimnar|Vulkan He'stan|Aethon Shaan|Kayvaan Shrike|Tor Garadon|Darnath Lysander|Pedro Kantor|Iron Father Feirros|Caanok Var|Suboden Khan|Kor'sarro Khan|Captain.*|Abaddon the Despoiler|Huron Blackheart|Chaos Lord.*|Be'lakor|Skarbrand|Bloodthirster|Great Unclean One|Rotigus|Lord of Change|Kairos Fateweaver|Keeper of Secrets|Shalaxi Helbane|Knight (?:Abominant|Desecrator|Rampager|Ruinator|Despoiler|Tyrant)|Mortarion|Typhus|Lord of Contagion|Lord of Virulence|Daemon Prince.*|Fulgrim|Lucius the Eternal|Lord Exultant|Magnus the Red|Ahriman|Exalted Sorcerer.*|Angron|Lord Invocatus|Lord on Juggernaut|World Eaters Lord on Juggernaut|Eldrad Ulthran|Autarch.*|Prince Yriel|Archon|Lady Malys|Patriarch|Primus|Imotekh the Stormlord|The Silent King|Trazyn the Infinite|Catacomb Command Barge|Overlord.*|Ghazghkull Thraka|Warboss.*|Commander Shadowsun|Commander Farsight|Commander in (?:Coldstar|Enforcer|Crisis) Battlesuit|Hive Tyrant|Winged Hive Tyrant|The Swarmlord|Tervigon|\u00dbthar the Destined|Buri Aegnirssen|Berehk Stornbr\u00f6w|K\u00e2hl)$/;
+
+  var DEFAULT_TACTICAL_LEADERS_11E = /^(Captain.*|Shield-Captain.*|Marneus Calgar|Uriel Ventris|Captain Titus|Cato Sicarius|Azrael|Sammael|Belial|Lazarus|Commander Dante|Blood Angels Captain|Death Company Captain.*|High Marshal Helbrecht|Marshal|Logan Grimnar|Ragnar Blackmane|Wolf Lord on Thunderwolf|Adrax Agatone|Kayvaan Shrike|Darnath Lysander|Tor Garadon|Pedro Kantor|Caanok Var|Suboden Khan|Kor'sarro Khan|Watch Master|Watch Captain Artemis|Grand Master|Grand Master in Nemesis Dreadknight|Canoness|Canoness with Jump Pack|Junith Eruita|Canis Rex|Abaddon the Despoiler|Chaos Lord|Chaos Lord in Terminator Armour|Chaos Lord with Jump Pack|Kairos Fateweaver|Lord of Contagion|Daemon Prince of Khorne|Autarch|Autarch Wayleaper|Autarch Skyrunner|Archon|Nexos|Imotekh the Stormlord|Overlord|Overlord with Translocation Shroud|Commander Farsight|Kroot War Shaper|Hive Tyrant|Winged Hive Tyrant|The Swarmlord|\u00dbthar the Destined|K\u00e2hl)$/;
+
+  function unitHasInnateStealth11e(t) {
+    if (!t) return false;
+    var D0 = data(), stSet = D0.STEALTH_11E, ab = D0.AB || {};
+    var hasAbStealth = function (nm) {
+      return !!(nm && ((stSet && stSet.has(nm)) ||
+        (Array.isArray(ab[nm]) && ab[nm].some(function (e) {
+          var txt = Array.isArray(e) ? (e[0] + ' ' + e[1]) : String(e || '');
+          return /\bStealth\b/i.test(txt) && !/within \d+"|more than 12"|Aura/i.test(txt);
+        }))));
+    };
+    if (/\bStealth\b/i.test(t.kw || '')) return !t.ldr || /\bStealth\b/i.test(t.ldk || '') || hasAbStealth(t.ldr);
+    var bgHas = hasAbStealth(t.name);
+    return bgHas && (!t.ldr || hasAbStealth(t.ldr));
+  }
+
+  function unitOrLeaderMatches11e(u, setObj, regex, abTerm) {
+    if (!u) return false;
+    var D0 = data(), ab = D0.AB || {};
+    var checkName = function (nm) {
+      if (!nm) return false;
+      if (setObj && setObj.has(nm)) return true;
+      if (regex && regex.test(nm)) return true;
+      return !!(abTerm && Array.isArray(ab[nm]) && ab[nm].some(function (e) {
+        return String(Array.isArray(e) ? (e[0] + ' ' + e[1]) : e).indexOf(abTerm) >= 0;
+      }));
+    };
+    return checkName(u.name) || checkName(u.ldr);
+  }
+
+  function hasStrategicCommander11e(u, ctx) {
+    if (!u) return false;
+    var D0 = data(), C = ctx ? normCtx(ctx) : null;
+    var side = C && C.arm && C.arm[u.p];
+    if (side && side.f === 'necrons' && (u.name === 'Nekrosor Ammentar' || u.ldr === 'Nekrosor Ammentar')) {
+      var dets = Array.isArray(side.dets) ? side.dets : [];
+      return dets.indexOf('Annihilation Legion') >= 0 || dets.indexOf('Cursed Legion') >= 0;
+    }
+    var fh = side && getFactionHooks(side.f);
+    if (fh && typeof fh.hasStrategicCommander === 'function' && fh.hasStrategicCommander(u, buildCompatCtx(C, true))) return true;
+    return unitOrLeaderMatches11e(u, D0.STRATEGIC_COMMANDER_11E, DEFAULT_STRATEGIC_COMMANDERS_11E, 'Strategic Commander');
+  }
+
+  function hasTacticalLeader11e(u, ctx) {
+    if (!u) return false;
+    var D0 = data(), C = ctx ? normCtx(ctx) : null;
+    var side = C && C.arm && C.arm[u.p];
+    var fh = side && getFactionHooks(side.f);
+    if (fh && typeof fh.hasTacticalLeader === 'function' && fh.hasTacticalLeader(u, buildCompatCtx(C, true))) return true;
+    return unitOrLeaderMatches11e(u, D0.TACTICAL_LEADER_11E, DEFAULT_TACTICAL_LEADERS_11E, 'Tactical Leader');
+  }
+
+  function resolveWarlord11e(pIdx, unitsList, armPair) {
+    var us = (unitsList || []).filter(function (z) { return z && z.p === pIdx; });
+    if (!us.length) return null;
+    var side = (armPair && armPair[pIdx]) || {};
+    var ctxLite = { units: unitsList || [], arm: armPair || [{}, {}] };
+    var explicit = us.find(function (z) {
+      return z.isWarlord || (side.warlordUid && (z.id === side.warlordUid || z.ldrUid === side.warlordUid));
     });
-    if (hasClassicLord) return true;
+    var wl = explicit || us.slice().sort(function (a, b) {
+      var aChar = /Character/i.test((a.initKw || a.kw || '') + ' ' + (a.ldk || '')) ? 1 : 0;
+      var bChar = /Character/i.test((b.initKw || b.kw || '') + ' ' + (b.ldk || '')) ? 1 : 0;
+      if (aChar !== bChar) return bChar - aChar;
+      var aSc = hasStrategicCommander11e(a, ctxLite) ? 1 : 0;
+      var bSc = hasStrategicCommander11e(b, ctxLite) ? 1 : 0;
+      if (aSc !== bSc) return bSc - aSc;
+      var aEp = /Epic Hero/i.test((a.initKw || a.kw || '') + ' ' + (a.ldk || '')) ? 1 : 0;
+      var bEp = /Epic Hero/i.test((b.initKw || b.kw || '') + ' ' + (b.ldk || '')) ? 1 : 0;
+      if (aEp !== bEp) return bEp - aEp;
+      return (b.cost || 0) - (a.cost || 0);
+    })[0];
+    if (!wl) return null;
+    var wasAttachedLdr = !!(wl.initLdr && !wl.ldr && wl.name !== wl.initLdr);
+    var destroyed = wl.status === 'destroyed' || !(wl.models && wl.models.length) || wasAttachedLdr;
+    return { unit: wl, alive: !destroyed, strategicCommander: hasStrategicCommander11e(wl, ctxLite) };
+  }
+
+  function hasBonusCommandCp11e(pIdx, unitsList, armPair) {
+    var wl = resolveWarlord11e(pIdx, unitsList, armPair);
+    if (wl) return !!(wl.alive && wl.strategicCommander);
     var side = armPair && armPair[pIdx];
     var fh = side && getFactionHooks(side.f);
     if (fh) {
-      if (typeof fh.hasTranshumanStrategistCp === 'function' && fh.hasTranshumanStrategistCp(pIdx, us, armPair)) return true;
-      if (typeof fh.hasBonusCommandCp === 'function' && fh.hasBonusCommandCp(pIdx, us, armPair)) return true;
-      if (typeof fh.onCommandPhaseCp === 'function' && fh.onCommandPhaseCp(pIdx, { units: us, arm: armPair }) > 0) return true;
+      if (typeof fh.hasBonusCommandCp === 'function' && fh.hasBonusCommandCp(pIdx, unitsList || [], armPair)) return true;
+      if (typeof fh.onCommandPhaseCp === 'function' && fh.onCommandPhaseCp(pIdx, { units: unitsList || [], arm: armPair }) > 0) return true;
     }
     return false;
   }
@@ -701,7 +780,8 @@
     }));
     var indMode = isShoot && hasInd ? (!lb ? 'direct' : (indSpotted ? 'spotted' : 'blind')) : null;
     var pc = isShoot && !t.mkd && !hasInd && G.partialCover(models, t, terrain);
-    var cv = isShoot && !t.mkd && (t.gg || pc || (lb && hasInd)) ? 1 : 0;
+    var innateStealth = isShoot && unitHasInnateStealth11e(t);
+    var cv = isShoot && !t.mkd && (t.gg || pc || innateStealth || (lb && hasInd)) ? 1 : 0;
 
     var hasPrecKw = function (s) {
       return hasKw(s, 'PREC') || /\b(?:PREC|Precision)\b/i.test(s || '');
@@ -765,7 +845,7 @@
       tKw: t.kw, tLdk: t.ldk, tBgk: t.bgk, tGg: !!t.gg,
       indSpotted: indSpotted, indMode: indMode, T: Tval, sv: SvL, lp: lp, lo: lo,
       ap: ap, wn: wnf(w.S, Tval), S: w.S, hm: (bg ? -1 : 0) + (bk ? -1 : 0), wm: 0,
-      cv: cv, pc: pc, ignoresCover: false, inv: inv, sn: sn, mk: mk, snG: snG, bk: bk, bg: bg,
+      cv: cv, pc: pc, hasStealth: innateStealth, cannotHaveCover: false, ignoresCover: false, inv: inv, sn: sn, mk: mk, snG: snG, bk: bk, bg: bg,
       r1: false, rha: false, wr1: false, wra: false, sr1: false,
       ow: !!c.ow, owMin: owMin, kx: kw, sh: 0, shd: false, lh: false, dw: false, dm: false,
       hz: 0, hzt: 1, anti: 0, sg: false, mk2: false,
@@ -822,8 +902,17 @@
       return (h.onAttackMod.length >= 4 ? h.onAttackMod(st, u, t, c, w, hookCtx6) : h.onAttackMod(st, hookCtx2)) || st;
     };
 
-    R = runAttackHook(defHooks, runAttackHook(attHooks, R));
-    if (preHookCv && !R.cv) R.ignoresCover = true;
+    R = runAttackHook(attHooks, R);
+    var preDefIg = !!R.ignoresCover, preDefCannotCv = !!R.cannotHaveCover;
+    R.ignoresCover = false;
+    R = runAttackHook(defHooks, R);
+    R.ignoresCover = preDefIg || !!R.ignoresCover;
+    R.cannotHaveCover = preDefCannotCv || !!R.cannotHaveCover;
+    if (isShoot && (R.hasStealth || (R.ch || []).some(function (x) { return /\bStealth\b/i.test((x && x[1]) || ''); }))) {
+      R.hasStealth = true;
+      if (!t.mkd && !R.cannotHaveCover) R.cv = 1;
+    }
+    if (preHookCv && !R.cv && !R.hasStealth) R.ignoresCover = true;
 
     if (R.kx && R.kx !== kw && typeof ext.parseWeaponKeywords === 'function') {
       var origCodes = new Set(ext.parseWeaponKeywords(kw).map(function (d) { return d.code; }));
@@ -970,16 +1059,19 @@
   }
 
   /* 06.03 Hazard Rolls */
-  function resolveHazardRolls11e(u, count, rng) {
+  function resolveHazardRolls11e(u, count, rng, opts) {
     var fn = typeof rng === 'function' ? rng : Math.random;
+    var o = (typeof rng === 'object' && rng) ? rng : (opts || {});
     var ext = kwExt();
     var allMV = typeof ext.isAllMonsterVehicle === 'function'
       ? ext.isAllMonsterVehicle(u)
       : (/Monster|Vehicle/i.test((u && u.kw) || '') && !/Infantry|Beast|Swarm|Mounted/i.test((u && u.kw) || ''));
+    var isDrukhariDisembark = !!(o.disembark && u && (/\bDrukhari\b/i.test(u.kw || '') || (o.fid === 'drukhari')));
+    var failMax = isDrukhariDisembark ? 1 : 2;
     var perFail = allMV ? 3 : 1, n = Math.max(0, count || 0), rolls = [];
     for (var i = 0; i < n; i++) rolls.push(r6(fn));
-    var fails = rolls.filter(function (v) { return v <= 2; }).length;
-    return { rolls: rolls, fails: fails, perFail: perFail, mw: fails * perFail, allMV: allMV };
+    var fails = rolls.filter(function (v) { return v <= failMax; }).length;
+    return { rolls: rolls, fails: fails, failMax: failMax, perFail: perFail, mw: fails * perFail, allMV: allMV };
   }
 
   /* 24.10, 24.12 & 05.04 Damage Packets (1-model cap for normal/DW; spillover for regular MW) */
@@ -1131,10 +1223,19 @@
     var firing = (u.models || []).filter(function (m) { return modelHasWeapon(u, m, w); });
     if (!firing.length) return [];
 
+    var uIsEng = eng(u, C);
+    var uEngList = uIsEng ? engU(u, C) : [];
     return C.units
       .filter(function (t) {
-        return t.p !== u.p && t.status === 'placed' && placedOf(t).length &&
-          !isNaN(Tn(t, C)) && !isNaN(Svn(t, C)) && (!isBlast || hasNB || !eng(t, C));
+        if (t.p === u.p || t.status !== 'placed' || !placedOf(t).length) return false;
+        if (isNaN(Tn(t, C)) || isNaN(Svn(t, C))) return false;
+        var tEng = eng(t, C);
+        if (tEng) {
+          if (isBlast && !hasNB) return false;
+          var uEngWithT = uIsEng && uEngList.some(function (e) { return e.id === t.id; });
+          if (!uEngWithT && !/Vehicle|Monster/i.test(t.kw || '')) return false;
+        }
+        return true;
       })
       .map(function (t) {
         var tPlaced = placedOf(t), bestD = 1e9, ok = false;
@@ -1310,12 +1411,26 @@
     return false;
   }
 
+  function hasSuperHeavyWalker11e(u, ctx) {
+    if (!u) return false;
+    var D0 = data(), C = ctx ? normCtx(ctx) : null;
+    if (D0.SUPER_HEAVY_WALKER_11E && D0.SUPER_HEAVY_WALKER_11E.has(u.name)) return true;
+    if (/\bSuper-heavy Walker\b/i.test(u.kw || '')) return true;
+    var side = C && C.arm && C.arm[u.p];
+    return !!(side && (side.f === 'imperialknights' || side.f === 'chaosknights') && /\b(Walker|Titanic|Armiger|War Dog)\b/i.test(u.kw || ''));
+  }
+
   function blockers(u, ctx) {
     var C = normCtx(ctx);
-    if ((getMoveMod(u, C).moveThroughEnemies && C.phase === 'Movement') || /Fly/i.test((u && u.kw) || '')) return [];
+    if (!u) return [];
+    if ((getMoveMod(u, C).moveThroughEnemies && C.phase === 'Movement') || /Fly/i.test(u.kw || '')) return [];
+    var isSuperWalker = hasSuperHeavyWalker11e(u, C) && C.phase === 'Movement';
+    var isNormOrAdvMV = /Vehicle|Monster/i.test(u.kw || '') && C.phase === 'Movement' &&
+      (!u.mv || u.mv.type === 'Normal' || u.mv.type === 'Advance');
     return C.units.reduce(function (acc, t) {
       if (t.p === u.p || t.status !== 'placed' || /Aircraft/i.test(t.kw || '')) return acc;
-      if (/Vehicle|Walker/.test(u.kw || '') && /Infantry/.test(t.kw || '')) return acc;
+      if (isSuperWalker && !/Titanic/i.test(t.kw || '')) return acc;
+      if (isNormOrAdvMV && !/Vehicle|Monster/i.test(t.kw || '')) return acc;
       placedOf(t).forEach(function (m) { acc.push(m); });
       return acc;
     }, []);
@@ -2232,23 +2347,83 @@
     return !!(m && /^(p|pl|player|playerIdx|side)$/i.test(m[1]));
   }
 
+  function overrunReachDist11e(u, ctx) {
+    var G = geo(), C = normCtx(ctx);
+    return wePileLimit(u, C) + (G.ENGAGEMENT_RANGE || 2);
+  }
+
+  function overrunTargets11e(u, ctx) {
+    var C = normCtx(ctx);
+    if (!u || u.status !== 'placed') return [];
+    var canHitAir = /Fly/i.test(u.kw || ''), lim = overrunReachDist11e(u, C);
+    return C.units.filter(function (t) {
+      if (!t || t.p === u.p || t.status !== 'placed' || !placedOf(t).length) return false;
+      if (/Aircraft/i.test(t.kw || '') && !canHitAir) return false;
+      return edU(u, t, C) <= lim + 1e-9;
+    });
+  }
+
+  function isEligibleToFight11e(u, ctx) {
+    var C = normCtx(ctx);
+    if (!u || u.status !== 'placed' || u.fought || !hasM(u, C)) return false;
+    return !!(engU(u, C).length || u.chg || u.wasEngagedAtFightStart || u.becameEngagedInFight);
+  }
+
+  function fightType11e(u, ctx) {
+    var C = normCtx(ctx);
+    if (!isEligibleToFight11e(u, C)) return null;
+    if (!engU(u, C).length) return 'overrun';
+    if (u.becameEngagedInFight && !u.wasEngagedAtFightStart && !u.chg) return 'overrun';
+    return 'normal';
+  }
+
+  function canUnitFightNow11e(u, ctx) {
+    var ft = fightType11e(u, ctx);
+    if (ft === 'normal') return true;
+    if (ft === 'overrun') return overrunTargets11e(u, ctx).length > 0;
+    return false;
+  }
+
+  function consumeTacticalLeader11e(p, u, stratName, ctx, updArmFn, patchUnitFn) {
+    var C = normCtx(ctx);
+    if (!u || u.p !== p || !isCoreStratagem11e(stratName)) return false;
+    var side = C.arm && C.arm[p];
+    if (!side || side.tacticalLeaderRound === C.bt.round) return false;
+    if (!hasTacticalLeader11e(u, C)) return false;
+    side.tacticalLeaderRound = C.bt.round;
+    if (typeof updArmFn === 'function') {
+      updArmFn(p, function (x) { return Object.assign({}, x, { tacticalLeaderRound: C.bt.round }); });
+    }
+    if (typeof patchUnitFn === 'function') {
+      patchUnitFn(u.id, function (q) { return Object.assign({}, q, { freeStratUsed: true }); });
+    }
+    return true;
+  }
+
   function stratCost11e(p, uid, base, ctx, stratName) {
     var C = normCtx(ctx), cost = base != null ? base : 1;
     var u = typeof uid === 'string' ? C.units.find(function (x) { return x.id === uid; }) : uid;
     if (!u || u.status !== 'placed') return cost;
+    var sideP = C.arm && C.arm[p];
+    var isCore = isCoreStratagem11e(stratName);
+    var tlAlreadyUsed = !!(sideP && sideP.tacticalLeaderRound === C.bt.round);
+    var uForHook = ((!isCore && stratName != null) || tlAlreadyUsed) && !u.freeStratUsed
+      ? Object.assign({}, u, { freeStratUsed: true })
+      : u;
+    var beforeOwn = cost;
     var fids = [];
-    if (C.arm[p] && C.arm[p].f) fids.push(C.arm[p].f);
+    if (sideP && sideP.f) fids.push(sideP.f);
     if (C.arm[1 - p] && C.arm[1 - p].f && fids.indexOf(C.arm[1 - p].f) < 0) fids.push(C.arm[1 - p].f);
     var compat = buildCompatCtx(C, true);
     fids.forEach(function (fid) {
       var h = getFactionHooks(fid);
       if (!h) return;
-      if (C.arm[p] && C.arm[p].f === fid && typeof h.onStratCost === 'function') {
+      if (sideP && sideP.f === fid && typeof h.onStratCost === 'function') {
         if (isPlayerFirstStratSig(h.onStratCost)) {
-          var delta = h.onStratCost(p, u, cost, compat, stratName || null);
+          var delta = h.onStratCost(p, uForHook, cost, compat, stratName || null);
           if (typeof delta === 'number' && !isNaN(delta)) cost += delta;
         } else {
-          var nextCost = h.onStratCost(u, stratName || null, cost, compat);
+          var nextCost = h.onStratCost(uForHook, stratName || null, cost, compat);
           if (typeof nextCost === 'number' && !isNaN(nextCost)) cost = nextCost;
         }
       }
@@ -2257,6 +2432,9 @@
         if (typeof tax === 'number' && !isNaN(tax)) cost += tax;
       }
     });
+    if (cost === beforeOwn && cost > 0 && isCore && !tlAlreadyUsed && hasTacticalLeader11e(u, C)) {
+      cost -= 1;
+    }
     return Math.max(0, cost);
   }
 
@@ -2331,6 +2509,12 @@
     transportSlots11e: transportSlots11e, hasBonusCommandCp11e: hasBonusCommandCp11e,
     keepsHiddenOnShoot11e: keepsHiddenOnShoot11e, canShootWhileDoingAction11e: canShootWhileDoingAction11e,
     canActAfterAdvanceOrFallBack11e: canActAfterAdvanceOrFallBack11e,
+    isCoreStratagem11e: isCoreStratagem11e, hasStrategicCommander11e: hasStrategicCommander11e,
+    hasTacticalLeader11e: hasTacticalLeader11e, resolveWarlord11e: resolveWarlord11e,
+    consumeTacticalLeader11e: consumeTacticalLeader11e, unitHasInnateStealth11e: unitHasInnateStealth11e,
+    hasSuperHeavyWalker11e: hasSuperHeavyWalker11e, overrunReachDist11e: overrunReachDist11e,
+    overrunTargets11e: overrunTargets11e, isEligibleToFight11e: isEligibleToFight11e,
+    fightType11e: fightType11e, canUnitFightNow11e: canUnitFightNow11e,
     stratKey: stratKey, stratUnitKey: stratUnitKey, stratCost11e: stratCost11e, canS: canS, quarters: quarters
   });
 

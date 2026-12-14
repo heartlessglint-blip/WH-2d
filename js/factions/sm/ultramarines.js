@@ -17,8 +17,8 @@
 
   var UNITS = [
     // Primarch & Epic Heroes
-    'Roboute Guilliman|415|1|Monster, Character, Epic Hero, Imperium, Primarch, Adeptus Astartes, Ultramarines|M8 T9 Sv2+ W12 Ld5+ OC4',
-    'Marneus Calgar|180|1|Infantry, Character, Epic Hero, Imperium, Gravis, Chapter Master, Adeptus Astartes, Ultramarines|M6 T6 Sv2+ W6 Ld6+ OC2',
+    'Roboute Guilliman|430|1|Monster, Character, Epic Hero, Imperium, Primarch, Adeptus Astartes, Ultramarines|M8 T9 Sv2+ W12 Ld5+ OC4',
+    'Marneus Calgar|200|1|Infantry, Character, Epic Hero, Imperium, Gravis, Chapter Master, Adeptus Astartes, Ultramarines|M6 T6 Sv2+ W6 Ld6+ OC2',
     'Chief Librarian Tigurius|115|1|Infantry, Character, Epic Hero, Psyker, Librarius, Grenades, Imperium, Tacticus, Adeptus Astartes, Ultramarines|M6 T5 Sv3+ W5 Ld6+ OC1',
     'Cato Sicarius|105|1|Infantry, Character, Epic Hero, Grenades, Imperium, Tacticus, Captain, Adeptus Astartes, Ultramarines|M6 T5 Sv2+ W5 Ld6+ OC1',
     'Kaius Konorius|100|1|Infantry, Character, Epic Hero, Imperium, Tacticus, Adeptus Astartes, Ultramarines|M6 T5 Sv2+ W5 Ld6+ OC1',
@@ -27,7 +27,7 @@
 
     // Ultramarines Honour Guard & Support Veterans
     'Victrix Honour Guard|135|3|Infantry, Grenades, Imperium, Tacticus, Adeptus Astartes, Ultramarines|M6 T5 Sv2+ W3 Ld6+ OC2',
-    'Wardens of Ultramar|110|4|Infantry, Grenades, Imperium, Tacticus, Adeptus Astartes, Ultramarines|M6 T5 Sv3+ W3 Ld6+ OC2'
+    'Wardens of Ultramar|130|4|Infantry, Grenades, Imperium, Tacticus, Adeptus Astartes, Ultramarines|M6 T5 Sv3+ W3 Ld6+ OC2'
   ];
 
   var WEAPONS = {

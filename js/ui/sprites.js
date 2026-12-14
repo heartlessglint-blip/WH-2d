@@ -1095,6 +1095,75 @@
     </g>`;
   }
 
+  var WOUND_MODE_KEY = 'wh40k_11e_wound_mode';
+  function getWoundMode() {
+    try {
+      var v = global.localStorage.getItem(WOUND_MODE_KEY);
+      return (v === 'all' || v === 'damaged') ? v : 'smart';
+    } catch (e) { return 'smart'; }
+  }
+  function setWoundMode(m) {
+    var v = (m === 'all' || m === 'damaged') ? m : 'smart';
+    try { global.localStorage.setItem(WOUND_MODE_KEY, v); } catch (e) {}
+    return v;
+  }
+
+  function resolveModelWounds(m, u) {
+    var R0 = WH.rules || {};
+    var maxW = (m && m.mx != null)
+      ? m.mx
+      : ((m && m.ld && u && u.lst)
+          ? +((/W(\d+)/.exec(u.lst) || [])[1] || 4)
+          : (R0.Wof ? R0.Wof(u, m ? m.j : 0) : 1));
+    if (!maxW || isNaN(maxW)) maxW = 1;
+    var curW = (m && m.w != null) ? m.w : maxW;
+    return { curW: curW, maxW: maxW, damaged: curW < maxW };
+  }
+
+  function shouldShowWoundHud(m, u, wInfo) {
+    if (!wInfo || wInfo.maxW <= 1) return false;
+    var mode = getWoundMode();
+    if (wInfo.damaged) return true;
+    if (mode === 'damaged') return false;
+    if (mode === 'all') return true;
+    var isBigOrHero = wInfo.maxW >= 4 || (u && (u.initN || u.n) === 1) || !!(m && m.ld) ||
+      /\b(Vehicle|Monster|Walker|Titanic)\b/i.test((u && u.kw) || '');
+    return isBigOrHero;
+  }
+
+  function renderWoundHudSvg(cx, topY, spanW, wInfo) {
+    var pct = Math.max(0, Math.min(1, wInfo.curW / Math.max(1, wInfo.maxW)));
+    var isCrit = wInfo.curW <= 1 || (wInfo.maxW >= 6 && wInfo.curW <= Math.ceil(wInfo.maxW / 3));
+    var col = !wInfo.damaged ? '#2ecc71' : (isCrit ? '#ff4d4f' : '#f59e0b');
+    var barW = Math.max(1.05, Math.min(3.1, spanW));
+    var barH = 0.24;
+    var bx = cx - barW / 2;
+    var by = topY;
+    var txt = wInfo.damaged ? (wInfo.curW + '/' + wInfo.maxW + 'W') : (wInfo.curW + 'W');
+    var pillW = Math.max(0.95, txt.length * 0.28 + 0.34);
+    var pillH = 0.44;
+    return html`<g pointerEvents="none">
+      <rect x=${bx - 0.04} y=${by - 0.04} width=${barW + 0.08} height=${barH + 0.08} rx="0.11" fill="rgba(0,0,0,0.82)"/>
+      <rect x=${bx} y=${by} width=${barW * pct} height=${barH} rx="0.08" fill=${col}/>
+      <rect x=${cx - pillW / 2} y=${by - pillH - 0.06} width=${pillW} height=${pillH} rx="0.14"
+        fill="rgba(12, 15, 18, 0.88)" stroke=${col} strokeWidth="0.06"/>
+      <text x=${cx} y=${by - 0.16} fontSize="0.31" fontWeight="800" textAnchor="middle" fill=${wInfo.damaged ? col : '#e8f5e9'}>
+        ${txt}
+      </text>
+    </g>`;
+  }
+
+  function renderCargoPipSvg(cx, cy, cargoCnt) {
+    if (!cargoCnt) return null;
+    return html`<g pointerEvents="none">
+      <rect x=${cx - 0.56} y=${cy - 0.24} width="1.12" height="0.48" rx="0.14"
+        fill="#0c2536" stroke="#38bdf8" strokeWidth="0.07"/>
+      <text x=${cx} y=${cy + 0.11} fontSize="0.30" fontWeight="800" textAnchor="middle" fill="#7dd3fc">
+        \u25b2${cargoCnt}
+      </text>
+    </g>`;
+  }
+
   function renderRoundToken(opts) {
     var m = opts.m, u = opts.u, fid = opts.fid, H = opts.H, r = opts.r;
     var selected = opts.selected, isBad = opts.isBad, badge = opts.badge;
@@ -1134,8 +1203,17 @@
             pointerEvents="none">
             ${renderRoundMiniSvg(fid, arch, pal, spriteName)}
           </g>`}
+      ${(function () {
+        var wInfo = resolveModelWounds(m, u);
+        return html`<g pointerEvents="none">
+          ${wInfo.damaged ? html`<circle cx=${m.x} cy=${cy} r=${r + 0.11} fill="none"
+            stroke=${wInfo.curW <= 1 ? '#ff4d4f' : '#f59e0b'} strokeWidth="0.11" strokeDasharray="0.24 0.14"/>` : null}
+          ${shouldShowWoundHud(m, u, wInfo) ? renderWoundHudSvg(m.x, cy - r - 0.28, r * 1.65, wInfo) : null}
+        </g>`;
+      })()}
       ${isLdr ? html`<circle cx=${m.x + r * 0.62} cy=${cy - r * 0.62} r=${Math.max(0.16, r * 0.22)}
         fill="#f2c94c" stroke="#181818" strokeWidth="0.06" pointerEvents="none"/>` : null}
+      ${opts.cargoCount ? renderCargoPipSvg(m.x - r * 0.55, cy + r * 0.62, opts.cargoCount) : null}
       ${badge ? renderBadgePill(m.x, cy + r * 0.68, badge, r) : null}
     </g>`;
   }
@@ -1175,6 +1253,12 @@
         <polygon points=${'0,' + (-l / 2 + 0.06) + ' -0.26,' + (-l / 2 + 0.42) + ' 0.26,' + (-l / 2 + 0.42)}
           fill="#fff" opacity=".85" pointerEvents="none"/>
       </g>
+      ${(function () {
+        var wInfo = resolveModelWounds(m, u);
+        var halfSpan = Math.max(bw, l) * 0.5;
+        return shouldShowWoundHud(m, u, wInfo) ? renderWoundHudSvg(m.x, cy - halfSpan - 0.22, Math.min(3.0, bw * 0.95), wInfo) : null;
+      })()}
+      ${opts.cargoCount ? renderCargoPipSvg(m.x + bw * 0.34, cy - l * 0.34, opts.cargoCount) : null}
       ${badge ? renderBadgePill(m.x, cy + Math.min(bw, l) * 0.35, badge, Math.min(bw, l) * 0.55) : null}
     </g>`;
   }
@@ -1399,6 +1483,9 @@
     renderRuinPiece: renderRuinPiece,
     renderSolidWallPiece: renderSolidWallPiece,
     renderCraterPiece: renderCraterPiece,
+    getWoundMode: getWoundMode,
+    setWoundMode: setWoundMode,
+    resolveModelWounds: resolveModelWounds,
     renderRoundToken: renderRoundToken,
     renderRectToken: renderRectToken,
     renderRosterThumb: renderRosterThumb

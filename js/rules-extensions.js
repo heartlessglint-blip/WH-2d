@@ -270,13 +270,38 @@
 
   regKw('BL', {
     label: 'Blast',
-    pattern: /\b(?:BL|[Bb]last)\b/g,
-    shortPattern: /\bBL\b/g,
+    pattern: /\b(?:BL|[Bb]last)(?:\s+(\d+))?\b/g,
+    shortPattern: /\bBL(?:\s+(\d+))?\b/g,
+    format: function (match, n) { return n ? 'Blast ' + n : 'Blast'; },
     priority: 70,
     blocksEngagedTargets: true,
+    parseValue: function (kwStr) {
+      var m = /\b(?:BL|[Bb]last)(?:\s+(\d+))?\b/.exec(kwStr || '');
+      return m ? (m[1] ? +m[1] : 1) : 0;
+    },
     onAttackMods: function (state, ctx) {
-      var bonus = Math.floor((ctx && ctx.tm != null ? ctx.tm : (state.tm || 0)) / 5);
+      var mult = this.parseValue((ctx && (ctx.kwStr != null ? ctx.kwStr : (ctx.w && ctx.w.kw))) || '') || 1;
+      var bonus = mult * Math.floor((ctx && ctx.tm != null ? ctx.tm : (state.tm || 0)) / 5);
       if (bonus && state.models) {
+        state.models = state.models.map(function (e) { return Object.assign({}, e, { b: (e.b || 0) + bonus }); });
+      }
+    }
+  });
+
+  regKw('Cleave', {
+    label: 'Cleave',
+    pattern: /\bCleave(?:\s+(\d+))?\b/gi,
+    format: function (match, n) { return n ? 'Cleave ' + n : 'Cleave'; },
+    priority: 70,
+    parseValue: function (kwStr) {
+      var m = /\bCleave(?:\s+(\d+))?\b/i.exec(kwStr || '');
+      return m ? (m[1] ? +m[1] : 1) : 0;
+    },
+    onAttackMods: function (state, ctx) {
+      if (!ctx || !ctx.c || ctx.c.kind !== 'melee' || ctx.c.splitTargets || !state.models) return;
+      var x = this.parseValue((ctx.kwStr != null ? ctx.kwStr : (ctx.w && ctx.w.kw)) || '');
+      var bonus = x * Math.floor((ctx.tm != null ? ctx.tm : (state.tm || 0)) / 5);
+      if (bonus > 0) {
         state.models = state.models.map(function (e) { return Object.assign({}, e, { b: (e.b || 0) + bonus }); });
       }
     }
@@ -399,7 +424,10 @@
     label: 'Ignores Cover',
     pattern: /\bIgnores Cover\b/gi,
     priority: 75,
-    onHitMods: function (state) { state.ignoresCover = true; state.cv = 0; state.trueCv = 0; }
+    onHitMods: function (state) {
+      state.ignoresCover = true;
+      if (!state.hasStealth) { state.cv = 0; state.trueCv = 0; }
+    }
   });
 
   regKw('Melta', {

@@ -35,7 +35,7 @@
     'Haemonculus|50|1|Infantry, Character, Coven|M7 T4 Sv6+ W5 Ld6+ OC1',
 
     // Battleline
-    'Kabalite Warriors|110|10|Infantry, Battleline, Kabal|M8 T3 Sv4+ W1 Ld6+ OC2',
+    'Kabalite Warriors|100|10|Infantry, Battleline, Kabal|M8 T3 Sv4+ W1 Ld6+ OC2',
     'Wyches|90|10|Infantry, Battleline, Wych Cult|M8 T3 Sv6+ W1 Ld6+ OC2',
     'Wracks|60|5|Infantry, Battleline, Coven|M7 T4 Sv6+ W1 Ld6+ OC1',
 
@@ -54,8 +54,8 @@
     'Venom|70|1|Vehicle, Transport, Fly|M14 T7 Sv4+ W6 Ld6+ OC2',
     'Raider|85|1|Vehicle, Transport, Fly|M14 T8 Sv4+ W10 Ld6+ OC2',
     'Ravager|115|1|Vehicle, Fly|M14 T8 Sv4+ W10 Ld6+ OC3',
-    'Razorwing Jetfighter|170|1|Vehicle, Fly, Aircraft|M20 T8 Sv4+ W10 Ld6+ OC0',
-    'Voidraven Bomber|245|1|Vehicle, Fly, Aircraft|M20 T9 Sv4+ W12 Ld6+ OC0'
+    'Razorwing Jetfighter|155|1|Vehicle, Fly, Aircraft|M20 T8 Sv4+ W10 Ld6+ OC0',
+    'Voidraven Bomber|225|1|Vehicle, Fly, Aircraft|M20 T9 Sv4+ W12 Ld6+ OC0'
   ].join('\n');
 
   // Uses canonical rules-extensions.js Anti-Infantry codes: AT2 (2+), AT (3+), AS (4+), and AV4 (Anti-Vehicle 4+)
@@ -213,7 +213,7 @@
     'Covenite Coterie': 'Stitchflesh Abominations: Coven units worsen incoming AP by 1 (minimum 0) and add +1 to Wound in melee when Empowered.',
     'Kabalite Agonysts': 'Contracted Harvest: Kabal and Blades for Hire ranged weapons gain Sustained Hits 1.',
     'Exhibition of Slaughter': 'Exacting Cruelty: Wych Cult melee attacks gain Lethal Hits against non-Monster/Vehicle targets and Fights First while Empowered.',
-    'Tools of Torment': 'Darkest Artifice: incoming attacks with Strength greater than Toughness targeting Cronos or Talos units suffer -1 to Wound rolls.'
+    'Tools of Torment': 'Darkest Artifice (v1.3): Friendly Cronos and Talos units add +2 to their Toughness characteristic (T9), and charging Haemonculus Covens units add +1 Strength to melee weapons.'
   };
 
   var DET = {
@@ -678,6 +678,14 @@
       return U.isFaction(A, 'drukhari') && u.name === 'Kabalite Warriors' && !u.bs ? 'Sadistic Raiders' : '';
     },
 
+    onToughnessMod: function (u, baseT, ctx) {
+      var side = ctx && ctx.arm && ctx.arm[u.p];
+      if (U.isFaction(side, 'drukhari') && U.hasDet(side, 'Tools of Torment') && /^(Cronos|Talos)$/.test(u.name || '')) {
+        return baseT + 2;
+      }
+      return baseT;
+    },
+
     // Lady Malys: Mind Like a Steel Trap (+1 CP to enemy Stratagems targeting units within 12")
     onStratCost: function (u, stratId, baseCost, ctx) {
       if (!u || !ctx || !U.isFaction(ctx.arm && ctx.arm[1 - u.p], 'drukhari')) return baseCost;
@@ -768,17 +776,27 @@
             S.ch.push(['ok', 'Murderous Agenda (Kabalite Cartel): Sustained Hits 1 against Monster/Vehicle.']);
           }
         }
-        if (U.hasDet(uArm, 'Kabalite Agonysts') && kb && !me) {
+        if (U.hasDet(uArm, 'Kabalite Agonysts') && kb && !me && !/Monster|Vehicle/i.test(t.kw || '')) {
           S.sh = Math.max(S.sh, 1);
-          S.ch.push(['ok', 'Contracted Harvest (Kabalite Agonysts): ranged Sustained Hits 1.']);
+          S.ch.push(['ok', 'Contracted Harvest (Kabalite Agonysts): ranged Sustained Hits 1 vs non-Monster/Vehicle.']);
         }
         if (U.hasDet(uArm, 'Spectacle of Spite') && /Wych Cult/.test(u.kw || '') && me && u.chg) {
           S.S += 1;
           S.cw.push(['ok', 'Hyper-Stimulated Frenzy (Spectacle of Spite): +1 Strength on the turn it charged.']);
         }
-        if (U.hasDet(uArm, 'Exhibition of Slaughter') && /Wych Cult/.test(u.kw || '') && me && !/Monster|Vehicle/.test(t.kw || '')) {
-          S.lh = true;
-          S.ch.push(['ok', 'Exacting Cruelty (Exhibition of Slaughter): Lethal Hits in melee against non-Monster/Vehicle.']);
+        if (U.hasDet(uArm, 'Exhibition of Slaughter') && /Wych Cult/.test(u.kw || '') && me) {
+          if (u.chg) {
+            S.S += 1;
+            S.cw.push(['ok', 'Exacting Cruelty (Exhibition of Slaughter): +1 melee Strength on the charge.']);
+          }
+          if (!/Monster|Vehicle/.test(t.kw || '')) {
+            S.lh = true;
+            S.ch.push(['ok', 'Exacting Cruelty (Exhibition of Slaughter): Lethal Hits in melee against non-Monster/Vehicle.']);
+          }
+        }
+        if (U.hasDet(uArm, 'Tools of Torment') && /Coven/.test(u.kw || '') && me && u.chg) {
+          S.S += 1;
+          S.cw.push(['ok', 'Darkest Artifice (Tools of Torment): +1 melee Strength on the charge.']);
         }
         if (U.hasDet(uArm, 'Skysplinter Assault') && (u.ed || u.dis || (u.mv && /Disembark/.test(u.mv.type || '')))) {
           if (!me) U.stripCover(S, 'Rain of Cruelty (Skysplinter Assault): Ignores Cover after disembarking.');
@@ -795,8 +813,9 @@
 
       if (td) {
         if (!me && t.name === 'Mandrakes') {
-          S.hm -= 1;
-          S.ch.push(['bad', 'Stealth (Mandrakes): -1 to Hit against ranged attacks.']);
+          S.hasStealth = true;
+          if (!S.cannotHaveCover) S.cv = 1;
+          S.ch.push(['bad', 'Stealth (Mandrakes): Benefit of Cover (-1 BS) against ranged attacks.']);
         }
         if ((t.name === 'Lelith Hesperax' || (t.ldr === 'Lelith Hesperax' && R.lo)) && t.thrillTurn === tNo && S.inv > 3) {
           S.inv = 3;
@@ -806,10 +825,7 @@
           S.ap = Math.max(0, S.ap - 1);
           S.cs.push(['ok', 'Stitchflesh Abominations (Covenite Coterie): incoming AP worsened by 1 (minimum 0).']);
         }
-        if (U.hasDet(tArm, 'Tools of Torment') && /^(Cronos|Talos)$/.test(t.name) && S.S != null && R.T != null && S.S > R.T) {
-          S.wm -= 1;
-          S.cw.push(['ok', 'Darkest Artifice (Tools of Torment): -1 to Wound when Strength > Toughness.']);
-        }
+        // Tools of Torment v1.3 grants +2 Toughness via onToughnessMod
       }
 
       return U.finalizeAttackState(S, R, ctx);

@@ -48,8 +48,8 @@
     // Knight Desecrator
     'Knight Desecrator|Desecrator laser destructor|r|72|3|2|18|-4|D6+3|DW',
     'Knight Desecrator|Diabolus heavy stubber|r|36|3|2|5|0|1|RF 3',
-    'Knight Desecrator|Warpstrike claw (Strike)|m||4|2|20|-3|8|',
-    'Knight Desecrator|Warpstrike claw (Sweep)|m||8|2|10|-2|3|',
+    'Knight Desecrator|Warpstrike claw (Strike)|m||5|2|20|-3|8|',
+    'Knight Desecrator|Warpstrike claw (Sweep)|m||10|2|10|-2|3|',
 
     // Knight Rampager
     'Knight Rampager|Diabolus heavy stubber|r|36|3|3|5|0|1|RF 3',
@@ -74,7 +74,8 @@
 
     // Knight Tyrant
     'Knight Tyrant|Brimstone volcano lance|r|72|D3|3|18|-5|D6+8|BL',
-    'Knight Tyrant|Ectoplasma decimator|r|48|D6+3|3|9|-3|3|BL HZ',
+    'Knight Tyrant|Ectoplasma decimator (standard)|r|48|D6+3|3|9|-3|2|BL',
+    'Knight Tyrant|Ectoplasma decimator (supercharge)|r|48|D6+3|3|10|-4|3|BL HZ',
     'Knight Tyrant|Twin Desecrator cannon|r|48|D6|3|6|0|1|BL TL',
     'Knight Tyrant|Gheiststrike missile (x2)|r|72|2|3|12|-6|D6+1|DW, Anti-Titanic 4+',
     'Knight Tyrant|Twin daemonbreath meltagun (x2)|r|12|2|3|9|-4|D6|Melta 2, TL',
@@ -202,7 +203,7 @@
         {
           n: 'Daemonbreath thermal cannon & Warpstrike claw',
           rep: ['Despoiler gatling cannon', 'Despoiler battle cannon', 'Heavy darkflamer'],
-          w: ['Daemonbreath thermal cannon|r|24|2D3|3|12|-4|D6|BL Melta 6', 'Warpstrike claw (Strike)|m||4|3|20|-3|8|']
+          w: ['Daemonbreath thermal cannon|r|24|2D3|3|12|-4|D6|BL Melta 6', 'Warpstrike claw (Strike)|m||5|3|20|-3|8|', 'Warpstrike claw (Sweep)|m||10|3|10|-2|3|']
         }
       ]
     },
@@ -212,7 +213,7 @@
           n: 'Darkflame cannon & Warpshock harpoon',
           rep: ['Brimstone volcano lance', 'Ectoplasma decimator'],
           w: [
-            'Darkflame cannon|r|18|3D6|?|8|-1|2|Torrent, Ignores Cover',
+            'Darkflame cannon|r|18|D6+6|?|10|-2|2|Torrent, Ignores Cover',
             'Warpshock harpoon|r|18|1|2|24|-6|12|DW, Anti-Monster 4+, Anti-Vehicle 4+'
           ]
         }
@@ -270,12 +271,14 @@
 
   function activeDreads(side, round) {
     if (!U.isFaction(side, 'chaosknights')) return {};
+    if (U.hasDet(side, 'Traitoris Lance')) {
+      return { darkness: true, doom: true, despair: true, dismay: true, delirium: true, dominion: true };
+    }
     if (side.ckDreads && Object.keys(side.ckDreads).length) return side.ckDreads;
     var r = round || 1;
-    var out = { darkness: true };
-    if (U.hasDet(side, 'Traitoris Lance')) out.doom = true;
-    if (r >= 3) { out.doom = true; out.despair = true; }
-    if (r >= 5) out.dominion = true;
+    var out = { darkness: true, dismay: true };
+    if (r >= 2) { out.doom = true; out.despair = true; }
+    if (r >= 4) { out.delirium = true; out.dominion = true; }
     return out;
   }
 
@@ -416,11 +419,10 @@
           S.ch.push(['ok', 'Masters of the Pack (Helhunt Lance): War Dog re-rolls Hit rolls of 1 near Abhorrent master.']);
         }
 
-        // Bastions of Tyranny — Annihilate the Unworthy
-        if (U.hasDet(uSide, 'Bastions of Tyranny') && u.name === 'Knight Tyrant' &&
-            (U.unitOnObj(t, ctx) || (ctx && ctx.targetInRuinOrCrater && ctx.targetInRuinOrCrater(t)))) {
-          S.r1 = true;
-          S.ch.push(['ok', 'Annihilate the Unworthy (Bastions of Tyranny): re-roll Hit rolls of 1.']);
+        // Bastions of Tyranny — Annihilate the Unworthy (v1.3: +1 to Hit vs targets Below Starting Strength)
+        if (U.hasDet(uSide, 'Bastions of Tyranny') && u.name === 'Knight Tyrant' && U.isBelowStarting(t, ctx)) {
+          S.hm += 1;
+          S.ch.push(['ok', 'Annihilate the Unworthy (Bastions of Tyranny): +1 to Hit against target Below Starting Strength.']);
         }
 
         // Abhorrent Auras on War Dogs
@@ -493,10 +495,11 @@
           S.cs.push(['ok', fortActive ? 'Unnatural Fortitude (Malefic Surge): 5+ Invulnerable Save & 6+ FNP.' : 'Ion Shields: 5+ Invulnerable Save vs ranged attacks.']);
         }
 
-        // Harbingers of Dread — Darkness (11e Stealth = Benefit of Cover vs ranged)
-        if (sh && tDreads.darkness && !S.cv && !S.ignoresCover) {
-          S.cv = 1;
-          S.ch.push(['bad', 'Harbingers of Dread (Darkness): Stealth grants Benefit of Cover (-1 BS).']);
+        // Harbingers of Dread — Darkness (v1.3: Stealth beyond 12" = Benefit of Cover vs ranged, immune to [Ignores Cover])
+        if (sh && tDreads.darkness && dmin > 12 + 1e-9) {
+          S.hasStealth = true;
+          if (!S.cannotHaveCover) S.cv = 1;
+          S.ch.push(['bad', 'Harbingers of Dread (Darkness): Stealth beyond 12" grants Benefit of Cover (-1 BS).']);
         }
 
         // Knight Tyrant — Infernal Aegis (6" Benefit of Cover aura for War Dogs)

@@ -29,11 +29,11 @@
 
     // Characters
     'Lord on Juggernaut|100|1|Mounted, Character, Grenades, Chaos, Khorne|M10 T6 Sv2+ W7 Ld6+ OC2',
-    'Master of Executions|85|1|Infantry, Character, Grenades, Chaos, Khorne|M8 T5 Sv3+ W4 Ld6+ OC1',
+    'Master of Executions|70|1|Infantry, Character, Grenades, Chaos, Khorne|M8 T5 Sv3+ W4 Ld6+ OC1',
     'Slaughterbound|100|1|Infantry, Character, Chaos, Khorne, Daemon, Possessed|M10 T6 Sv3+ W6 Ld6+ OC1',
     'Daemon Prince of Khorne|200|1|Monster, Character, Chaos, Khorne, Daemon|M10 T10 Sv2+ W10 Ld6+ OC3',
     'Daemon Prince of Khorne with Wings|195|1|Monster, Character, Fly, Chaos, Khorne, Daemon|M14 T9 Sv2+ W10 Ld6+ OC3',
-    'Bloodthirster|305|1|Monster, Character, Fly, Chaos, Khorne, Daemon, Blood Legions|M12 T11 Sv4+ W18 Ld6+ OC5',
+    'Bloodthirster|310|1|Monster, Character, Fly, Chaos, Khorne, Daemon, Blood Legions|M12 T11 Sv4+ W18 Ld6+ OC5',
 
     // Battleline & Infantry
     'Khorne Berzerkers|90|5|Infantry, Battleline, Grenades, Chaos, Khorne|M8 T5 Sv3+ W2 Ld6+ OC2',
@@ -306,7 +306,7 @@
       'Scuttling Walker: moves horizontally through non-Titanic models and terrain features.'
     ],
     'Chaos Rhino': [
-      'Carries 12 World Eaters Infantry models (cannot carry Terminator, Possessed or Blood Legions models). Firing Deck 2.'
+      'Carries 12 World Eaters Infantry models (no Terminator/Possessed/Blood Legions). Firing Deck 2. Brazen Transport (v1.4): reactive Rapid Disembark when an enemy ends a move within 8".'
     ],
     'Chaos Land Raider': [
       'Carries 12 World Eaters Infantry models (Terminators & Possessed take 2 slots). Assault Ramp (11e Assault Disembark): units disembarking after a Normal Move may declare a Charge.'
@@ -800,14 +800,7 @@
       return null;
     },
 
-    onStratCost: function (p, u, cost, ctx) {
-      var side = ctx && ctx.arm && ctx.arm[p];
-      if (!U.isFaction(side, 'worldeaters') || !u || u.p !== p || /\bBlood Legions\b/i.test(u.kw || '')) return 0;
-      var round = U.roundOf(ctx);
-      if (side.dpSlaughterRound === round) return 0;
-      var hasDp = U.hasFriendlyWithin(u, 12, 'Daemon Prince of Khorne', ctx, true);
-      return hasDp && cost > 0 ? -1 : 0;
-    },
+    onStratCost: function () { return 0; },
 
     onFnpMod: function (u, isMW, ctx) {
       if (!u) return null;

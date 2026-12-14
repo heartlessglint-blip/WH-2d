@@ -90,7 +90,7 @@
     'Winged Hive Tyrant|185|1|Monster, Character, Fly, Psyker, Great Devourer, Vanguard Invader, Synapse|M12 T9 Sv2+ W10 Ld7+ OC3',
     'Tervigon|175|1|Monster, Character, Psyker, Great Devourer, Synapse|M8 T11 Sv2+ W16 Ld7+ OC5',
     'Neurotyrant|105|1|Monster, Character, Fly, Psyker, Great Devourer, Synapse|M6 T8 Sv4+ W9 Ld7+ OC3',
-    'Broodlord|80|1|Infantry, Character, Psyker, Great Devourer, Vanguard Invader, Synapse|M8 T5 Sv4+ W6 Ld7+ OC1',
+    'Broodlord|85|1|Infantry, Character, Psyker, Great Devourer, Vanguard Invader, Synapse|M8 T5 Sv4+ W6 Ld7+ OC1',
     'Winged Tyranid Prime|65|1|Infantry, Character, Fly, Great Devourer, Vanguard Invader, Synapse|M12 T5 Sv4+ W6 Ld7+ OC1',
     'Tyranid Prime with Lash Whip|75|1|Infantry, Character, Great Devourer, Synapse|M10 T5 Sv3+ W6 Ld7+ OC2',
     'Parasite of Mortrex|80|1|Infantry, Character, Fly, Great Devourer, Vanguard Invader, Synapse|M12 T5 Sv4+ W5 Ld8+ OC1',
@@ -106,7 +106,7 @@
     'Tyranid Warriors with Melee Bio-weapons|75|3|Infantry, Elite, Great Devourer, Synapse|M6 T5 Sv4+ W3 Ld7+ OC2',
     'Genestealers|70|5|Infantry, Elite, Great Devourer, Vanguard Invader|M8 T4 Sv5+ W2 Ld7+ OC1',
     'Zoanthropes|90|3|Infantry, Fly, Psyker, Great Devourer, Synapse|M5 T5 Sv5+ W3 Ld7+ OC1',
-    'Venomthropes|55|3|Infantry, Fly, Great Devourer|M6 T5 Sv4+ W3 Ld8+ OC1',
+    'Venomthropes|85|3|Infantry, Fly, Great Devourer|M6 T5 Sv4+ W3 Ld8+ OC1',
     'Tyrant Guard|80|3|Infantry, Elite, Great Devourer|M6 T8 Sv3+ W4 Ld8+ OC1',
     'Hive Guard|90|3|Infantry, Great Devourer|M6 T7 Sv3+ W4 Ld8+ OC1',
     'Lictor|60|1|Infantry, Elite, Great Devourer, Vanguard Invader|M8 T6 Sv4+ W6 Ld7+ OC1',
@@ -135,7 +135,7 @@
     'Mawloc|135|1|Monster, Great Devourer, Burrower, Vanguard Invader|M10 T10 Sv3+ W14 Ld8+ OC4',
     'Toxicrene|135|1|Monster, Great Devourer|M8 T11 Sv3+ W14 Ld8+ OC4',
     'Tyrannocyte|105|1|Monster, Fly, Transport, Great Devourer|M8 T9 Sv3+ W10 Ld8+ OC2',
-    'Harpy|190|1|Monster, Aircraft, Fly, Great Devourer, Vanguard Invader|M20 T9 Sv3+ W12 Ld8+ OC0',
+    'Harpy|175|1|Monster, Aircraft, Fly, Great Devourer, Vanguard Invader|M20 T9 Sv3+ W12 Ld8+ OC0',
     'Hive Crone|180|1|Monster, Aircraft, Fly, Great Devourer, Vanguard Invader|M20 T9 Sv3+ W12 Ld8+ OC0',
     'Sporocyst|135|1|Monster, Fortification, Great Devourer|M- T10 Sv3+ W10 Ld8+ OC0'
   ].join('\n');
@@ -153,7 +153,7 @@
     'The Red Terror|Gaping Maw|m||1|2|7|-2|3|DW EA',
 
     // Characters
-    'Hive Tyrant|Heavy Venom Cannon|r|36|D3|2|9|-2|3|BL',
+    'Hive Tyrant|Heavy Venom Cannon|r|36|2|2|12|-3|D3+3|',
     'Hive Tyrant|Monstrous Bonesword and Lash Whip|m||6|2|9|-2|3|TL',
     'Winged Hive Tyrant|Monstrous Bonesword and Lash Whip|m||6|2|9|-2|3|TL',
     'Winged Hive Tyrant|Tyrant Talons|m||5|2|7|-2|2|EA',
@@ -237,7 +237,7 @@
     'Toxicrene|Massive Toxic Lashes (Melee)|m||12|3|6|-1|2|Anti-Infantry 2+',
     'Tyrannocyte|Tyrannocyte Bio-weapons|r|24|5|4|5|-1|2|',
     'Tyrannocyte|Flensing Whips|m||6|4|7|-1|2|',
-    'Harpy|Twin Stranglethorn Cannon|r|36|D6+1|3|7|-1|2|BL TL',
+    'Harpy|Twin Stranglethorn Cannon|r|36|4|3|8|-2|2|BL 2 TL',
     'Harpy|Stinger Salvoes|r|24|8|3|5|0|1|',
     'Harpy|Scything Wings|m||4|4|7|-1|2|',
     'Hive Crone|Drool Cannon|r|12|2D6|?|6|-1|1|Torrent',
@@ -331,7 +331,7 @@
     'Tyranid Warriors with Melee Bio-weapons': [[3, 75], [6, 150]],
     'Genestealers': [[5, 70], [10, 140]],
     'Zoanthropes': [[3, 90], [6, 190]],
-    'Venomthropes': [[3, 55], [6, 110]],
+    'Venomthropes': [[3, 85], [6, 140]],
     'Tyrant Guard': [[3, 80], [6, 160]],
     'Hive Guard': [[3, 90], [6, 170]],
     "Von Ryan's Leapers": [[3, 55], [6, 105]],
@@ -362,7 +362,7 @@
         {
           n: 'Stranglethorn Cannon & Bonesword',
           rep: ['Heavy Venom Cannon'],
-          w: ['Stranglethorn Cannon|r|36|D6+1|2|7|-1|2|BL']
+          w: ['Stranglethorn Cannon|r|36|4|2|8|-2|2|BL 2']
         },
         {
           n: 'Bonesword & Monstrous Scything Talons',
@@ -381,7 +381,7 @@
         {
           n: 'Heavy Venom Cannon & Tyrant Talons',
           rep: ['Monstrous Bonesword and Lash Whip'],
-          w: ['Heavy Venom Cannon|r|36|D3|2|9|-2|3|BL']
+          w: ['Heavy Venom Cannon|r|36|2|2|12|-3|D3+3|']
         }
       ]
     },
@@ -568,7 +568,7 @@
           n: 'Crushing Claws & Heavy Venom Cannon',
           rep: ['Carnifex Scything Talons', 'Carnifex Extra Scything Talons'],
           w: [
-            'Heavy Venom Cannon|r|36|D3|4|9|-2|3|BL',
+            'Heavy Venom Cannon|r|36|2|4|12|-3|D3+3|',
             'Carnifex Crushing Claws|m||4|4|12|-3|D6+1|'
           ]
         },
@@ -584,7 +584,7 @@
         {
           n: 'Twin Heavy Venom Cannon',
           rep: ['Twin Stranglethorn Cannon'],
-          w: ['Twin Heavy Venom Cannon|r|36|D3|3|9|-2|3|BL TL']
+          w: ['Twin Heavy Venom Cannon|r|36|2|3|12|-3|D3+3|TL']
         }
       ]
     }

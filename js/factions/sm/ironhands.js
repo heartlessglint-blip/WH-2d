@@ -16,7 +16,7 @@
   var U = WH.factionUtils;
 
   var UNITS = [
-    'Iron Father Feirros|85|1|Infantry, Character, Epic Hero, Imperium, Gravis, Techmarine, Adeptus Astartes, Iron Hands|M5 T6 Sv2+ W6 Ld6+ OC1',
+    'Iron Father Feirros|105|1|Infantry, Character, Epic Hero, Imperium, Gravis, Techmarine, Adeptus Astartes, Iron Hands|M5 T6 Sv2+ W6 Ld6+ OC1',
     'Caanok Var|100|1|Infantry, Character, Epic Hero, Imperium, Terminator, Captain, Adeptus Astartes, Iron Hands|M5 T6 Sv2+ W6 Ld6+ OC1'
   ];
 

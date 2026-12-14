@@ -17,7 +17,7 @@
 
   var UNITS = [
     // Primarch & Epic Heroes
-    "Lion El'Jonson|415|1|Monster, Character, Epic Hero, Imperium, Primarch, Adeptus Astartes, Dark Angels|M8 T9 Sv2+ W10 Ld5+ OC4",
+    "Lion El'Jonson|385|1|Monster, Character, Epic Hero, Imperium, Primarch, Adeptus Astartes, Dark Angels|M8 T9 Sv2+ W10 Ld5+ OC4",
     'Azrael|150|1|Infantry, Character, Epic Hero, Grenades, Imperium, Tacticus, Chapter Master, Deathwing, Adeptus Astartes, Dark Angels|M6 T5 Sv2+ W6 Ld6+ OC1',
     'Sammael|120|1|Mounted, Character, Epic Hero, Fly, Grenades, Imperium, Captain, Ravenwing, Adeptus Astartes, Dark Angels|M12 T6 Sv3+ W7 Ld6+ OC2',
     'Ezekiel|110|1|Infantry, Character, Epic Hero, Psyker, Librarius, Grenades, Imperium, Deathwing, Adeptus Astartes, Dark Angels|M6 T5 Sv2+ W4 Ld6+ OC1',
@@ -27,14 +27,14 @@
 
     // Deathwing & Inner Circle Elites
     'Deathwing Knights|255|5|Infantry, Imperium, Terminator, Deathwing, Adeptus Astartes, Dark Angels|M5 T6 Sv2+ W4 Ld6+ OC1',
-    'Deathwing Terminator Squad|190|5|Infantry, Imperium, Terminator, Deathwing, Adeptus Astartes, Dark Angels|M5 T6 Sv2+ W3 Ld6+ OC1',
+    'Deathwing Terminator Squad|210|5|Infantry, Imperium, Terminator, Deathwing, Adeptus Astartes, Dark Angels|M5 T6 Sv2+ W3 Ld6+ OC1',
     'Inner Circle Companions|90|3|Infantry, Grenades, Imperium, Tacticus, Deathwing, Adeptus Astartes, Dark Angels|M6 T5 Sv3+ W3 Ld6+ OC2',
 
     // Ravenwing Fast Attack & Flyers
-    'Ravenwing Command Squad|115|3|Mounted, Character, Grenades, Imperium, Ravenwing, Adeptus Astartes, Dark Angels|M12 T6 Sv3+ W4 Ld6+ OC2',
+    'Ravenwing Command Squad|135|3|Mounted, Character, Grenades, Imperium, Ravenwing, Adeptus Astartes, Dark Angels|M12 T6 Sv3+ W4 Ld6+ OC2',
     'Ravenwing Black Knights|85|3|Mounted, Grenades, Imperium, Ravenwing, Adeptus Astartes, Dark Angels|M12 T6 Sv3+ W3 Ld6+ OC2',
-    'Land Speeder Vengeance|150|1|Vehicle, Fly, Imperium, Ravenwing, Adeptus Astartes, Dark Angels|M14 T8 Sv3+ W10 Ld6+ OC3',
-    'Ravenwing Darkshroud|115|1|Vehicle, Fly, Imperium, Ravenwing, Adeptus Astartes, Dark Angels|M14 T8 Sv3+ W10 Ld6+ OC3',
+    'Land Speeder Vengeance|160|1|Vehicle, Fly, Imperium, Ravenwing, Adeptus Astartes, Dark Angels|M14 T8 Sv3+ W10 Ld6+ OC3',
+    'Ravenwing Darkshroud|110|1|Vehicle, Fly, Imperium, Ravenwing, Adeptus Astartes, Dark Angels|M14 T8 Sv3+ W10 Ld6+ OC3',
     'Nephilim Jetfighter|200|1|Vehicle, Aircraft, Fly, Imperium, Ravenwing, Adeptus Astartes, Dark Angels|M20 T8 Sv3+ W11 Ld6+ OC0',
     'Ravenwing Dark Talon|210|1|Vehicle, Aircraft, Fly, Imperium, Ravenwing, Adeptus Astartes, Dark Angels|M20 T8 Sv3+ W11 Ld6+ OC0'
   ];
@@ -121,7 +121,7 @@
   };
 
   var SZ = {
-    'Deathwing Terminator Squad': [[5, 190], [10, 380]],
+    'Deathwing Terminator Squad': [[5, 210], [10, 400]],
     'Inner Circle Companions': [[3, 90], [6, 180]],
     'Ravenwing Black Knights': [[3, 85], [6, 170]]
   };

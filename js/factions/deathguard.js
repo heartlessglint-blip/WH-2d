@@ -25,7 +25,7 @@
     // Epic Heroes
     'Typhus|90|1|Infantry, Character, Epic Hero, Terminator, Psyker|M5 T7 Sv2+ W6 Ld6+ OC1',
     'Mortarion|375|1|Monster, Character, Epic Hero, Daemon, Fly, Psyker|M10 T12 Sv2+ W16 Ld5+ OC5',
-    'Rotigus|280|1|Monster, Character, Epic Hero, Daemon, Psyker, Plague Legions|M7 T12 Sv5+ W22 Ld6+ OC5',
+    'Rotigus|270|1|Monster, Character, Epic Hero, Daemon, Psyker, Plague Legions|M7 T12 Sv5+ W22 Ld6+ OC5',
 
     // Characters
     'Lord of Contagion|110|1|Infantry, Character, Terminator|M5 T7 Sv2+ W6 Ld6+ OC1',
@@ -39,9 +39,9 @@
     'Noxious Blightbringer|50|1|Infantry, Character|M5 T6 Sv3+ W4 Ld6+ OC1',
     'Plague Surgeon|50|1|Infantry, Character|M5 T6 Sv3+ W4 Ld6+ OC1',
     'Tallyman|60|1|Infantry, Character|M5 T6 Sv3+ W4 Ld6+ OC1',
-    'Daemon Prince of Nurgle|185|1|Monster, Character, Daemon|M8 T12 Sv2+ W10 Ld6+ OC3',
+    'Daemon Prince of Nurgle|170|1|Monster, Character, Daemon|M8 T12 Sv2+ W10 Ld6+ OC3',
     'Daemon Prince of Nurgle with Wings|160|1|Monster, Character, Daemon, Fly|M12 T11 Sv2+ W10 Ld6+ OC3',
-    'Great Unclean One|265|1|Monster, Character, Daemon, Psyker, Plague Legions|M7 T12 Sv5+ W20 Ld6+ OC5',
+    'Great Unclean One|255|1|Monster, Character, Daemon, Psyker, Plague Legions|M7 T12 Sv5+ W20 Ld6+ OC5',
 
     // Battleline & Infantry
     'Plague Marines|90|5|Infantry, Battleline|M5 T6 Sv3+ W2 Ld6+ OC2',
@@ -52,25 +52,25 @@
 
     // Beasts & Daemon Engines
     'Chaos Spawn|80|2|Beast|M8 T7 Sv4+ W4 Ld7+ OC1',
-    'Myphitic Blight-haulers|95|1|Vehicle, Daemon|M10 T9 Sv3+ W10 Ld6+ OC3',
+    'Myphitic Blight-haulers|105|1|Vehicle, Daemon|M10 T9 Sv3+ W10 Ld6+ OC3',
     'Foetid Bloat-drone|110|1|Vehicle, Daemon, Fly|M10 T9 Sv3+ W10 Ld6+ OC3',
     'Foetid Bloat-drone with Heavy Blight Launcher|125|1|Vehicle, Daemon, Fly|M10 T9 Sv3+ W10 Ld6+ OC3',
     'Plagueburst Crawler|170|1|Vehicle, Daemon|M10 T10 Sv2+ W12 Ld6+ OC3',
 
     // Walkers, Tanks, Transports & Fortifications
     'Helbrute|105|1|Vehicle, Walker|M6 T9 Sv2+ W8 Ld6+ OC3',
-    'Defiler|330|1|Vehicle, Walker, Daemon|M8 T11 Sv3+ W18 Ld6+ OC5',
+    'Defiler|190|1|Vehicle, Walker, Daemon|M8 T11 Sv3+ W14 Ld6+ OC5',
     'Chaos Predator Annihilator|140|1|Vehicle|M10 T10 Sv3+ W11 Ld6+ OC3',
     'Chaos Predator Destructor|140|1|Vehicle|M10 T10 Sv3+ W11 Ld6+ OC3',
-    'Chaos Rhino|75|1|Vehicle, Transport|M12 T9 Sv3+ W10 Ld6+ OC2',
+    'Chaos Rhino|85|1|Vehicle, Transport|M12 T9 Sv3+ W10 Ld6+ OC2',
     'Chaos Land Raider|220|1|Vehicle, Transport|M10 T12 Sv2+ W16 Ld6+ OC5',
     'Miasmic Malignifier|105|1|Fortification|M0 T10 Sv3+ W12 Ld6+ OC0',
 
     // Plague Legions (Tallyband Summoners)
-    'Plaguebearers|115|10|Infantry, Battleline, Daemon, Plague Legions|M5 T5 Sv7+ W2 Ld7+ OC2',
+    'Plaguebearers|105|10|Infantry, Battleline, Daemon, Plague Legions|M5 T5 Sv7+ W2 Ld7+ OC2',
     'Beasts of Nurgle|70|1|Beast, Daemon, Plague Legions|M6 T9 Sv6+ W7 Ld7+ OC2',
     'Plague Drones|110|3|Mounted, Fly, Daemon, Plague Legions|M10 T8 Sv6+ W5 Ld7+ OC2',
-    'Nurglings|45|3|Swarm, Daemon, Plague Legions|M5 T3 Sv7+ W4 Ld8+ OC0'
+    'Nurglings|40|3|Swarm, Daemon, Plague Legions|M5 T3 Sv7+ W4 Ld8+ OC0'
   ].join('\n');
 
   var WEAPONS = [
@@ -338,10 +338,11 @@
     'Plague Marines': [[5, 90], [7, 125], [10, 175]],
     'Blightlord Terminators': [[3, 115], [5, 185], [10, 370]],
     'Deathshroud Terminators': [[3, 150], [6, 305]],
-    'Myphitic Blight-haulers': [[1, 95], [2, 190]],
+    'Myphitic Blight-haulers': [[1, 105], [2, 210]],
     'Beasts of Nurgle': [[1, 70], [2, 140]],
     'Plague Drones': [[3, 110], [6, 220]],
-    'Nurglings': [[3, 45], [6, 90]]
+    'Nurglings': [[3, 40], [6, 80]],
+    'Poxwalkers': [[10, 65], [20, 140]]
   };
 
   var ALT = {

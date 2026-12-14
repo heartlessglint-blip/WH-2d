@@ -129,7 +129,7 @@
     'Peerless Bladesmen': 'Virtuosos of Violence: When an Emperor\u2019s Children unit makes a Charge move, its melee weapons gain [Sustained Hits 1] (or [Lethal Hits] vs Toughness 8+ targets).',
     'Mercurial Host': 'Quicksilver Grace: You can re-roll Advance rolls made for Emperor\u2019s Children units.',
     'Rapid Evisceration': 'Mechanised Murder: Emperor\u2019s Children Transports and units disembarking from a Transport this turn re-roll Hit rolls of 1 and Wound rolls of 1.',
-    'Court of the Phoenician': 'Sensational Performance: Charging Emperor\u2019s Children units add +1 Strength and improve AP by 1 on melee attacks.',
+    'Court of the Phoenician': 'Sensational Performance (+ Catalytic Stimulus D6" reactive surge, v1.4): Charging Emperor\u2019s Children units add +1 Strength and improve AP by 1 on melee attacks.',
     'Spectacle of Slaughter': 'Entitled to Victory: Friendly Flawless Blades units gain Fights First.',
     'Frenzied Host': 'Frantic Focus: Friendly Emperor\u2019s Children Battleline units add +1 Strength to attacks in a turn in which they Advanced or Fell Back.',
     'Elegant Brutes': 'Eager to Kill: Friendly Emperor\u2019s Children Terminator units add +1 to Charge rolls on the turn they arrive from Reserves.',
@@ -518,7 +518,7 @@
       'Sorcerer': { cost: 60, stats: 'M7 T5 Sv3+ W4 Ld6+ OC1' },
       'Chaos Terminators': { cost: 170, stats: 'M6 T6 Sv2+ W3 Ld6+ OC1' },
       'Chaos Spawn': { cost: 80, stats: 'M10 T5 Sv4+ W4 Ld7+ OC1' },
-      'Chaos Rhino': { cost: 80 },
+      'Chaos Rhino': { cost: 85 },
       'Defiler': { cost: 180 },
       'Heldrake': { cost: 195 }
     }

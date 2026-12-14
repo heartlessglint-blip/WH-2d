@@ -76,11 +76,42 @@
     }, 0);
   }
 
+  function isSideDpOk(side, cfg) {
+    if (!side || !(side.dets || []).length) return false;
+    if (WH.enhancements && WH.enhancements.isDetachmentSelectionLegal) {
+      return WH.enhancements.isDetachmentSelectionLegal(side.dets, cfg.points, cfg.dp);
+    }
+    return dpOf(side) <= cfg.dp;
+  }
+
+  function sideEnhIssue(side, cfg) {
+    if (!side || !WH.enhancements) return '';
+    var F = WH.factions || {}, fac = F[side.f];
+    if (!fac) return '';
+    var seen = new Set(), capCnt = 0, lim = WH.enhancements.maxEnhancementsForPoints(cfg.points);
+    var badMsg = '';
+    (side.squads || []).forEach(function (q) {
+      if (!q.enh || badMsg) return;
+      var u = fac.units[q.uIdx];
+      var enh = WH.enhancements.getEnhancement(q.enh);
+      if (!enh || !WH.enhancements.canUnitTakeEnhancement(fac, u, enh, side.dets || [])) {
+        badMsg = 'invalid Enhancement on ' + (u ? u.name : 'unit');
+        return;
+      }
+      if (seen.has(enh.id)) { badMsg = 'duplicate Enhancement ' + enh.name; return; }
+      seen.add(enh.id);
+      if (!enh.exemptFromCap) capCnt += 1;
+    });
+    if (badMsg) return badMsg;
+    if (capCnt > lim) return 'over Enhancement cap (' + capCnt + '/' + lim + ')';
+    return '';
+  }
+
   function armyOk(arm, cfg, p) {
     var t = ptsOf(arm, p);
     var side = arm && arm[p];
     var secOk = !side || side.secMode !== 'fixed' || (Array.isArray(side.fixedSecs) && side.fixedSecs.length === 2);
-    return !!(side && t > 0 && t <= cfg.points && (side.dets || []).length >= 1 && dpOf(side) <= cfg.dp && secOk);
+    return !!(side && t > 0 && t <= cfg.points && isSideDpOk(side, cfg) && !sideEnhIssue(side, cfg) && secOk);
   }
 
   function getFactionAIEntries(factionId) {
@@ -737,7 +768,7 @@
     { id: 'fortifications', label: 'Fortifications' }
   ];
 
-  var CORE_CHAFF_RE = /^(Gretchin|Death Guard Cultists|Poxwalkers|Nurglings|Prosecutors|Witchseekers)$/;
+  var CORE_CHAFF_RE = /^(Gretchin|Death Guard Cultists|Cultist Mob|Traitor Guardsmen Squad|Fellgor Beastmen|Jakhals|Goremongers|Tzaangors|Poxwalkers|Nurglings|Prosecutors|Witchseekers|Vigilators|Scout Squad|Ratlings|Fenrisian Wolves|Canoptek Scarab Swarms|Ripper Swarms|Neurogaunts|Kroot Hounds|Rangers|Mandrakes)$/;
 
   function isArtilleryDatasheet(u, fac) {
     if (!u) return false;
@@ -949,8 +980,8 @@
       return x.u.name + (x.c > 1 ? ' #' + (x.k + 1) : '') + szSuffix;
     };
     var att = a.att || {};
-    var allowedFor = function (ldrU) {
-      if (roster().getAllowedBodyguardNames) return roster().getAllowedBodyguardNames(fac, ldrU);
+    var allowedFor = function (ldrU, ldrSq) {
+      if (roster().getAllowedBodyguardNames) return roster().getAllowedBodyguardNames(fac, ldrU, ldrSq);
       if (Object.prototype.hasOwnProperty.call(EPIC, ldrU.name)) return Array.isArray(EPIC[ldrU.name]) ? EPIC[ldrU.name] : [];
       if (/Infantry/i.test(ldrU.kw || '') && !/Epic Hero/i.test(ldrU.kw || '')) {
         return U.filter(function (u) { return /Infantry/i.test(u.kw || '') && !/Character/i.test(u.kw || ''); }).map(function (u) { return u.name; });
@@ -974,7 +1005,7 @@
     return html`<div>
       <h3>Leader attachments</h3>
       ${ls.map(function (l) {
-        var allowed = allowedFor(l.u);
+        var allowed = allowedFor(l.u, l.q);
         if (!allowed.length) return html`<div key=${l.key}>${nm(l)}: (cannot attach to a unit)</div>`;
         var validBodyguards = cp.filter(function (b) {
           return b.key !== l.key && allowed.indexOf(b.u.name) >= 0 && (att[l.key] === b.key || attachedVals.indexOf(b.key) < 0);
@@ -1018,7 +1049,15 @@
     return html`<div className="sqc" key=${q.uid}>
       <div className="row">
         <b>${u.name}${ks.length > 1 ? ' #' + (ks.indexOf(q) + 1) : ''}</b>
-        <button onClick=${function () { if (actions.delSq) actions.delSq(p, q.uid); }}>Remove</button>
+        <span style=${{ display: 'inline-flex', gap: '4px', alignItems: 'center' }}>
+          ${/\bCharacter\b/i.test(u.kw || '') ? html`<button
+            className=${a.warlordUid === q.uid ? 'go' : ''}
+            title="Designate Warlord (Strategic Commander Warlords generate +1 CP at the start of each Battle Round while alive)"
+            onClick=${function () {
+              if (actions.upd) actions.upd(p, function (x) { return Object.assign({}, x, { warlordUid: q.uid }); });
+            }}>${a.warlordUid === q.uid ? '★ Warlord' : 'Set Warlord'}</button>` : null}
+          <button onClick=${function () { if (actions.delSq) actions.delSq(p, q.uid); }}>Remove</button>
+        </span>
       </div>
       <div className="sans" style=${{ margin: '4px 0' }}>
         ${mm > 1
@@ -1029,8 +1068,42 @@
                 }}>${SZ[u.name] ? sqN(u, m) + ' models' : m + 'x'}</button>`;
             })
           : html`<small className="mute">1x only</small>`}
-        <b> ${SZ[u.name] ? '' : q.mult + 'x = '}${n} model${n > 1 ? 's' : ''}, ${sqC(u, q.mult)} pts</b>
+        <b> ${SZ[u.name] ? '' : q.mult + 'x = '}${n} model${n > 1 ? 's' : ''}, ${sqC(u, q.mult) + ((q.enh && WH.enhancements && WH.enhancements.getEnhancement(q.enh)) ? WH.enhancements.getEnhancement(q.enh).cost : 0)} pts${q.enh && WH.enhancements && WH.enhancements.getEnhancement(q.enh) ? ' (incl. +' + WH.enhancements.getEnhancement(q.enh).cost + ' pt Enhancement)' : ''}</b>
       </div>
+      ${(function () {
+        var ENH = WH.enhancements;
+        if (!ENH) return null;
+        var isEligChar = /\bCharacter\b/i.test(u.kw || '') && !/\bEpic Hero\b/i.test(u.kw || '');
+        var eligList = ENH.listEligibleEnhancementsForUnit(fac, u, a.dets || []);
+        if (!isEligChar && !eligList.length && !q.enh) return null;
+        var curEnh = q.enh ? ENH.getEnhancement(q.enh) : null;
+        var maxCap = ENH.maxEnhancementsForPoints((actions.getCfgPoints && actions.getCfgPoints()) || 1000);
+        var usedCap = ENH.countCapUsedEnhancements(a.squads || []);
+        var takenIds = new Set((a.squads || []).filter(function (z) { return z.uid !== q.uid && z.enh; }).map(function (z) { return z.enh; }));
+        var capFullForNew = (!curEnh || curEnh.exemptFromCap) && usedCap >= maxCap;
+        return html`<div className="cust" style=${{ marginTop: '4px', borderTop: '1px dashed var(--line)', paddingTop: '4px' }}>
+          <label>
+            <span style=${{ fontWeight: 700 }}>✦ Enhancement</span> <small className="mute">(${usedCap}/${maxCap} army slots)</small>
+            <select value=${q.enh || ''} disabled=${!eligList.length && !q.enh}
+              onChange=${function (e) {
+                var val = e.target.value || null;
+                if (actions.setSq) actions.setSq(p, q.uid, function (z) { return Object.assign({}, z, { enh: val }); });
+              }}>
+              <option value="">${eligList.length ? '(no Enhancement)' : '(select a Detachment with eligible Enhancements)'}</option>
+              ${eligList.map(function (enh) {
+                var dup = takenIds.has(enh.id);
+                var blockedByCap = !enh.exemptFromCap && capFullForNew && q.enh !== enh.id;
+                return html`<option key=${enh.id} value=${enh.id} disabled=${dup || blockedByCap}>
+                  ${enh.name} (+${enh.cost} pts · ${enh.det}${enh.exemptFromCap ? ' · FREE SLOT' : ''})${dup ? ' [already taken]' : (blockedByCap ? ' [cap full]' : '')}
+                </option>`;
+              })}
+            </select>
+          </label>
+          ${curEnh ? html`<small className="ok" style=${{ display: 'block', marginTop: '2px' }}>
+            <b>${curEnh.name} (+${curEnh.cost} pts${curEnh.exemptFromCap ? ', exempt from cap' : ''}):</b> ${curEnh.desc}
+          </small>` : null}
+        </div>`;
+      })()}
       ${A.sq || A.md ? html`<div className="cust">
         ${A.sq ? html`<div>
           <label>Whole-Squad weapons
@@ -1212,18 +1285,31 @@
         }) : null}
       </div>` : null}
 
-      <h3>Detachments (${dpOf(a)}/${cfg.dp} DP)</h3>
+      <h3>Detachments (${dpOf(a)}/${cfg.dp} DP${cfg.points === 1000 && cfg.dp === 2 ? ' · or 1 solo 3-DP Detachment' : ''})</h3>
       ${(fac.dets || []).map(function (d) {
-        return html`<label key=${d} ...${hvProps(actions, { t: 'det', d: d, f: effF })}>
-          <input type="checkbox" checked=${(a.dets || []).indexOf(d) >= 0} onChange=${function () {
+        var checked = (a.dets || []).indexOf(d) >= 0;
+        var dTag = WH.enhancements && WH.enhancements.detTagOf ? WH.enhancements.detTagOf(d) : null;
+        var tagConflict = !checked && dTag && WH.enhancements && WH.enhancements.getDetachmentTagConflict
+          ? WH.enhancements.getDetachmentTagConflict((a.dets || []).concat([d]))
+          : '';
+        return html`<label key=${d} title=${tagConflict || undefined}
+          style=${tagConflict ? { opacity: 0.55 } : undefined}
+          ...${hvProps(actions, { t: 'det', d: d, f: effF })}>
+          <input type="checkbox" checked=${checked} disabled=${!!tagConflict} onChange=${function () {
             if (actions.upd) {
               actions.upd(p, function (x) {
                 var cur = x.dets || [];
                 var next = cur.indexOf(d) >= 0 ? cur.filter(function (y) { return y !== d; }) : cur.concat([d]);
-                return Object.assign({}, x, { dets: next, autoBuilt: false });
+                var nextSquads = (x.squads || []).map(function (sq) {
+                  if (!sq.enh || !WH.enhancements) return sq;
+                  var eObj = WH.enhancements.getEnhancement(sq.enh);
+                  var uObj = fac.units[sq.uIdx];
+                  return (eObj && WH.enhancements.canUnitTakeEnhancement(fac, uObj, eObj, next)) ? sq : Object.assign({}, sq, { enh: null });
+                });
+                return Object.assign({}, x, { dets: next, squads: nextSquads, autoBuilt: false });
               });
             }
-          }}/> ${d} (${DPC[d] != null ? DPC[d] : 1} DP)
+          }}/> ${d} (${DPC[d] != null ? DPC[d] : 1} DP)${dTag ? html` <small className="mute">[${dTag}]</small>` : null}
         </label>`;
       })}
 
@@ -1283,16 +1369,20 @@
       ${renderGroupedSquads(p, arm, fac, actions)}
 
       ${leadUI(p, arm, actions)}
-      <h3 className=${t > cfg.points || dpOf(a) > cfg.dp ? 'bad' : valid ? 'ok' : ''}>
+      <h3 className=${t > cfg.points || !isSideDpOk(a, cfg) || sideEnhIssue(a, cfg) ? 'bad' : valid ? 'ok' : ''}>
         ${t} / ${cfg.points} pts ${valid
-          ? '\u2013 valid'
+          ? (dpOf(a) === 3 && cfg.dp === 2 ? '\u2013 valid (1000pt Solo 3-DP Detachment)' : '\u2013 valid')
           : t > cfg.points
             ? '\u2013 over the points limit'
-            : dpOf(a) > cfg.dp
-              ? '\u2013 over the DP limit (' + dpOf(a) + '/' + cfg.dp + ' DP)'
-              : a.secMode === 'fixed' && (!Array.isArray(a.fixedSecs) || a.fixedSecs.length !== 2)
-                ? '\u2013 select exactly 2 Fixed Secondary Missions'
-                : '\u2013 needs units and at least 1 detachment (max ' + cfg.dp + ' DP)'}
+            : (WH.enhancements && WH.enhancements.getDetachmentTagConflict && WH.enhancements.getDetachmentTagConflict(a.dets || []))
+              ? ('\u2013 ' + WH.enhancements.getDetachmentTagConflict(a.dets || []))
+              : !isSideDpOk(a, cfg)
+                ? ((a.dets || []).length ? ('\u2013 over the DP limit (' + dpOf(a) + '/' + cfg.dp + ' DP; 3-DP must run solo at 1000 pts)') : ('\u2013 select at least 1 Detachment'))
+                : sideEnhIssue(a, cfg)
+                  ? ('\u2013 ' + sideEnhIssue(a, cfg))
+                  : a.secMode === 'fixed' && (!Array.isArray(a.fixedSecs) || a.fixedSecs.length !== 2)
+                    ? '\u2013 select exactly 2 Fixed Secondary Missions'
+                    : '\u2013 needs at least 1 unit'}
       </h3>
     </div>`;
   }
@@ -1527,29 +1617,79 @@
     var u = unpack(params);
     var state = u.state, ctx = u.ctx, actions = u.actions;
     var units = ctx.units || state.units || [];
-    var lq = state.lq || {}, ai = !!state.ai;
+    var cfg = state.cfg || (ctx && ctx.cfg) || { points: 1000 };
+    var arm = ctx.arm || state.arm || [{}, {}];
+    var lq = state.lq || {}, rq = state.rq || {}, ai = !!state.ai;
     var CAP = (WH.data && WH.data.CAP) || {};
-    var loadCtx = Object.assign({}, ctx, { arm: ctx.arm || state.arm || [] });
+    var R0 = WH.rules || {};
+    var loadCtx = Object.assign({}, ctx, { arm: arm });
+    var resCap = Math.floor((+cfg.points || 1000) * 0.50);
 
     var slotsOf = function (c, t) {
-      var R0 = WH.rules || {};
       return R0.transportSlots11e ? R0.transportSlots11e(c, t, loadCtx) : (c.models || []).length;
     };
     var used = function (t) {
       return units.filter(function (c) { return lq[c.id] === t.id; }).reduce(function (s, c) { return s + slotsOf(c, t); }, 0);
     };
+    var cargoPtsOf = function (tId) {
+      return units.filter(function (c) { return lq[c.id] === tId; }).reduce(function (s, c) { return s + (c.cost || 0); }, 0);
+    };
+    var resPtsOfSide = function (pIdx) {
+      return units.reduce(function (sum, x) {
+        if (x.p !== pIdx) return sum;
+        var isAir = /Aircraft/i.test(x.kw || '') || x.status === 'reserves';
+        var inTr = !!lq[x.id];
+        if (inTr) {
+          var trId = lq[x.id];
+          if (rq[trId]) return sum + (x.cost || 0);
+          return sum;
+        }
+        return (isAir || rq[x.id]) ? sum + (x.cost || 0) : sum;
+      }, 0);
+    };
 
-    var tog = function (unit, t) {
+    var togTransport = function (unit, t) {
       if (!actions.setLq || (!canUnitEmbark(unit, t, loadCtx) && lq[unit.id] !== t.id)) return;
+      var embarking = lq[unit.id] !== t.id;
+      if (embarking && rq[t.id] && resPtsOfSide(unit.p) - (rq[unit.id] ? unit.cost : 0) + unit.cost > resCap) {
+        if (actions.setMsg) actions.setMsg('Cannot embark into a Reserved Transport: total Strategic Reserves would exceed ' + resCap + ' pts (50%).');
+        return;
+      }
       actions.setLq(function (q) {
         var n = Object.assign({}, q || {});
         if (n[unit.id] === t.id) delete n[unit.id];
         else n[unit.id] = t.id;
         return n;
       });
+      if (embarking && rq[unit.id] && actions.setRq) {
+        actions.setRq(function (r0) {
+          var nr = Object.assign({}, r0 || {});
+          delete nr[unit.id];
+          return nr;
+        });
+      }
     };
 
-    var filterLqByPlayer = function (src, keepP) {
+    var togReserve = function (unit, modeVal) {
+      if (!actions.setRq || /Aircraft|Fortification/i.test(unit.kw || '') || lq[unit.id]) return;
+      var curOn = !!rq[unit.id];
+      if (!curOn) {
+        var addCost = (unit.cost || 0) + cargoPtsOf(unit.id);
+        var usedNow = resPtsOfSide(unit.p);
+        if (usedNow + addCost > resCap) {
+          if (actions.setMsg) actions.setMsg('Strategic Reserves limit (20.01): max 50% (' + resCap + ' pts). Adding ' + unit.label + ' (' + addCost + ' pts) would exceed cap.');
+          return;
+        }
+      }
+      actions.setRq(function (r0) {
+        var nr = Object.assign({}, r0 || {});
+        if (curOn) delete nr[unit.id];
+        else nr[unit.id] = modeVal || true;
+        return nr;
+      });
+    };
+
+    var filterMapByPlayer = function (src, keepP) {
       var out = {};
       Object.entries(src || {}).forEach(function (pair) {
         var found = units.find(function (x) { return x.id === pair[0]; });
@@ -1559,62 +1699,113 @@
     };
 
     var clearMine = function () {
-      if (!actions.setLq) return;
-      actions.setLq(ai ? filterLqByPlayer(lq, 1) : {});
+      if (actions.setLq) actions.setLq(ai ? filterMapByPlayer(lq, 1) : {});
+      if (actions.setRq) {
+        var keepRq = ai ? filterMapByPlayer(rq, 1) : {};
+        units.forEach(function (x) { if (/Aircraft/i.test(x.kw || '')) keepRq[x.id] = true; });
+        actions.setRq(keepRq);
+      }
     };
 
-    var runAiAssign = function () {
-      if (!actions.setLq) return;
-      var assignFn = actions.aiAssign || (WH.ai && WH.ai.aiAssign);
-      if (typeof assignFn !== 'function') return;
-      var aiMap = assignFn(ctx) || {};
-      actions.setLq(function (q) { return Object.assign(filterLqByPlayer(q, 0), aiMap); });
+    var runAiFormations = function () {
+      if (actions.aiDeclareFormations) actions.aiDeclareFormations();
     };
 
     var side = function (p) {
-      var ts = units.filter(function (t) { return t.p === p && /Transport/.test(t.kw || '') && t.status === 'pending'; });
-      var us = units.filter(function (x) { return x.p === p && /Infantry/.test(x.kw || '') && !/Mounted/.test(x.kw || '') && x.status === 'pending'; });
+      var ts = units.filter(function (t) { return t.p === p && /Transport/.test(t.kw || '') && !/Aircraft/i.test(t.kw || ''); });
+      var us = units.filter(function (x) { return x.p === p && /Infantry/.test(x.kw || '') && !/Mounted/.test(x.kw || ''); });
+      var allSide = units.filter(function (x) { return x.p === p; });
       var lk = ai && p === 1;
+      var usedResPts = resPtsOfSide(p);
+      var isUm = arm[p] && arm[p].f === 'ultramarines';
+      var umMasters = isUm ? allSide.filter(function (u0) { return u0.name === 'Uriel Ventris' || u0.ldr === 'Uriel Ventris' || u0.name === 'Marneus Calgar' || u0.ldr === 'Marneus Calgar'; }).length : 0;
+      var umUsed = isUm ? allSide.filter(function (u0) { return rq[u0.id] === 'um_ds'; }).length : 0;
 
       return html`<div className="panel" key=${p}>
-        <h2>${tag(p)} ${lk ? '(AI has chosen)' : ''}</h2>
-        ${ts.length
-          ? ts.map(function (t) {
-              var cap = CAP[t.name] || 0;
-              return html`<div key=${t.id} className="step" ...${hvProps(actions, { t: 'unit', id: t.id }, 1)}>
-                <b>${t.label}</b> <small className="mute">${used(t)} / ${cap} capacity used</small>
-                ${us.map(function (unit) {
-                  var here = lq[unit.id] === t.id;
-                  var other = !!lq[unit.id] && !here;
-                  var incompat = !canUnitEmbark(unit, t, loadCtx);
-                  var uSlots = slotsOf(unit, t);
-                  var mCnt = (unit.models || []).length;
-                  var over = !here && used(t) + uSlots > cap;
-                  var slotNote = uSlots !== mCnt ? (' (' + uSlots + ' slots)') : '';
-                  var note = other ? ', assigned to another Transport' : incompat ? ', cannot embark in this Transport' : over ? ', does not fit' : '';
-                  return html`<label key=${unit.id}>
-                    <input type="checkbox" checked=${here} disabled=${lk || other || incompat || over}
-                      onChange=${function () { tog(unit, t); }}/>
-                    ${' '}${unit.label}
-                    <small className="mute"> ${mCnt} model${mCnt > 1 ? 's' : ''}${slotNote}${note}</small>
-                  </label>`;
-                })}
-              </div>`;
-            })
-          : html`<p className="mute">No Transports in this army.</p>`}
+        <h2>${tag(p)} ${lk ? '(AI Declared Formations)' : ''}</h2>
+
+        <div className="step" style=${{ borderLeft: '3px solid ' + (usedResPts > resCap ? 'var(--bad)' : 'var(--ok)'), marginBottom: '10px' }}>
+          <div className="row">
+            <b>1. Strategic Reserves &amp; Deep Strike (20.01)</b>
+            <b className=${usedResPts > resCap ? 'bad' : 'ok'}>${usedResPts} / ${resCap} pts (50% max)</b>
+          </div>
+          <small className="mute" style=${{ display: 'block', marginBottom: '6px' }}>
+            Declare all Reserves BEFORE Deployment begins. Aircraft must start in Reserves; Fortifications cannot enter Reserves.
+          </small>
+          ${allSide.map(function (unit) {
+            var isAir = /Aircraft/i.test(unit.kw || '') || unit.status === 'reserves';
+            var isFort = /Fortification/i.test(unit.kw || '');
+            var inTrId = lq[unit.id];
+            var inTr = inTrId ? units.find(function (z) { return z.id === inTrId; }) : null;
+            var cargoCost = cargoPtsOf(unit.id);
+            var totUnitPts = (unit.cost || 0) + cargoCost;
+            var checked = !!(isAir || (inTr ? rq[inTr.id] : rq[unit.id]));
+            var hasDS = !!(R0.hasDeepStrike11e && R0.hasDeepStrike11e(unit, loadCtx)) || rq[unit.id] === 'um_ds';
+            var overCap = !checked && !inTr && (usedResPts + totUnitPts > resCap);
+            var canGrantUmDs = isUm && !hasDS && /Infantry/i.test(unit.kw || '') && !inTr && umMasters > umUsed && !overCap && !lk;
+            return html`<div key=${'res_' + unit.id} style=${{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px', padding: '2px 0' }}
+              ...${hvProps(actions, { t: 'unit', id: unit.id }, 1)}>
+              <label style=${{ margin: 0, flex: 1 }}>
+                <input type="checkbox" checked=${checked}
+                  disabled=${lk || isAir || isFort || !!inTr || overCap}
+                  onChange=${function () { togReserve(unit, true); }}/>
+                ${' '}<b>${unit.label}</b>
+                <small className="mute">
+                  ${' '} (${totUnitPts} pts${cargoCost ? ' incl. cargo' : ''})
+                  ${isAir ? ' \u00b7 [Aircraft \u2014 Mandatory Reserves]' : ''}
+                  ${isFort ? ' \u00b7 [Fortification \u2014 Cannot Reserve]' : ''}
+                  ${hasDS ? ' \u00b7 [Deep Strike]' : ''}
+                  ${inTr ? (' \u00b7 Embarked in ' + inTr.label) : ''}
+                  ${overCap ? ' \u00b7 exceeds 50% cap' : ''}
+                </small>
+              </label>
+              ${canGrantUmDs && !checked ? html`<button style=${{ fontSize: '11px', padding: '1px 6px' }}
+                onClick=${function () { togReserve(unit, 'um_ds'); }}>Master of Fleet (Deep Strike)</button>` : null}
+            </div>`;
+          })}
+        </div>
+
+        <div className="step">
+          <b>2. Transport Embarkations (18.01)</b>
+          ${ts.length
+            ? ts.map(function (t) {
+                var cap = CAP[t.name] || 0;
+                return html`<div key=${t.id} style=${{ marginTop: '6px', paddingTop: '6px', borderTop: '1px solid var(--line)' }}
+                  ...${hvProps(actions, { t: 'unit', id: t.id }, 1)}>
+                  <b>${t.label}</b> <small className="mute">(${used(t)} / ${cap} capacity used${rq[t.id] ? ' \u00b7 In Strategic Reserves' : ''})</small>
+                  ${us.map(function (unit) {
+                    var here = lq[unit.id] === t.id;
+                    var other = !!lq[unit.id] && !here;
+                    var incompat = !canUnitEmbark(unit, t, loadCtx);
+                    var uSlots = slotsOf(unit, t);
+                    var mCnt = (unit.models || []).length;
+                    var over = !here && used(t) + uSlots > cap;
+                    var slotNote = uSlots !== mCnt ? (' (' + uSlots + ' slots)') : '';
+                    var note = other ? ', in another Transport' : incompat ? ', incompatible' : over ? ', full' : '';
+                    return html`<label key=${unit.id}>
+                      <input type="checkbox" checked=${here} disabled=${lk || other || incompat || over}
+                        onChange=${function () { togTransport(unit, t); }}/>
+                      ${' '}${unit.label}
+                      <small className="mute"> ${mCnt} model${mCnt > 1 ? 's' : ''}${slotNote}${note}</small>
+                    </label>`;
+                  })}
+                </div>`;
+              })
+            : html`<p className="mute" style=${{ margin: '4px 0 0' }}>No Transports in this army.</p>`}
+        </div>
       </div>`;
     };
 
     return html`<div>
-      ${renderHeader(html`1 Setup \u203a 2 Map Builder \u203a 3 Deployment Roll-off \u203a <b>4 Load Transports</b> \u203a 5 Deployment`, state, actions)}
+      ${renderHeader(html`1 Setup \u203a 2 Map Builder \u203a 3 Deployment Roll-off \u203a <b>4 Declare Battle Formations</b> \u203a 5 Deployment`, state, actions)}
       ${renderGlobalModals(params, true)}
       <div className="wrap" style=${{ gridTemplateColumns: '1fr' }}>
         <div className="panel">
-          <h2>Load Transports</h2>
-          <p>Choose which Infantry units start the battle inside each Transport. Embarked units are removed from the board and deploy when the Transport does. Units you leave out are deployed on the table as normal. Hover a name to see its datasheet.</p>
+          <h2>Step 4: Declare Battle Formations (18.01 &amp; 20.01)</h2>
+          <p>Before deploying any models, both commanders declare which units start in <b>Strategic Reserves / Deep Strike</b> (up to 50% of the battle points limit) and which Infantry squads start embarked inside <b>Transports</b>.</p>
           <div className="btns">
             <button onClick=${clearMine}>Clear my choices</button>
-            ${ai ? html`<button onClick=${runAiAssign}>Re-run AI transport loading</button>` : null}
+            ${ai ? html`<button onClick=${runAiFormations}>Re-run AI Battle Formations</button>` : null}
           </div>
         </div>
         <div className="two">
@@ -1623,7 +1814,7 @@
         </div>
         <div>
           <button className="go" onClick=${function () { if (actions.confirmLoad) actions.confirmLoad(); }}>
-            Confirm loading and begin deployment
+            Confirm Battle Formations &amp; Begin Deployment
           </button>
         </div>
       </div>

@@ -11,14 +11,14 @@
 
   var UNITS = [
     // Dedicated Transports
-    'Impulsor|80|1|Vehicle, Transport, Dedicated Transport|M12 T9 Sv3+ W11 Ld6+ OC2',
+    'Impulsor|90|1|Vehicle, Transport, Dedicated Transport|M12 T9 Sv3+ W11 Ld6+ OC2',
     'Rhino|75|1|Vehicle, Transport, Dedicated Transport, Smoke|M12 T9 Sv3+ W10 Ld6+ OC2',
     'Razorback|95|1|Vehicle, Transport, Dedicated Transport, Smoke|M12 T9 Sv3+ W10 Ld6+ OC2',
     'Drop Pod|70|1|Vehicle, Transport, Dedicated Transport|M0 T7 Sv3+ W8 Ld6+ OC2',
 
     // Heavy Transports & Assault Tanks
-    'Repulsor|180|1|Vehicle, Transport, Smoke|M10 T12 Sv3+ W16 Ld6+ OC5',
-    'Repulsor Executioner|220|1|Vehicle, Transport, Smoke|M10 T12 Sv3+ W16 Ld6+ OC5',
+    'Repulsor|200|1|Vehicle, Transport, Smoke|M10 T12 Sv3+ W16 Ld6+ OC5',
+    'Repulsor Executioner|270|1|Vehicle, Transport, Smoke|M10 T12 Sv3+ W16 Ld6+ OC5',
     'Land Raider|240|1|Vehicle, Transport, Smoke|M10 T12 Sv2+ W16 Ld6+ OC5',
     'Land Raider Crusader|220|1|Vehicle, Transport, Smoke, Grenades|M12 T12 Sv2+ W16 Ld6+ OC5',
     'Land Raider Redeemer|270|1|Vehicle, Transport, Smoke, Grenades|M12 T12 Sv2+ W16 Ld6+ OC5',

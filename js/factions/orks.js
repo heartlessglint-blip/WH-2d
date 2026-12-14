@@ -1033,8 +1033,9 @@
 
       if (tOrk) {
         if (sh && /^(Boss Snikrot|Kommandos)$/.test(t.name)) {
-          S.hm -= 1;
-          S.ch.push(['bad', 'Stealth (' + t.name + '): incoming ranged attacks suffer -1 to Hit.']);
+          S.hasStealth = true;
+          if (!S.cannotHaveCover) S.cv = 1;
+          S.ch.push(['bad', 'Stealth (' + t.name + '): Benefit of Cover (-1 BS) vs ranged attacks.']);
         }
         if (sh && U.hasUnitOrLeader(t, 'Big Mek in Mega Armour') && S.inv > 4) {
           S.inv = 4;

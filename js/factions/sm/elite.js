@@ -10,8 +10,8 @@
   }
 
   var UNITS = [
-    'Terminator Squad|175|5|Infantry, Terminator|M5 T5 Sv2+ W3 Ld6+ OC1',
-    'Terminator Assault Squad|180|5|Infantry, Terminator|M5 T5 Sv2+ W3 Ld6+ OC1',
+    'Terminator Squad|195|5|Infantry, Terminator|M5 T5 Sv2+ W3 Ld6+ OC1',
+    'Terminator Assault Squad|200|5|Infantry, Terminator|M5 T5 Sv2+ W3 Ld6+ OC1',
     'Bladeguard Veteran Squad|90|3|Infantry, Grenades, Tacticus|M6 T5 Sv3+ W3 Ld6+ OC1',
     'Sternguard Veteran Squad|100|5|Infantry, Grenades, Tacticus|M6 T5 Sv3+ W2 Ld6+ OC1',
     'Vanguard Veteran Squad with Jump Packs|110|5|Infantry, Jump Pack, Fly, Grenades, Tacticus|M12 T5 Sv3+ W2 Ld6+ OC1',
@@ -77,8 +77,8 @@
   };
 
   var SZ = {
-    'Terminator Squad': [[5, 175], [10, 350]],
-    'Terminator Assault Squad': [[5, 180], [10, 360]],
+    'Terminator Squad': [[5, 195], [10, 390]],
+    'Terminator Assault Squad': [[5, 200], [10, 400]],
     'Bladeguard Veteran Squad': [[3, 90], [6, 180]],
     'Sternguard Veteran Squad': [[5, 100], [10, 200]],
     'Vanguard Veteran Squad with Jump Packs': [[5, 110], [10, 220]],

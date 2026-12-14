@@ -43,7 +43,7 @@
     // Characters
     'Chaos Lord|90|1|Infantry, Character, Grenades, Chaos, Heretic Astartes|M6 T4 Sv3+ W5 Ld6+ OC1',
     'Chaos Lord in Terminator Armour|95|1|Infantry, Character, Terminator, Chaos, Heretic Astartes|M5 T5 Sv2+ W6 Ld6+ OC1',
-    'Chaos Lord with Jump Pack|90|1|Infantry, Character, Fly, Jump Pack, Grenades, Chaos, Heretic Astartes|M12 T4 Sv3+ W5 Ld6+ OC1',
+    'Chaos Lord with Jump Pack|75|1|Infantry, Character, Fly, Jump Pack, Grenades, Chaos, Heretic Astartes|M12 T4 Sv3+ W5 Ld6+ OC1',
     'Warpsmith|70|1|Infantry, Character, Grenades, Chaos, Heretic Astartes|M6 T4 Sv2+ W4 Ld6+ OC1',
     'Master of Possession|70|1|Infantry, Character, Psyker, Chaos, Heretic Astartes|M8 T4 Sv3+ W4 Ld6+ OC1',
     'Dark Apostle|75|3|Infantry, Character, Grenades, Chaos, Heretic Astartes|M6 T4 Sv3+ W4 W1 W1 Ld5+ OC1',
@@ -57,7 +57,7 @@
     'Fellgor Beastmen|85|10|Infantry, Grenades, Chaos, Damned, Heretic Astartes|M6 T4 Sv5+ W1 Ld7+ OC1',
     'Nemesis Claw|110|5|Infantry, Grenades, Smoke, Chaos, Heretic Astartes|M6 T4 Sv3+ W2 Ld6+ OC1',
     'Havocs|125|5|Infantry, Chaos, Heretic Astartes|M5 T5 Sv3+ W2 Ld6+ OC1',
-    'Obliterators|160|2|Infantry, Daemon, Chaos, Heretic Astartes|M4 T7 Sv2+ W5 Ld6+ OC2',
+    'Obliterators|150|2|Infantry, Daemon, Chaos, Heretic Astartes|M4 T7 Sv2+ W5 Ld6+ OC2',
 
     // Daemon Engines, Super-Heavies & Fortifications
     'Venomcrawler|120|1|Vehicle, Walker, Daemon, Chaos, Heretic Astartes|M12 T9 Sv3+ W9 Ld6+ OC3',

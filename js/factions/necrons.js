@@ -760,8 +760,9 @@
           S.ch.push(['bad', 'Timesplinter Mantle (Chronomancer): -1 to incoming Hit rolls.']);
         }
         if (sh && t.name === 'Flayed Ones') {
-          S.hm -= 1;
-          S.ch.push(['bad', 'Stealth (Flayed Ones): -1 to incoming ranged Hit rolls.']);
+          S.hasStealth = true;
+          if (!S.cannotHaveCover) S.cv = 1;
+          S.ch.push(['bad', 'Stealth (Flayed Ones): Benefit of Cover (-1 BS) vs ranged attacks.']);
         }
         if (t.name === 'Lychguard' && tLed && S.S > S.T) {
           S.wm -= 1;

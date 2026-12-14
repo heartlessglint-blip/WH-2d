@@ -126,8 +126,8 @@ Because there is no bundler, scripts **must** load in dependency order inside `i
    * `js/maps.js`
    * `js/rules-extensions.js`
    * `js/combat-rules.js`
-   * `js/missions.js`
-   * `js/sprites.js`
+   * `js/secondaries.js`
+   * `js/ui/sprites.js`
 3. **Factions (Non-Space Marine):** Any order after `registry.js` (`js/factions/*.js`).
 4. **Factions (Space Marines — Order Matters):**
    * `js/factions/sm/sm_core.js` *(initializes `WH.smCombined`)*
@@ -143,11 +143,11 @@ Because there is no bundler, scripts **must** load in dependency order inside `i
    * `js/roster/auto-builder.js`
    * `js/roster/presets.js` *(depends on `auto-builder.js`)*
 7. **UI Components & App Bootstrap:**
-   * `js/ui/shared.js`
+   * `js/ui/modals.js`
    * `js/ui/modals.js`
    * `js/ui/prebattle.js`
    * `js/ui/battle-panels.js`
-   * `js/app.js` *(must be last — mounts `<App />` to `#root`)*
+   * `js/ui/app.js` *(must be last — mounts `<App />` to `#root`)*
 
 ---
 
@@ -162,7 +162,7 @@ Because there is no bundler, scripts **must** load in dependency order inside `i
 | `WH.smCombined` | `js/factions/sm/sm_core.js` | Shared Space Marines pool (`POOL`), `DOCTRINES`, `LIBRARIUS_POWERS`, `addPack()`, `applyTo()`, `transportSlotsFor()`, `canEmbarkAstartes()`. |
 | `WH.geometry` | `js/geometry.js` | `ed()` edge-to-edge distance, `inER()` (2" Engagement Range), `los()` / `mSeeU()` (15" Hidden in Ruins), `findPath()`, `coh()` coherency. |
 | `WH.mapsAPI` | `js/maps.js` | `boardForPoints()`, `inZone()`, `distToZone()`, `objIn()`, `computeObjectiveControl()`, `listTerrainLayouts()`. |
-| `WH.rules` | `js/combat-rules.js` + `js/missions.js` | Core 11e rules engine (`calcAtk`, `expDmg`, `applyDamagePackets11e`, `buildOverwatchChain11e`, `canDeclareCharge11e`, `transportSlots11e`, `stratCost11e`, `secRows`). |
+| `WH.rules` | `js/combat-rules.js` + `js/secondaries.js` | Core 11e rules engine (`calcAtk`, `expDmg`, `applyDamagePackets11e`, `buildOverwatchChain11e`, `canDeclareCharge11e`, `transportSlots11e`, `stratCost11e`, `secRows`). |
 | `WH.ai` | `js/ai/general.js` | AI controller (`getActiveProfile`, `listProfiles`, `aiAssign`, phase runners) + `WH.aiProfiles[fid]`. |
 | `WH.roster` | `js/roster/auto-builder.js` | `registerFactionRules()`, `registerPreset()`, `buildArmy()`, `ptsOfSquads()`, `dpOfDets()`. |
 | `WH.ui` | `js/ui/*.js` | `WH.ui.shared`, `WH.ui.prebattle`, `WH.ui.panels`, `WH.ui.modals`. |

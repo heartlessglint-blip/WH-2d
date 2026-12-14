@@ -30,8 +30,8 @@
   var UNITS = [
     // Epic Heroes (Supreme Commanders & Bound Creations)
     // TODO(11e-verify): Confirm Dec 2026 MFM v4.0 points adjustments for Belisarius Cawl (220 vs 245) & Thulia Ghuld (180 vs 205)
-    'Belisarius Cawl|220|1|Monster, Character, Mobile, Epic Hero, Imperium, Cult Mechanicus, Tech-Priest|M8 T8 Sv2+ W10 Ld6+ OC3',
-    'Thulia Ghuld|180|1|Monster, Character, Mobile, Epic Hero, Imperium, Cult Mechanicus, Tech-Priest|M8 T8 Sv2+ W10 Ld6+ OC3',
+    'Belisarius Cawl|245|1|Monster, Character, Mobile, Epic Hero, Imperium, Cult Mechanicus, Tech-Priest|M8 T8 Sv2+ W10 Ld6+ OC3',
+    'Thulia Ghuld|205|1|Monster, Character, Mobile, Epic Hero, Imperium, Cult Mechanicus, Tech-Priest|M8 T8 Sv2+ W10 Ld6+ OC3',
     'X-101|40|1|Infantry, Character, Epic Hero, Imperium, Cult Mechanicus|M5 T4 Sv4+ W3 Ld7+ OC1',
 
     // Characters (Tech-Priests, Skitarii Commanders & Cybernetica)
@@ -39,13 +39,13 @@
     'Tech-Priest Manipulus|60|1|Infantry, Character, Imperium, Cult Mechanicus, Tech-Priest|M6 T4 Sv2+ W4 Ld7+ OC1',
     'Tech-Priest Enginseer|55|1|Infantry, Character, Imperium, Cult Mechanicus, Tech-Priest|M6 T4 Sv3+ W3 Ld7+ OC1',
     'Technoarcheologist|45|1|Infantry, Character, Imperium, Cult Mechanicus, Tech-Priest|M6 T4 Sv3+ W3 Ld7+ OC1',
-    'Skitarii Marshal|35|1|Infantry, Character, Imperium, Skitarii|M6 T3 Sv4+ W3 Ld6+ OC1',
+    'Skitarii Marshal|30|1|Infantry, Character, Imperium, Skitarii|M6 T3 Sv4+ W3 Ld6+ OC1',
     'Cybernetica Datasmith|35|1|Infantry, Character, Imperium, Legio Cybernetica, Tech-Priest|M6 T4 Sv2+ W3 Ld7+ OC1',
     'Sydonian Skatros|45|1|Infantry, Character, Imperium, Skitarii|M8 T4 Sv4+ W4 Ld7+ OC1',
 
     // Battleline (6" Doctrina Imperative Network Anchors)
     'Skitarii Rangers|85|10|Infantry, Battleline, Imperium, Skitarii|M6 T3 Sv4+ W1 Ld7+ OC2',
-    'Skitarii Vanguard|85|10|Infantry, Battleline, Imperium, Skitarii|M6 T3 Sv4+ W1 Ld7+ OC2',
+    'Skitarii Vanguard|80|10|Infantry, Battleline, Imperium, Skitarii|M6 T3 Sv4+ W1 Ld7+ OC2',
 
     // Cult Mechanicus & Legio Cybernetica
     'Kataphron Breachers|130|3|Infantry, Imperium, Cult Mechanicus, Kataphron|M5 T7 Sv3+ W3 Ld7+ OC1',
@@ -68,7 +68,7 @@
     // Skitarii Walkers
     'Ironstrider Ballistarii|80|1|Vehicle, Walker, Smoke, Imperium, Skitarii|M10 T7 Sv3+ W7 Ld7+ OC2',
     'Sydonian Dragoons with Taser Lances|65|1|Vehicle, Walker, Smoke, Imperium, Skitarii|M10 T7 Sv3+ W7 Ld7+ OC2',
-    'Sydonian Dragoons with Radium Jezzails|55|1|Vehicle, Walker, Smoke, Imperium, Skitarii|M10 T7 Sv3+ W7 Ld7+ OC2',
+    'Sydonian Dragoons with Radium Jezzails|50|1|Vehicle, Walker, Smoke, Imperium, Skitarii|M10 T7 Sv3+ W7 Ld7+ OC2',
 
     // Heavy Walkers, Tanks, Transports & Aircraft
     'Onager Dunecrawler|150|1|Vehicle, Walker, Smoke, Imperium, Skitarii|M8 T10 Sv2+ W11 Ld7+ OC3',
@@ -98,7 +98,7 @@
     'Tech-Priest Dominus|Volkite Blaster|r|24|3|3|5|0|2|DW',
     'Tech-Priest Dominus|Macrostubber|r|12|5|3|4|0|1|PIS',
     'Tech-Priest Dominus|Omnissian Axe|m||4|3|6|-2|2|',
-    'Tech-Priest Manipulus|Magikarp Transonic Cannon|r|12|D6|?|5|0|2|Torrent, DW',
+    'Tech-Priest Manipulus|Transonic Cannon|r|12|D6|?|5|0|2|Torrent, DW',
     'Tech-Priest Manipulus|Omnissian Staff|m||4|3|6|-1|2|',
     'Tech-Priest Enginseer|Mechanicus Pistol|r|12|1|3|6|0|1|PIS DW',
     'Tech-Priest Enginseer|Omnissian Axe|m||3|4|6|-2|2|',
@@ -141,7 +141,7 @@
     'Hastarii Exterminators|Eradication Caster|r|18|D3+1|4|8|-2|2|BL',
     'Hastarii Exterminators|Hastarii Arc Blaster|r|18|1|4|8|-1|2|AV4 DW',
     'Hastarii Exterminators|Close Combat Weapon|m||2|4|4|0|1|',
-    'Sicarian Ruststalkers|Transonic Blades & Chordclaw|m||5|4|5|-2|1|PREC DW',
+    'Sicarian Ruststalkers|Transonic Blades & Chordclaw|m||5|4|5|-2|1|AT PREC DW',
     'Sicarian Infiltrators|Flechette Blaster|r|12|5|4|3|0|1|PIS',
     'Sicarian Infiltrators|Taser Goad|m||3|4|6|-1|1|SH2',
     'Pteraxii Sterylizors|Phosphor Torch|r|12|D6|?|4|0|1|Torrent, Ignores Cover',
@@ -442,7 +442,7 @@
     'Kataphron Destroyers': [[3, 105], [6, 210]],
     'Corpuscarii Electro-Priests': [[5, 65], [10, 130]],
     'Fulgurite Electro-Priests': [[5, 70], [10, 140]],
-    'Kastelan Robots': [[2, 170], [4, 300]],
+    'Kastelan Robots': [[2, 170], [4, 320]],
     'Sicarian Ruststalkers': [[5, 75], [10, 150]],
     'Sicarian Infiltrators': [[5, 70], [10, 140]],
     'Pteraxii Sterylizors': [[5, 70], [10, 140]],
@@ -451,7 +451,7 @@
     'Serberys Sulphurhounds': [[3, 55], [6, 110]],
     'Ironstrider Ballistarii': [[1, 80], [2, 160], [3, 250]],
     'Sydonian Dragoons with Taser Lances': [[1, 65], [2, 130], [3, 195]],
-    'Sydonian Dragoons with Radium Jezzails': [[1, 55], [2, 110], [3, 165]]
+    'Sydonian Dragoons with Radium Jezzails': [[1, 50], [2, 90], [3, 130]]
   };
 
   var ALT = {
@@ -471,7 +471,7 @@
       sq: [
         {
           n: 'Magnarail Lance (Anti-Armour Beam)',
-          rep: ['Magikarp Transonic Cannon'],
+          rep: ['Transonic Cannon'],
           w: ['Magnarail Lance|r|18|1|3|7|-2|3|DW']
         }
       ]
@@ -600,7 +600,7 @@
         {
           n: 'Transonic Razors & Chordclaw (Anti-Infantry 3+ AP-2)',
           rep: ['Transonic Blades & Chordclaw'],
-          w: ['Transonic Razor & Chordclaw|m||4|4|5|-2|2|PREC']
+          w: ['Transonic Razor & Chordclaw|m||3|4|5|-2|2|AT PREC']
         }
       ]
     },
@@ -611,7 +611,7 @@
           rep: ['Flechette Blaster', 'Taser Goad'],
           w: [
             'Stubcarbine|r|18|3|4|4|0|1|PIS',
-            'Power Weapon|m||2|4|5|-2|1|'
+            'Power Weapon|m||4|4|4|-2|1|'
           ]
         }
       ]
@@ -621,7 +621,7 @@
         {
           n: 'Twin Cognis Autocannon',
           rep: ['Twin Cognis Lascannon'],
-          w: ['Twin Cognis Autocannon|r|48|3|4|9|-1|3|SH1 TL']
+          w: ['Twin Cognis Autocannon|r|48|4|4|9|-1|3|SH1 TL']
         }
       ]
     },
@@ -646,7 +646,7 @@
         {
           n: 'Twin Onager Heavy Phosphor Blaster',
           rep: ['Eradication Beamer (Focused)', 'Eradication Beamer (Dissipated)'],
-          w: ['Twin Onager Heavy Phosphor Blaster|r|36|4|4|6|-1|2|TL Ignores Cover']
+          w: ['Twin Onager Heavy Phosphor Blaster|r|36|12|4|6|-1|2|TL Ignores Cover']
         }
       ]
     },

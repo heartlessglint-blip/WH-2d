@@ -430,7 +430,7 @@
         }
 
         // Detachment: Hexwarp Thrallband — Flow of Magic
-        if (U.hasDet(uSide, 'Hexwarp Thrallband') && isPsykerUnit) {
+        if (U.hasDet(uSide, 'Hexwarp Thrallband') && isPsykerUnit && isPsychicWeapon) {
           if (U.unitOnObj(u, ctx)) {
             S.wra = true;
             S.cw.push(['ok', 'Flow of Magic (Hexwarp Thrallband): on controlled Objective, re-roll ALL Wound rolls.']);
@@ -530,6 +530,8 @@
       'Thousand Sons Forgefiend',
       'Thousand Sons Maulerfiend',
       'Thousand Sons Land Raider',
+      'Thousand Sons Sorcerer in Terminator Armour',
+      'Thousand Sons Forgefiend',
       'Thousand Sons Defiler',
       'Thousand Sons Heldrake'
     ],
@@ -543,6 +545,8 @@
       'Thousand Sons Forgefiend': 'Forgefiend',
       'Thousand Sons Maulerfiend': 'Maulerfiend',
       'Thousand Sons Land Raider': 'Chaos Land Raider',
+      'Thousand Sons Sorcerer in Terminator Armour': 'Sorcerer in Terminator Armour',
+      'Thousand Sons Forgefiend': 'Forgefiend',
       'Thousand Sons Defiler': 'Defiler',
       'Thousand Sons Heldrake': 'Heldrake'
     },

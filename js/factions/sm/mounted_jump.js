@@ -18,7 +18,7 @@
     'Land Speeder|75|1|Vehicle, Fly|M14 T7 Sv3+ W6 Ld6+ OC2',
     'Storm Speeder Hailstrike|115|1|Vehicle, Fly|M14 T9 Sv3+ W11 Ld6+ OC3',
     'Storm Speeder Hammerstrike|125|1|Vehicle, Fly|M14 T9 Sv3+ W11 Ld6+ OC3',
-    'Storm Speeder Thunderstrike|135|1|Vehicle, Fly|M14 T9 Sv3+ W11 Ld6+ OC3'
+    'Storm Speeder Thunderstrike|155|1|Vehicle, Fly|M14 T9 Sv3+ W11 Ld6+ OC3'
   ];
 
   var WEAPONS = {

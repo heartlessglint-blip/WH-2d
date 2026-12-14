@@ -150,6 +150,78 @@
       desc: 'Until end of phase, this Infantry unit gains Benefit of Cover (-1 BS) and a 6+ Invulnerable Save.'
     },
 
+    // Dec 2026 Balance Dataslate Faction Combat Stratagems
+    {
+      code: 'subd_cyst',
+      name: 'Subdermal Cysts',
+      baseCost: 2,
+      role: 'def',
+      kinds: ['shoot', 'melee'],
+      factions: ['tyranids'],
+      eligible: function (u, opp, ctx) {
+        return hasDetSide(sideOf(u.p, ctx), 'Crusher Stampede') && /\bMonster\b/i.test(u.kw || '') && !isStratOn(u, 'subd_cyst', ctx);
+      },
+      badge: 'Subdermal Cysts (-1 Damage)',
+      desc: 'Crusher Stampede (2 CP, v1.4): Until end of phase, subtract 1 from the Damage characteristic of attacks allocated to this Tyranids Monster.'
+    },
+    {
+      code: 'sac_slough',
+      name: 'Sacrificial Sloughskin',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot', 'melee'],
+      factions: ['drukhari'],
+      eligible: function (u, opp, ctx) {
+        return hasDetSide(sideOf(u.p, ctx), 'Tools of Torment') && /\bCoven\b/i.test(u.kw || '') && !isStratOn(u, 'sac_slough', ctx);
+      },
+      badge: 'Sacrificial Sloughskin (-1 AP)',
+      desc: 'Tools of Torment (1 CP, v1.3): Worsen incoming AP by 1 against this Haemonculus Covens unit until end of phase.'
+    },
+    {
+      code: 'clns_flm',
+      name: 'Cleansing Flames',
+      baseCost: 2,
+      role: 'atk',
+      kinds: ['shoot'],
+      factions: ['sororitas'],
+      eligible: function (u, opp, ctx) {
+        return hasDetSide(sideOf(u.p, ctx), 'Bringers of Flame') && !isStratOn(u, 'clns_flm', ctx);
+      },
+      badge: 'Cleansing Flames ([DEVASTATING WOUNDS])',
+      desc: 'Bringers of Flame (2 CP, v1.5): Torrent weapons equipped by this unit gain [DEVASTATING WOUNDS] until end of phase.'
+    },
+    {
+      code: 'shamb_wall',
+      name: 'Shambling Wall',
+      baseCost: 1,
+      role: 'def',
+      kinds: ['shoot'],
+      factions: ['deathguard'],
+      eligible: function (u, opp, ctx) {
+        if (u.name === 'Poxwalkers' || isStratOn(u, 'shamb_wall', ctx)) return false;
+        var us = (ctx && ctx.units) || [];
+        return us.some(function (px) {
+          return px && px.p === u.p && px.status === 'placed' && px.name === 'Poxwalkers' && (px.models || []).length > 0 &&
+            (R.edU ? R.edU(u, px, ctx) <= 6 + 1e-9 : false);
+        });
+      },
+      badge: 'Shambling Wall (5+ Poxwalker Screen)',
+      desc: 'Death Guard (1 CP, v1.4): Nearby Poxwalkers intercept incoming fire, granting Feel No Pain 5+ against ranged attacks this phase.'
+    },
+    {
+      code: 'exp_mod',
+      name: 'Experimental Modifications',
+      baseCost: 1,
+      role: 'atk',
+      kinds: ['shoot', 'melee'],
+      factions: ['tau'],
+      eligible: function (u, opp, ctx) {
+        return hasDetSide(sideOf(u.p, ctx), 'Auxiliary Cadre') && /\b(Kroot|Vespid)\b/i.test(u.kw || '') && !isStratOn(u, 'exp_mod', ctx);
+      },
+      badge: 'Experimental Modifications (+1S, +1AP)',
+      desc: 'Auxiliary Cadre (1 CP, v1.3): Friendly Kroot or Vespid unit gains +1 Strength and +1 AP until end of phase.'
+    },
+
     // Core Fight Stratagem
     {
       code: 'ec',
@@ -555,6 +627,9 @@
 
   function consumeDiscountSource(u, code, state, ctx, actions) {
     if (!u) return;
+    if (R.consumeTacticalLeader11e && R.consumeTacticalLeader11e(u.p, u, code, ctx, actions && actions.upd, actions && actions.patchU)) {
+      return;
+    }
     var units = (ctx && ctx.units) || (state && state.units) || [];
     var arm = (ctx && ctx.arm) || (state && state.arm) || [];
     var bt = (ctx && ctx.bt) || (state && state.bt) || { round: 1 };
@@ -699,6 +774,7 @@
       if (v != null && v >= 2 && v <= 6) base = base != null ? Math.min(base, v) : v;
     };
     if (isMW && isStratOn(u, 'aga', ctx)) take(4);
+    if (isStratOn(u, 'shamb_wall', ctx)) take(5);
     if (isStratOn(u, 'sinj', ctx)) take(6);
     if (isStratOn(u, 'rreg', ctx)) take((R.isInSynapse11e && R.isInSynapse11e(u, ctx)) ? 5 : 6);
     if (isStratOn(u, 'dftw', ctx)) {
@@ -723,6 +799,10 @@
     var wMod = w;
     var preNotesW = [], preNotesH = [], preNotesS = [];
 
+    if (isStratOn(u, 'exp_mod', C)) {
+      wMod = Object.assign({}, wMod, { S: (wMod.S || 0) + 1, AP: -Math.abs((wMod.AP || 0)) - 1 });
+      preNotesW.push(['ok', 'Experimental Modifications (1 CP, Auxiliary Cadre): +1 Strength & +1 AP.']);
+    }
     if (isStratOn(u, 'sqd', C)) {
       var ikSide = sideOf(u.p, C);
       wMod = Object.assign({}, wMod, {
@@ -828,7 +908,7 @@
       var smokeScreener = !smokedDirect && units.find(function (su) {
         return su.p === t.p && su.status === 'placed' && isStratOn(su, 'smk', C) && isScreenedBySmokeUnit(u, t, su);
       });
-      if ((smokedDirect || smokeScreener) && !res.ignoresCover) {
+      if ((smokedDirect || smokeScreener) && !(res.ignoresCover && !res.hasStealth) && !res.cannotHaveCover) {
         res.cv = 1;
         res.ch.push(['bad', smokedDirect
           ? 'Smokescreen (15.10): target veiled in smoke (+Benefit of Cover, -1 BS).'
@@ -844,7 +924,8 @@
       }
       if (isStratOn(t, 'cof', C)) {
         res.hm = (res.hm || 0) - 1;
-        if (!res.ignoresCover) res.cv = 1;
+        res.hasStealth = true;
+        if (!res.cannotHaveCover) res.cv = 1;
         res.ch.push(['bad', 'Cloud of Flies (1 CP): -1 to Hit & Stealth (Benefit of Cover).']);
       }
       if (isStratOn(t, 'amgt', C)) {
@@ -878,6 +959,18 @@
       res.ch.push(['bad', 'Quicksilver Reactions (1 CP): -1 to incoming Hit rolls.']);
     }
 
+    if (isShoot && isStratOn(u, 'clns_flm', C) && /Torrent/i.test((res.kx || wMod.kw || ''))) {
+      res.dw = true;
+      res.cw.push(['ok', 'Cleansing Flames (2 CP, Bringers of Flame): Torrent weapons gain [DEVASTATING WOUNDS].']);
+    }
+    if (isStratOn(t, 'subd_cyst', C)) {
+      res.dmgMod = (res.dmgMod || 0) - 1;
+      res.cs.push(['ok', 'Subdermal Cysts (2 CP, Crusher Stampede): -1 incoming Damage (min 1).']);
+    }
+    if (isStratOn(t, 'sac_slough', C)) {
+      res.ap = Math.max(0, (res.ap || 0) - 1);
+      res.cs.push(['ok', 'Sacrificial Sloughskin (1 CP, Tools of Torment): -1 incoming AP.']);
+    }
     return R.clampA ? R.clampA(res, cMod, wMod, lb, res.indMode) : res;
   };
 
@@ -1712,7 +1805,7 @@
     function hasDice(c, rs, ctx, a) {
       var st = rs ? rs.st : 0, w = c && c.w;
       if (!a || !w) return false;
-      if (st === 0) return !a.tor || /D/.test(String(w.A));
+      if (st === 0) return true;
       if (st === 1) {
         var h = (rs.hr || []).filter(function (x) { return x.ok; });
         var crit = h.filter(function (x) { return !x.auto && x.v >= (a.critHit || 6); }).length;
@@ -1728,9 +1821,20 @@
     }
 
     function stLab(c, st, rs, ctx, ai, a) {
+      var w = c && c.w;
       var isAiRoll = ai && ro(c, st) === 1;
       var n = ['hit dice', 'wound dice', 'save dice', 'damage dice'][st] || 'dice';
+      if (st === 0 && w && /D/i.test(String(w.A)) && !isAiRoll) {
+        if (!rs || !rs.atkRolled) {
+          var mCnt = (a && a.models && a.models.length) || 1;
+          return '\ud83c\udfb2 Roll ' + w.A + ' Attack Dice (' + mCnt + ' model' + (mCnt > 1 ? 's' : '') + ')';
+        }
+        return a && a.tor
+          ? ('Continue: Roll ' + rs.total + ' Wound Dice (Torrent auto-hits)')
+          : ('Continue: Roll ' + rs.total + ' Hit Dice');
+      }
       if (!hasDice(c, rs, ctx, a)) return st === 2 && a && a.sn > 6 && !a.mk ? 'Continue (impossible save)' : 'Continue (no dice to roll)';
+      if (st === 0 && a && a.tor) return (ai && ro(c, 1) === 1 ? 'AI rolls ' : 'Roll ') + 'wound dice (Torrent auto-hits)';
       if (st === 0) return (isAiRoll ? 'AI rolls ' : 'Roll ') + n;
       if (st === 3) return isAiRoll ? 'Confirm & Continue: AI rolls damage dice' : 'Resolve damage';
       return isAiRoll ? 'Confirm & Continue: AI rolls ' + n : 'Continue: roll your ' + n;
@@ -1962,7 +2066,37 @@
         ${!rs || st < 4
           ? html`<div>
               ${rs ? (rs.log || []).map(function (l, i) { return html`<div key=${i} className=${/AI Command Re-Roll/.test(l) ? 'ok sans' : 'mute'} style=${/AI Command Re-Roll/.test(l) ? { fontWeight: 700 } : undefined}>${l}</div>`; }) : null}
-              ${st === 1 && /D/i.test(String(w.A)) && !rs.atkRr && canAttRr ? html`<div className="step" style=${{ margin: '5px 0' }}>
+              ${st === 0 && /D/i.test(String(w.A)) && !(ai && c.by === 1) ? (
+                rs && rs.atkRolled
+                  ? html`<div className="step" style=${{ borderLeft: '4px solid #d4a017', background: 'rgba(212, 160, 23, 0.09)', margin: '8px 0' }}>
+                      <div className="row" style=${{ alignItems: 'center' }}>
+                        <b>\ud83c\udfb2 Random Attacks Rolled (${w.A}): <span className="ok">${rs.total} Total Attacks!</span></b>
+                        ${canAttRr && !rs.atkRr ? html`<small className="mute">Click any die to Command Re-Roll (${rrDmgCost} CP)</small>` : null}
+                      </div>
+                      <div style=${{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', marginTop: '6px' }}>
+                        ${(rs.atkDice || []).map(function (d, dIdx) {
+                          var clickable = canAttRr && !rs.atkRr && !d.rr;
+                          return html`<span key=${'ad_' + dIdx}
+                            className="chip y"
+                            title=${clickable ? ('Click to Command Re-Roll this D' + d.sides + ' (' + rrDmgCost + ' CP)') : ('Model #' + (d.mIdx + 1) + ' D' + d.sides)}
+                            style=${{
+                              fontWeight: 800, fontSize: '15px', padding: '4px 10px',
+                              background: '#f6e29c', color: '#1b1916', border: '2px solid #b8860b',
+                              cursor: clickable ? 'pointer' : 'default',
+                              outline: d.rr ? '2px solid var(--ink)' : 'none'
+                            }}
+                            onClick=${function () { if (clickable && actions.rerollAttackDie) actions.rerollAttackDie(dIdx); }}>
+                            \ud83c\udfb2 ${d.val}${d.sides === 3 ? html`<small style=${{ fontSize: '10px', opacity: 0.7 }}> (D3)</small>` : null}
+                          </span>`;
+                        })}
+                        <b style=${{ marginLeft: '4px' }}>\u2192 ${(rs.ats || []).join(' + ')} = ${rs.total} Attack${rs.total === 1 ? '' : 's'}</b>
+                      </div>
+                    </div>`
+                  : html`<div className="step" style=${{ borderLeft: '4px solid #d4a017', margin: '8px 0' }}>
+                      <b>\ud83c\udfb2 Variable Attacks Weapon (${w.A}):</b> Click <b>Roll ${w.A} Attack Dice</b> below to determine how many shots/strikes this unit makes before rolling ${a.tor ? 'Torrent Wounds' : 'to Hit'}!
+                    </div>`
+              ) : null}
+              ${st === 1 && /D/i.test(String(w.A)) && !rs.atkRolled && !rs.atkRr && canAttRr ? html`<div className="step" style=${{ margin: '5px 0' }}>
                 <b>Command Re-Roll \u2014 Number of Attacks (15.02, ${rrDmgCost} CP):</b>${' '}
                 ${(rs.ats || []).map(function (cnt, mIdx) {
                   return html`<button key=${'arr_' + mIdx} style=${{ marginLeft: '4px' }}

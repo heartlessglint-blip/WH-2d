@@ -14,7 +14,7 @@
     // Shared Daemon Princes & Characters
     'Daemon Prince|180|1|Monster, Character, Chaos, Daemon|M8 T10 Sv2+ W10 Ld6+ OC3',
     'Daemon Prince with Wings|195|1|Monster, Character, Fly, Chaos, Daemon|M12 T9 Sv2+ W10 Ld6+ OC3',
-    'Master of Executions|80|1|Infantry, Character, Grenades, Chaos|M6 T4 Sv3+ W4 Ld6+ OC1',
+    'Master of Executions|65|1|Infantry, Character, Grenades, Chaos|M6 T4 Sv3+ W4 Ld6+ OC1',
     'Sorcerer|60|1|Infantry, Character, Psyker, Grenades, Chaos|M6 T4 Sv3+ W4 Ld6+ OC1',
     'Sorcerer in Terminator Armour|80|1|Infantry, Character, Terminator, Psyker, Chaos|M5 T5 Sv2+ W5 Ld6+ OC1',
 
@@ -23,8 +23,8 @@
     'Chaos Terminators|180|5|Infantry, Terminator, Chaos, Terminator Squad|M5 T5 Sv2+ W3 Ld6+ OC1',
     'Chosen|125|5|Infantry, Grenades, Chaos|M6 T4 Sv3+ W3 Ld6+ OC1',
     'Possessed|120|5|Infantry, Chaos, Daemon, Possessed|M9 T6 Sv3+ W3 Ld6+ OC1',
-    'Raptors|90|5|Infantry, Fly, Jump Pack, Grenades, Chaos|M12 T4 Sv3+ W2 Ld6+ OC1',
-    'Warp Talons|125|5|Infantry, Fly, Jump Pack, Chaos, Daemon|M12 T4 Sv3+ W2 Ld6+ OC1',
+    'Raptors|105|5|Infantry, Fly, Jump Pack, Grenades, Chaos|M12 T4 Sv3+ W2 Ld6+ OC1',
+    'Warp Talons|115|5|Infantry, Fly, Jump Pack, Chaos, Daemon|M12 T4 Sv3+ W2 Ld6+ OC1',
     'Chaos Bikers|70|3|Mounted, Grenades, Chaos|M12 T5 Sv3+ W3 Ld6+ OC2',
     'Chaos Spawn|70|2|Beast, Chaos|M8 T5 Sv4+ W4 Ld7+ OC1',
 
@@ -33,8 +33,8 @@
     'Forgefiend|180|1|Vehicle, Walker, Chaos, Daemon|M8 T10 Sv3+ W12 Ld6+ OC3',
     'Maulerfiend|130|1|Vehicle, Walker, Chaos, Daemon|M10 T10 Sv3+ W12 Ld6+ OC3',
     'Defiler|190|1|Vehicle, Walker, Smoke, Chaos, Daemon|M8 T10 Sv3+ W14 Ld6+ OC5',
-    'Heldrake|205|1|Vehicle, Aircraft, Fly, Chaos, Daemon|M20 T9 Sv3+ W12 Ld6+ OC0',
-    'Chaos Predator Annihilator|135|1|Vehicle, Smoke, Chaos|M10 T10 Sv3+ W11 Ld6+ OC3',
+    'Heldrake|185|1|Vehicle, Aircraft, Fly, Chaos, Daemon|M20 T9 Sv3+ W12 Ld6+ OC0',
+    'Chaos Predator Annihilator|130|1|Vehicle, Smoke, Chaos|M10 T10 Sv3+ W11 Ld6+ OC3',
     'Chaos Predator Destructor|140|1|Vehicle, Smoke, Chaos|M10 T10 Sv3+ W11 Ld6+ OC3',
     'Chaos Vindicator|185|1|Vehicle, Smoke, Chaos|M10 T11 Sv2+ W11 Ld6+ OC3',
     'Chaos Rhino|75|1|Vehicle, Transport, Dedicated Transport, Smoke, Chaos|M12 T9 Sv3+ W10 Ld6+ OC2',
@@ -256,8 +256,8 @@
     'Chaos Terminators': [[5, 180], [10, 360]],
     'Chosen': [[5, 125], [10, 250]],
     'Possessed': [[5, 120], [10, 240]],
-    'Raptors': [[5, 90], [10, 180]],
-    'Warp Talons': [[5, 125], [10, 250]],
+    'Raptors': [[5, 105], [10, 210]],
+    'Warp Talons': [[5, 115], [10, 230]],
     'Chaos Bikers': [[3, 70], [6, 140]]
   };
 

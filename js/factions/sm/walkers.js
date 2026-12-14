@@ -14,7 +14,7 @@
     'Brutalis Dreadnought|160|1|Vehicle, Walker, Smoke, Dreadnought|M8 T10 Sv2+ W12 Ld6+ OC4',
     'Ballistus Dreadnought|140|1|Vehicle, Walker, Smoke, Dreadnought|M8 T10 Sv2+ W12 Ld6+ OC4',
     'Dreadnought|135|1|Vehicle, Walker, Smoke, Dreadnought|M6 T9 Sv2+ W8 Ld6+ OC3',
-    'Invictor Tactical Warsuit|125|1|Vehicle, Walker, Smoke, Phobos|M8 T8 Sv3+ W12 Ld6+ OC4'
+    'Invictor Tactical Warsuit|145|1|Vehicle, Walker, Smoke, Phobos|M8 T8 Sv3+ W12 Ld6+ OC4'
   ];
 
   var WEAPONS = {

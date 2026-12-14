@@ -82,14 +82,14 @@
     // Knight Paladin
     'Knight Paladin|Rapid-fire battle cannon|r|72|D6+3|3|10|-1|3|BL RF 3',
     'Knight Paladin|Questoris heavy stubber (x2)|r|36|6|3|4|-1|1|RF 3',
-    'Knight Paladin|Reaper chainsword (Strike)|m||4|3|14|-4|6|',
-    'Knight Paladin|Reaper chainsword (Sweep)|m||12|3|9|-3|2|',
+    'Knight Paladin|Reaper chainsword (Strike)|m||5|3|14|-4|6|',
+    'Knight Paladin|Reaper chainsword (Sweep)|m||15|3|9|-3|2|',
 
     // Knight Errant
     'Knight Errant|Thermal cannon|r|24|2D3|3|12|-4|D6|BL Melta 6',
     'Knight Errant|Meltagun|r|12|1|3|9|-4|D6|Melta 2',
-    'Knight Errant|Thunderstrike gauntlet (Strike)|m||4|3|20|-3|8|',
-    'Knight Errant|Thunderstrike gauntlet (Sweep)|m||8|3|10|-2|3|',
+    'Knight Errant|Thunderstrike gauntlet (Strike)|m||5|3|20|-3|8|',
+    'Knight Errant|Thunderstrike gauntlet (Sweep)|m||10|3|10|-2|3|',
 
     // Knight Crusader
     'Knight Crusader|Avenger gatling cannon|r|36|18|3|6|-2|2|',
@@ -109,19 +109,20 @@
     'Knight Warden|Avenger gatling cannon|r|36|18|3|6|-2|2|',
     'Knight Warden|Heavy flamer|r|12|D6|?|5|-1|1|Torrent, Ignores Cover',
     'Knight Warden|Meltagun|r|12|1|3|9|-4|D6|Melta 2',
-    'Knight Warden|Reaper chainsword (Strike)|m||4|3|14|-4|6|',
-    'Knight Warden|Reaper chainsword (Sweep)|m||12|3|9|-3|2|',
+    'Knight Warden|Reaper chainsword (Strike)|m||5|3|14|-4|6|',
+    'Knight Warden|Reaper chainsword (Sweep)|m||15|3|9|-3|2|',
 
     // Knight Preceptor
     'Knight Preceptor|Las-impulsor (high-intensity)|r|24|D6|3|14|-4|4|BL',
     'Knight Preceptor|Las-impulsor (low-intensity)|r|36|2D6|3|7|-1|2|BL',
     'Knight Preceptor|Questoris multi-laser|r|36|4|3|6|0|1|',
-    'Knight Preceptor|Thunderstrike gauntlet (Strike)|m||4|3|20|-3|8|',
-    'Knight Preceptor|Thunderstrike gauntlet (Sweep)|m||8|3|10|-2|3|',
+    'Knight Preceptor|Thunderstrike gauntlet (Strike)|m||5|3|20|-3|8|',
+    'Knight Preceptor|Thunderstrike gauntlet (Sweep)|m||10|3|10|-2|3|',
 
     // Knight Defender (11e)
     'Knight Defender|Conversion beam obliterator|r|48|3|3|14|-3|4|BL',
-    'Knight Defender|Plasma executor|r|36|D6+3|3|9|-3|3|BL HZ',
+    'Knight Defender|Plasma executor (standard)|r|36|D6+3|3|9|-3|2|BL',
+    'Knight Defender|Plasma executor (supercharge)|r|36|D6+3|3|10|-4|3|BL HZ',
     'Knight Defender|Twin incendine combustor|r|12|D6|?|6|-1|1|Torrent, Ignores Cover, TL',
     'Knight Defender|Phosphor blaster|r|24|2|3|5|-1|1|RF, Ignores Cover',
     'Knight Defender|Titanic feet|m||4|4|8|-1|2|',
@@ -133,7 +134,8 @@
     'Knight Destrier|Titanic feet|m||4|3|8|-1|2|',
 
     // Knight Castellan
-    'Knight Castellan|Plasma decimator|r|48|D6+3|3|9|-3|3|BL HZ',
+    'Knight Castellan|Plasma decimator (standard)|r|48|D6+3|3|9|-3|2|BL',
+    'Knight Castellan|Plasma decimator (supercharge)|r|48|D6+3|3|10|-4|3|BL HZ',
     'Knight Castellan|Volcano lance|r|72|D3|3|18|-5|D6+8|BL',
     'Knight Castellan|Twin siegebreaker cannon|r|48|D6|3|6|0|1|BL TL',
     'Knight Castellan|Shieldbreaker missile (x2)|r|72|2|3|12|-6|D6+1|DW',
@@ -142,7 +144,7 @@
 
     // Knight Valiant
     'Knight Valiant|Thundercoil harpoon|r|18|1|2|24|-6|12|DW, Anti-Monster 4+, Anti-Vehicle 4+',
-    'Knight Valiant|Conflagration cannon|r|18|3D6|?|8|-1|2|Torrent, Ignores Cover',
+    'Knight Valiant|Conflagration cannon|r|18|D6+6|?|10|-2|2|Torrent, Ignores Cover',
     'Knight Valiant|Twin siegebreaker cannon|r|48|D6|3|6|0|1|BL TL',
     'Knight Valiant|Shieldbreaker missile (x2)|r|72|2|3|12|-6|D6+1|DW',
     'Knight Valiant|Twin meltagun (x2)|r|12|2|3|9|-4|D6|Melta 2, TL',
@@ -425,11 +427,14 @@
       return !!(u && /Titanic/i.test(u.kw || ''));
     },
 
-    onStratCost: function (p, u, cost, ctx) {
-      if (!u || u.p !== p || u.name !== 'Canis Rex' || cost <= 0) return 0;
-      var curT = U.tNo(ctx);
-      return u.freebladeTurn === curT ? 0 : -1;
+    onFnpMod: function (u, isMW, ctx) {
+      if (!u || !/Armiger/i.test(u.kw || '')) return null;
+      var side = ctx && ctx.arm && ctx.arm[u.p];
+      if (!U.isFaction(side, 'imperialknights')) return null;
+      return U.hasFriendlyWithin(u, 6, function (z) { return /Dominus/i.test(z.kw || ''); }, ctx, false) ? 6 : null;
     },
+
+    onStratCost: function () { return 0; },
 
     onLdMod: function (u, val, ctx) {
       var side = ctx && ctx.arm && ctx.arm[u.p];

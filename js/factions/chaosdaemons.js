@@ -49,7 +49,7 @@
     // Tzeentch
     'Changecaster|60|1|Infantry, Character, Psyker, Chaos, Tzeentch, Daemon, Legiones Daemonica|M6 T3 Sv7+ W4 Ld7+ OC1',
     'Fateskimmer|95|1|Mounted, Character, Fly, Psyker, Chaos, Tzeentch, Daemon, Legiones Daemonica|M12 T4 Sv6+ W5 Ld7+ OC2',
-    'Burning Chariot|115|1|Mounted, Fly, Psyker, Chaos, Tzeentch, Daemon, Legiones Daemonica|M12 T8 Sv6+ W9 Ld7+ OC3',
+    'Burning Chariot|105|1|Mounted, Fly, Psyker, Chaos, Tzeentch, Daemon, Legiones Daemonica|M12 T8 Sv6+ W9 Ld7+ OC3',
 
     // Slaanesh
     'The Masque of Slaanesh|95|1|Infantry, Character, Epic Hero, Fly, Chaos, Slaanesh, Daemon, Legiones Daemonica|M9 T3 Sv7+ W4 Ld7+ OC1',

@@ -11,21 +11,21 @@
 
   var UNITS = [
     // Battleline
-    'Intercessor Squad|95|5|Infantry, Battleline, Grenades, Tacticus|M6 T5 Sv3+ W2 Ld6+ OC2',
+    'Intercessor Squad|85|5|Infantry, Battleline, Grenades, Tacticus|M6 T5 Sv3+ W2 Ld6+ OC2',
     'Assault Intercessor Squad|90|5|Infantry, Battleline, Grenades, Tacticus|M6 T5 Sv3+ W2 Ld6+ OC2',
     'Heavy Intercessor Squad|110|5|Infantry, Battleline, Grenades, Gravis|M5 T6 Sv3+ W3 Ld6+ OC2',
     'Tactical Squad|140|10|Infantry, Battleline, Grenades|M6 T5 Sv3+ W2 Ld6+ OC2',
 
     // Phobos & Recon Infantry
     'Infiltrator Squad|80|5|Infantry, Grenades, Smoke, Phobos|M8 T4 Sv3+ W2 Ld6+ OC1',
-    'Incursor Squad|80|5|Infantry, Grenades, Smoke, Phobos|M8 T4 Sv3+ W2 Ld6+ OC1',
+    'Incursor Squad|95|5|Infantry, Grenades, Smoke, Phobos|M8 T4 Sv3+ W2 Ld6+ OC1',
     'Reiver Squad|80|5|Infantry, Grenades, Smoke, Phobos|M8 T4 Sv3+ W2 Ld6+ OC1',
-    'Scout Squad|70|5|Infantry, Grenades, Smoke, Scout|M7 T4 Sv4+ W2 Ld6+ OC1',
-    'Eliminator Squad|85|3|Infantry, Grenades, Smoke, Phobos|M8 T4 Sv3+ W2 Ld6+ OC1',
+    'Scout Squad|65|5|Infantry, Grenades, Smoke, Scout|M7 T4 Sv4+ W2 Ld6+ OC1',
+    'Eliminator Squad|100|3|Infantry, Grenades, Smoke, Phobos|M8 T4 Sv3+ W2 Ld6+ OC1',
 
     // Fire Support Infantry
     'Hellblaster Squad|115|5|Infantry, Grenades, Tacticus|M6 T5 Sv3+ W2 Ld6+ OC1',
-    'Eradicator Squad|100|3|Infantry, Grenades, Gravis|M5 T6 Sv3+ W3 Ld6+ OC1',
+    'Eradicator Squad|110|3|Infantry, Grenades, Gravis|M5 T6 Sv3+ W3 Ld6+ OC1',
     'Infernus Squad|100|5|Infantry, Grenades, Tacticus|M6 T5 Sv3+ W2 Ld6+ OC1',
     'Desolation Squad|135|5|Infantry, Grenades, Tacticus|M6 T5 Sv3+ W2 Ld6+ OC1',
     'Devastator Squad|120|5|Infantry, Grenades|M6 T5 Sv3+ W2 Ld6+ OC1'
@@ -116,15 +116,15 @@
   };
 
   var SZ = {
-    'Intercessor Squad': [[5, 95], [10, 175]],
+    'Intercessor Squad': [[5, 85], [10, 165]],
     'Assault Intercessor Squad': [[5, 90], [10, 175]],
     'Heavy Intercessor Squad': [[5, 110], [10, 220]],
     'Infiltrator Squad': [[5, 80], [10, 150]],
-    'Incursor Squad': [[5, 80], [10, 160]],
+    'Incursor Squad': [[5, 95], [10, 190]],
     'Reiver Squad': [[5, 80], [10, 150]],
-    'Scout Squad': [[5, 70], [10, 140]],
+    'Scout Squad': [[5, 65], [10, 130]],
     'Hellblaster Squad': [[5, 115], [10, 230]],
-    'Eradicator Squad': [[3, 100], [6, 200]],
+    'Eradicator Squad': [[3, 110], [6, 220]],
     'Infernus Squad': [[5, 100], [10, 200]]
   };
 

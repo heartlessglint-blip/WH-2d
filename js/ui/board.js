@@ -788,6 +788,12 @@
     var badIds = buildBadIdSet({ badIds: props.badIds, badB: props.badB }, au);
     var msSet = new Set(Array.isArray(ms) ? ms : []);
     var badgeMap = SP && SP.computeUnitBadges ? SP.computeUnitBadges(units, arm) : {};
+    var cargoMap = {};
+    units.forEach(function (cu) {
+      if (cu && cu.status === 'embarked' && cu.inT && (cu.models || []).length > 0) {
+        cargoMap[cu.inT] = (cargoMap[cu.inT] || 0) + 1;
+      }
+    });
 
     return html`<g>
       ${all.filter(function (m) { return m.placed; }).map(function (m) {
@@ -810,15 +816,20 @@
         return html`<g key=${m.id} data-m=${m.id}
           onClick=${function (e) { if (_latestActions && _latestActions.tok) _latestActions.tok(e, m); }}
           style=${{ cursor: 'pointer' }} ...${hv}>
-          <title>${m.n}${badge ? ' [' + badge + ']' : ''}${m.w != null ? ' (' + m.w + ' W left)' : ''}</title>
+          <title>${(function () {
+            var wInf = SP && SP.resolveModelWounds ? SP.resolveModelWounds(m, mu0) : null;
+            var wTxt = wInf && wInf.maxW > 1 ? (' (' + wInf.curW + '/' + wInf.maxW + ' W)') : '';
+            var cCnt = mu0 && cargoMap[mu0.id];
+            return m.n + (badge ? ' [' + badge + ']' : '') + wTxt + (cCnt ? ' [' + cCnt + ' embarked]' : '');
+          })()}</title>
           ${isRect(m)
             ? html`<rect x=${m.x - m.bw / 2 - 0.25} y=${H - m.y - m.l / 2 - 0.25} width=${m.bw + 0.5} height=${m.l + 0.5}
                 transform=${'rotate(' + (m.a || 0) + ' ' + m.x + ' ' + (H - m.y) + ')'} fill="transparent"/>`
             : html`<circle cx=${m.x} cy=${H - m.y} r=${r + 0.45} fill="transparent"/>`}
           ${SP && isRect(m) && SP.renderRectToken
-            ? SP.renderRectToken({ m: m, u: mu0, fid: fid, H: H, selected: selected, isBad: isBad, badge: badge })
+            ? SP.renderRectToken({ m: m, u: mu0, fid: fid, H: H, selected: selected, isBad: isBad, badge: badge, cargoCount: mu0 ? (cargoMap[mu0.id] || 0) : 0 })
             : SP && !isRect(m) && SP.renderRoundToken
-              ? SP.renderRoundToken({ m: m, u: mu0, fid: fid, H: H, r: r, selected: selected, isBad: isBad, badge: badge })
+              ? SP.renderRoundToken({ m: m, u: mu0, fid: fid, H: H, r: r, selected: selected, isBad: isBad, badge: badge, cargoCount: mu0 ? (cargoMap[mu0.id] || 0) : 0 })
               : (isRect(m)
                   ? html`<g>
                       <rect x=${m.x - m.bw / 2} y=${H - m.y - m.l / 2} width=${m.bw} height=${m.l} rx=".35"
@@ -848,7 +859,7 @@
       a.mu === b.mu && a.sel === b.sel && a.ms === b.ms && a.alUid === b.alUid &&
       a.badB === b.badB && a.badIds === b.badIds && a.active === b.active &&
       a.rawTerrain === b.rawTerrain && a.tNoVal === b.tNoVal &&
-      a.hoverOn === b.hoverOn && a.diceBusy === b.diceBusy && a.cgMove === b.cgMove;
+      a.hoverOn === b.hoverOn && a.diceBusy === b.diceBusy && a.cgMove === b.cgMove && a.woundMode === b.woundMode;
   }) : null;
 
   /* ---- Main Battlefield SVG Renderer ---- */
@@ -948,7 +959,7 @@
                 badB=${state.badB} badIds=${state.badIds} active=${state.active}
                 terrain=${terrain} rawTerrain=${rawTerrainRef} tNoVal=${tNoVal}
                 hoverOn=${state.hoverOn} diceBusy=${diceBusy}
-                cgMove=${!!(state.cgFlow && state.cgFlow.stage === 'move')} actions=${actions} />`
+                cgMove=${!!(state.cgFlow && state.cgFlow.stage === 'move')} woundMode=${WH.sprites && WH.sprites.getWoundMode ? WH.sprites.getWoundMode() : 'smart'} actions=${actions} />`
             : null}
 
           ${overlay(params)}

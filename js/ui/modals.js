@@ -107,6 +107,38 @@
           <span>Unit hover info</span>
           <b>${hoverOn ? 'ON' : 'OFF'}</b>
         </button>
+        ${WH.diceTray ? html`<button className=${'hud-pop-item' + (WH.diceTray.getMode() === 'tray' ? ' go' : '')}
+          title="Switch between the new full-screen 2D physics Dice Tray and classic compact dice"
+          onClick=${function () {
+            var nextM = WH.diceTray.getMode() === 'tray' ? 'classic' : 'tray';
+            WH.diceTray.setMode(nextM);
+            if (actions && actions.setMsg) actions.setMsg('Dice style: ' + (nextM === 'tray' ? 'NEW (TRAY)' : 'OLD (CLASSIC)'));
+          }}>
+          <span>Dice Roll Style</span>
+          <b>${WH.diceTray.getMode() === 'tray' ? 'NEW (TRAY)' : 'OLD (CLASSIC)'}</b>
+        </button>
+        <button className=${'hud-pop-item' + (WH.diceTray.getAutoSort() ? ' go' : '')}
+          title="Automatically sort settled tray dice from highest (6s) to lowest (1s)"
+          onClick=${function () {
+            var nextS = !WH.diceTray.getAutoSort();
+            WH.diceTray.setAutoSort(nextS);
+            if (actions && actions.setMsg) actions.setMsg('Tray auto-sort: ' + (nextS ? 'ON' : 'OFF'));
+          }}>
+          <span>Auto-sort settled dice</span>
+          <b>${WH.diceTray.getAutoSort() ? 'ON' : 'OFF'}</b>
+        </button>` : null}
+        ${WH.sprites && WH.sprites.getWoundMode ? html`<button className="hud-pop-item go"
+          title="Cycle on-board model wound bars & remaining W pills (SMART: damaged models + Vehicles/Monsters/Characters; ALL: all multi-wound models; DAMAGED: wounded models only)"
+          onClick=${function () {
+            var order = ['smart', 'all', 'damaged'];
+            var curM = WH.sprites.getWoundMode();
+            var nextW = order[(order.indexOf(curM) + 1) % order.length];
+            WH.sprites.setWoundMode(nextW);
+            if (actions && actions.setMsg) actions.setMsg('Board wound indicators: ' + nextW.toUpperCase());
+          }}>
+          <span>Board Wound Indicators</span>
+          <b>${WH.sprites.getWoundMode().toUpperCase()}</b>
+        </button>` : null}
         <button className="hud-pop-item" onClick=${openHelp}>
           <span>Help / Glossary</span>
           <small className="mute">11e</small>
@@ -372,6 +404,15 @@
 
     var fxF = Array.isArray(state.fxF) && state.fxF.length ? state.fxF : [1, 2, 3];
     var ai = !!state.ai;
+    if (WH.diceTray && WH.diceTray.getMode() === 'tray' && !ai) {
+      return React.createElement(WH.diceTray.DiceTrayOverlay, {
+        fx: fx,
+        faces: fxF,
+        onFinish: function () {
+          if (typeof fx.fn === 'function' && u.actions && u.actions.finishFxNow) u.actions.finishFxNow();
+        }
+      });
+    }
 
     return html`<div className="fx" role="status" aria-label="Rolling dice" style=${{ pointerEvents: 'none' }}>
       <div>${fx.p === 0 || fx.p === 1 ? badge(fx.p, '', ai) : null}</div>
@@ -603,7 +644,62 @@
     return html`<div className="hcard" role="tooltip" ref=${state.cardRef}
       style=${{ left: pos.left + 'px', top: pos.top + 'px', pointerEvents: 'none', userSelect: 'none' }}>
       <h2>${def ? unit.name + ' (' + unit.cost + ' pts)' : unit.label}</h2>
-      <div className="mute">${unit.kw} \u00b7 ${def ? unit.n + ' model' + (unit.n > 1 ? 's' : '') : strengthFn(unit)}</div>
+      <div className="mute">${unit.kw} \u00b7 ${def ? unit.n + ' model' + (unit.n > 1 ? 's' : '') : (function () {
+        var baseStr = strengthFn(unit);
+        var woundedNotes = [];
+        (unit.models || []).forEach(function (m) {
+          var mx = m.mx != null ? m.mx : (R.Wof ? R.Wof(unit, m.j) : 1);
+          if (m.w != null && m.w < mx && (unit.models || []).length > 1) {
+            woundedNotes.push((m.ld && unit.ldr ? unit.ldr : m.n) + ': ' + m.w + '/' + mx + ' W');
+          }
+        });
+        return baseStr + (woundedNotes.length ? ' \u00b7 Wounded: ' + woundedNotes.join(', ') : '');
+      })()}</div>
+      ${!def && /\bTransport\b/i.test(unit.kw || '') ? (function () {
+        var cap = (D.CAP && D.CAP[unit.name]) || 0;
+        var lqNow = state.lq || {};
+        var isPreDep = state.step === 'load';
+        var cargo = units.filter(function (c) {
+          if (c.p !== unit.p) return false;
+          if (isPreDep) return lqNow[c.id] === unit.id;
+          return c.inT === unit.id && c.status === 'embarked' && (c.models || []).length > 0;
+        });
+        var usedSlots = cargo.reduce(function (sum, c) {
+          return sum + (R.transportSlots11e ? R.transportSlots11e(c, unit, ctx) : (c.models || []).length);
+        }, 0);
+        return html`<div className="step" style=${{
+          margin: '6px 0', padding: '6px 8px',
+          borderLeft: '3px solid ' + (cargo.length ? '#38bdf8' : 'var(--mute)'),
+          background: cargo.length ? 'rgba(56, 189, 248, 0.10)' : 'rgba(128,128,128,0.06)'
+        }}>
+          <div style=${{ fontWeight: 700, color: cargo.length ? '#7dd3fc' : undefined }}>
+            \ud83d\ude9a Embarked Inside (${usedSlots}${cap ? ' / ' + cap : ''} capacity):
+          </div>
+          ${cargo.length
+            ? html`<ul style=${{ margin: '4px 0 0 16px', padding: 0 }}>
+                ${cargo.map(function (cu) {
+                  var mLeft = (cu.models || []).length;
+                  var enhList = WH.enhancements && WH.enhancements.activeEnhListForUnit ? WH.enhancements.activeEnhListForUnit(cu) : [];
+                  return html`<li key=${cu.id}>
+                    <b>${cu.label}</b> <small className="mute">(${mLeft} model${mLeft > 1 ? 's' : ''})</small>
+                    ${enhList.length ? html` <small className="ok">\u2726 ${enhList.map(function (e) { return e.enh.name; }).join(', ')}</small>` : null}
+                  </li>`;
+                })}
+              </ul>`
+            : html`<div className="mute" style=${{ fontSize: '12px', marginTop: '2px' }}>Empty (no units currently embarked).</div>`}
+        </div>`;
+      })() : null}
+      ${!def && WH.enhancements && WH.enhancements.activeEnhListForUnit ? (function () {
+        var eList = WH.enhancements.activeEnhListForUnit(unit);
+        if (!eList.length) return null;
+        return html`<div className="step" style=${{ margin: '5px 0', padding: '5px 8px', borderLeft: '3px solid #f2c94c' }}>
+          ${eList.map(function (item) {
+            return html`<div key=${item.enh.id} style=${{ fontSize: '12px' }}>
+              <b style=${{ color: '#f2c94c' }}>\u2726 ${item.enh.name} (+${item.enh.cost} pts):</b> ${item.enh.desc}
+            </div>`;
+          })}
+        </div>`;
+      })() : null}
       <table>
         <thead>
           <tr><th></th>${['M', 'T', 'Sv', 'Inv', 'FNP', 'W', 'Ld', 'OC'].map(function (h) { return html`<th key=${h}>${h}</th>`; })}</tr>
@@ -725,6 +821,24 @@
         (st === 0 && a0.tor) ? 'wound dice (Torrent)' : ['hit dice', 'wound dice', 'save dice', 'damage dice'][st],
         ai
       )}
+      ${(st === 1 || st === 2) && !(ai && c.by === 1) && WH.factions && WH.factions.aeldari &&
+        (ctx.arm && ctx.arm[c.by] && ctx.arm[c.by].f === 'aeldari') ? (function () {
+          var attU = units.find(function (z) { return z.id === c.uid; });
+          var maxTok = attU && /\bAspect Warriors\b/i.test(attU.kw || '') ? Math.max(1, Math.floor((attU.initN || attU.n || 5) / 5)) : 0;
+          var usedTok = (attU && attU.shrineTokensUsed) || 0;
+          var arrNow = rs && rs[k];
+          var failIdx = Array.isArray(arrNow) ? arrNow.findIndex(function (d) { return !d.ok && !d.shrine6; }) : -1;
+          if (maxTok > usedTok && failIdx >= 0 && actions.useAspectShrineToken) {
+            return html`<div className="step">
+              <b>Aspect Shrine Token (${maxTok - usedTok}/${maxTok} left)</b>: change 1 failed ${st === 1 ? 'Hit' : 'Wound'} die into an unmodified <b>6</b>!
+              <button className="go" style=${{ marginLeft: '8px' }}
+                onClick=${function () { actions.useAspectShrineToken(attU.id, st, failIdx); }}>
+                Spend Shrine Token (→ 6)
+              </button>
+            </div>`;
+          }
+          return null;
+        })() : null}
       <div className="btns">
         <button className="go" onClick=${onAdvance}>${stLab(c, st, rs, ctx, ai, a0)}</button>
         ${st === 0 && !(ai && c.by === 1) && !(c.salvoIdx > 0) ? html`<button onClick=${function () {

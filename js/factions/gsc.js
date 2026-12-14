@@ -27,10 +27,10 @@
   var UNITS = [
     // Characters (Cult Leaders, Specialists & Operatives)
     'Patriarch|85|1|Infantry, Character, Psyker, Great Devourer, Synapse, Genestealer Cults|M8 T5 Sv4+ W6 Ld6+ OC1',
-    'Primus|80|1|Infantry, Character, Great Devourer, Genestealer Cults|M6 T3 Sv5+ W4 Ld6+ OC1',
+    'Primus|75|1|Infantry, Character, Great Devourer, Genestealer Cults|M6 T3 Sv5+ W4 Ld6+ OC1',
     'Magus|50|1|Infantry, Character, Psyker, Great Devourer, Genestealer Cults|M6 T3 Sv5+ W4 Ld6+ OC1',
     'Acolyte Iconward|50|1|Infantry, Character, Great Devourer, Genestealer Cults|M6 T4 Sv5+ W3 Ld6+ OC1',
-    'Abominant|85|1|Infantry, Character, Great Devourer, Genestealer Cults|M6 T5 Sv5+ W5 Ld6+ OC1',
+    'Abominant|95|1|Infantry, Character, Great Devourer, Genestealer Cults|M6 T5 Sv5+ W5 Ld6+ OC1',
     'Biophagus|50|1|Infantry, Character, Great Devourer, Genestealer Cults|M6 T3 Sv5+ W3 Ld6+ OC1',
     'Benefictus|70|1|Infantry, Character, Psyker, Great Devourer, Genestealer Cults|M6 T3 Sv5+ W3 Ld6+ OC1',
     'Clamavus|50|1|Infantry, Character, Great Devourer, Genestealer Cults|M6 T3 Sv5+ W3 Ld6+ OC1',
@@ -49,7 +49,7 @@
     // Elite Infantry & Mounted
     'Hybrid Metamorphs|80|5|Infantry, Grenades, Cult Ambush, Great Devourer, Genestealer Cults|M6 T4 Sv5+ W1 Ld7+ OC1',
     'Aberrants|135|5|Infantry, Cult Ambush, Great Devourer, Genestealer Cults|M6 T6 Sv5+ W3 Ld7+ OC1',
-    'Purestrain Genestealers|75|5|Infantry, Cult Ambush, Great Devourer, Genestealer Cults|M8 T4 Sv5+ W2 Ld7+ OC1',
+    'Purestrain Genestealers|80|5|Infantry, Cult Ambush, Great Devourer, Genestealer Cults|M8 T4 Sv5+ W2 Ld7+ OC1',
     'Atalan Jackals|80|5|Mounted, Grenades, Cult Ambush, Great Devourer, Genestealer Cults|M12 T4 Sv4+ W2 Ld7+ OC1',
 
     // Vehicles & Transports
@@ -378,7 +378,7 @@
     'Neophyte Hybrids': [[10, 65], [20, 145]],
     'Hybrid Metamorphs': [[5, 80], [10, 160]],
     'Aberrants': [[5, 135], [10, 300]],
-    'Purestrain Genestealers': [[5, 75], [10, 150]],
+    'Purestrain Genestealers': [[5, 80], [10, 150]],
     'Atalan Jackals': [[5, 80], [10, 160]],
     'Achilles Ridgerunners': [[1, 85], [2, 170]]
   };
@@ -1015,6 +1015,13 @@
           S.dw = true;
           S.kx = ((S.kx || '') + ' DW').trim();
           S.cw.push(['ok', 'Might from Beyond (Patriarch): melee weapons gain [Devastating Wounds].']);
+        }
+
+        // Hybrid Metamorphs: Hypermorphic Fury (v1.2: [Sustained Hits 1] in melee on the charge)
+        if (me && u.chg && u.name === 'Hybrid Metamorphs') {
+          S.sh = Math.max(S.sh || 0, 1);
+          S.kx = ((S.kx || '') + ' SH1').trim();
+          S.ch.push(['ok', 'Hypermorphic Fury (Hybrid Metamorphs): melee weapons gain [Sustained Hits 1] on the charge!']);
         }
 
         // Acolyte Hybrids with Hand Flamers: Industrialised Destruction (re-roll Wound 1s; full Wound re-rolls vs target on Objective)

@@ -99,6 +99,8 @@
     var _pin = useState(null), pin = _pin[0], setPin = _pin[1];
     var _ai = useState(true), ai = _ai[0], setAi = _ai[1];
     var _lq = useState({}), lq = _lq[0], setLq = _lq[1];
+    var _rq = useState({}), rq = _rq[0], setRq = _rq[1];
+    var _formationsLocked = useState(false), formationsLocked = _formationsLocked[0], setFormationsLocked = _formationsLocked[1];
     var _fx = useState(null), fx = _fx[0], setFx = _fx[1];
     var _fxF = useState([1, 2, 3]), fxF = _fxF[0], setFxF = _fxF[1];
     var _ruler = useState(false), ruler = _ruler[0], setRuler = _ruler[1];
@@ -289,7 +291,13 @@
 
     var say = function (t) { setLog(function (l) { return [t].concat(l).slice(0, 40); }); };
     var pl = function (p) { return 'Player ' + (p ? 'B' : 'A'); };
-    var patchU = function (id, fn) { setUnits(function (us) { return us.map(function (u) { return u.id === id ? fn(u) : u; }); }); };
+    var sanitizeShockedOrders = function (u) {
+      if (u && u.bs && Array.isArray(u.ords) && u.ords.length && arm && arm[u.p] && arm[u.p].f === 'ig') {
+        return Object.assign({}, u, { ords: [] });
+      }
+      return u;
+    };
+    var patchU = function (id, fn) { setUnits(function (us) { return us.map(function (u) { return u.id === id ? sanitizeShockedOrders(fn(u)) : u; }); }); };
     var patchM = function (id, mid, o) {
       patchU(id, function (u) {
         return Object.assign({}, u, {
@@ -370,14 +378,18 @@
     };
 
     var isFightPhase = step === 'battle' && phase === 'Fight' && !over;
+    var canFight11e = function (x) {
+      return R.isEligibleToFight11e
+        ? (R.isEligibleToFight11e(x, ctx) && (R.engU(x, ctx).length > 0 || R.canUnitFightNow11e(x, ctx)))
+        : (x.status === 'placed' && !x.fought && R.hasM(x, ctx) && R.engU(x, ctx).length > 0);
+    };
     var ff = isFightPhase && units.some(function (x) {
-      return fst(x) && !x.fought && x.status === 'placed' && R.hasM(x, ctx) && R.engU(x, ctx).length;
+      return fst(x) && !x.fought && canFight11e(x);
     });
     var fe = function (p) {
       if (!isFightPhase) return [];
       return units.filter(function (x) {
-        return x.p === p && x.status === 'placed' && !x.fought &&
-          R.hasM(x, ctx) && R.engU(x, ctx).length && (!ff || fst(x) || x.cof);
+        return x.p === p && !x.fought && canFight11e(x) && (!ff || fst(x) || x.cof);
       });
     };
     var cofU = isFightPhase ? units.find(function (z) { return z.cof && !z.fought; }) : null;
@@ -694,6 +706,9 @@
           var B = r.find(function (u) { return u.id === p + '-' + bk; });
           if (!L || !B || L.id === B.id || gone.has(L.id) || gone.has(B.id) || B.ldr) return;
           B.ldr = L.name;
+          B.initLdr = L.name;
+          B.ldrUid = L.sqUid || L.id;
+          B.ldrEnh = L.enh || null;
           B.ldk = L.kw;
           B.bgk = B.kw;
           B.lst = L.stats;
@@ -785,8 +800,11 @@
             ? d.stats.replace(/W(\d+)/, function (_, w) { return 'W' + (+w + so.dW); })
             : d.stats;
           if (ard) stStr = stStr.replace(/Sv\d\+/, 'Sv2+');
-          us.push(Object.assign({}, d, {
+          var spawnedUnit = Object.assign({}, d, {
             id: id,
+            sqUid: q.uid,
+            isWarlord: a.warlordUid === q.uid,
+            initKw: d.kw,
             p: p,
             cost: sqC(d, q.mult),
             n: n,
@@ -804,7 +822,13 @@
             status: isAir ? 'reserves' : 'pending',
             label: d.name + (ks > 1 ? ' #' + k : '') + (D.SZ && D.SZ[d.name] ? ' (' + n + ' models)' : q.mult > 1 ? ' \u00d7' + q.mult : ''),
             models: models
-          }));
+          });
+          if (q.enh && WH.enhancements && WH.enhancements.applyEnhancementToSpawnedUnit) {
+            spawnedUnit = WH.enhancements.applyEnhancementToSpawnedUnit(spawnedUnit, q.enh);
+            var maxWSpawn = R.Wof(spawnedUnit, 0);
+            spawnedUnit.models = spawnedUnit.models.map(function (m) { return Object.assign({}, m, { mx: maxWSpawn }); });
+          }
+          us.push(spawnedUnit);
         });
       });
       setUnits(attach(us));
@@ -853,36 +877,63 @@
       say('Table set! Roll off to choose who deploys first or second.');
     }
 
+    function computeInitialFormations() {
+      var fCtx = buildCtx({ terrain: terrain });
+      var initLq = ai && AI.aiAssign ? (AI.aiAssign(fCtx) || {}) : {};
+      var initRq = ai && AI.aiDeclareReserves ? (AI.aiDeclareReserves(fCtx, initLq) || {}) : {};
+      units.forEach(function (u) {
+        if (/Aircraft/i.test(u.kw || '')) initRq[u.id] = true;
+      });
+      return { lq: initLq, rq: initRq };
+    }
+
     function begin() {
       var defender = roll.defender != null ? roll.defender : (roll.win || 0);
-      var hasT = units.some(function (u) { return /Transport/.test(u.kw || '') && u.status === 'pending'; });
       setFirstRoll({ r: null, win: null, note: '' });
       skipDepRef.current = null;
+      setFormationsLocked(false);
+      var initF = computeInitialFormations();
+      setLq(initF.lq);
+      setRq(initF.rq);
       setTurn(firstDeployer(units, defender));
-      setLq(ai && AI.aiAssign ? AI.aiAssign(buildCtx({ terrain: terrain })) : {});
-      setStep(hasT ? 'load' : 'deploy');
+      setStep('load');
       setMsg('');
-      say((hasT ? 'Load Transports first, then ' : '') +
-        pl(defender) + ' deploys first; Turn 1 is rolled after deployment (winner goes first).');
+      say('Step 4: Declare Battle Formations (Strategic Reserves & Transports) before ' + pl(defender) + ' deploys first.');
     }
 
     function confirmLoad() {
       var defender = roll.defender != null ? roll.defender : (roll.win || 0);
       var ls = units
         .filter(function (u) { return lq[u.id]; })
-        .map(function (u) { return u.label + ' in ' + units.find(function (t) { return t.id === lq[u.id]; }).label; });
+        .map(function (u) {
+          var tr = units.find(function (t) { return t.id === lq[u.id]; });
+          return u.label + ' in ' + (tr ? tr.label : 'Transport');
+        });
+      var rsNames = [];
       var nextUs = units.map(function (x) {
-        return lq[x.id]
-          ? Object.assign({}, x, {
-              status: 'embarked',
-              inT: lq[x.id],
-              models: x.models.map(function (m) { return Object.assign({}, m, { placed: false }); })
-            })
-          : x;
+        if (lq[x.id]) {
+          return Object.assign({}, x, {
+            status: 'embarked',
+            inT: lq[x.id],
+            models: x.models.map(function (m) { return Object.assign({}, m, { placed: false }); })
+          });
+        }
+        var isAir = /Aircraft/i.test(x.kw || '') || x.status === 'reserves';
+        if (isAir || rq[x.id]) {
+          rsNames.push(x.label + (rq[x.id] === 'um_ds' ? ' [Master of the Fleet]' : ''));
+          return Object.assign({}, x, {
+            status: 'reserves',
+            umDeepStrike: rq[x.id] === 'um_ds' ? true : x.umDeepStrike,
+            models: x.models.map(function (m) { return Object.assign({}, m, { placed: false }); })
+          });
+        }
+        return x;
       });
       setUnits(nextUs);
+      setFormationsLocked(true);
       setTurn(firstDeployer(nextUs, defender));
-      say(ls.length ? 'Transports loaded: ' + ls.join('; ') + '.' : 'No units start inside Transports.');
+      say('Battle Formations declared — Transports: ' + (ls.length ? ls.join('; ') : 'none') +
+        ' · Strategic Reserves: ' + (rsNames.length ? rsNames.join('; ') : 'none') + '.');
       setStep('deploy');
       setMsg('');
     }
@@ -1097,7 +1148,8 @@
     function whyFightFor(x) {
       if (x.fought) return 'already fought';
       if (units.some(function (z) { return z.cof && !z.fought && z.id !== x.id; })) return 'Counter-Offensive: another unit fights next';
-      if (!R.engU(x, ctx).length) return 'not In Combat';
+      var canOverrun = R.canUnitFightNow11e && R.canUnitFightNow11e(x, ctx);
+      if (!R.engU(x, ctx).length && !canOverrun) return x.chg ? 'not In Combat (no enemy within 5" for Overrun Fight)' : 'not In Combat';
       if (fbq.length && !fbq.some(function (z) { return z.id === x.id; }) && !x.cof) {
         return x.p === ap ? 'The opponent fights back first' : 'Only the units engaged with the last attacker fight back now';
       }
@@ -1618,6 +1670,9 @@
       if (!targetU || targetU.p !== p) return;
 
       var sideNow = (arm && arm[p]) || {};
+      if (R.consumeTacticalLeader11e && R.consumeTacticalLeader11e(p, targetU, n, ctx, upd, patchU)) {
+        return;
+      }
       if (sideNow.f === 'imperialknights' && targetU.name === 'Canis Rex' && targetU.freebladeTurn !== tNoVal) {
         targetU.freebladeTurn = tNoVal;
         patchU(targetU.id, function (q) { return Object.assign({}, q, { freebladeTurn: tNoVal }); });
@@ -3075,6 +3130,50 @@
       say(pl(c.by) + ' spends ' + cost + ' CP: Command Re-Roll of a damage die (' + r.dmg[i] + ' to ' + v + ').');
     }
 
+    function parseAttackFormula11e(formulaStr) {
+      var m = /^(\d*)D(\d+)(?:\+(\d+))?$/i.exec(String(formulaStr || '').trim());
+      if (!m) return { count: 0, sides: 6, add: +(formulaStr || 1) || 1 };
+      return { count: m[1] ? +m[1] : 1, sides: +m[2] || 6, add: m[3] ? +m[3] : 0 };
+    }
+
+    function computeAtsFromAtkDice(aModels, formulaObj, atkDice) {
+      return aModels.map(function (mEntry, mIdx) {
+        var sum = formulaObj.add + (mEntry.b || 0);
+        atkDice.forEach(function (d) { if (d.mIdx === mIdx) sum += d.val; });
+        return Math.max(1, sum);
+      });
+    }
+
+    function rerollAttackDie(dieIdx) {
+      var c = cb, r = c && c.res;
+      if (!c || !r || r.st !== 0 || !r.atkRolled || !Array.isArray(r.atkDice) || !r.atkDice[dieIdx]) return;
+      var dObj = r.atkDice[dieIdx];
+      if (dObj.rr || (ai && c.by === 1)) return;
+      var cost = R.stratCost11e(c.by, c.uid, 1, ctx, 'rr');
+      if (cp[c.by] < cost) { setMsg('Need ' + cost + ' CP to Command Re-Roll.'); return; }
+      if (!R.canS(c.by, 'rr', c.uid, ctx)) { setMsg('Command Re-Roll unavailable for this unit/phase.'); return; }
+      var a = R.calcAtk(c, ctx), fObj = parseAttackFormula11e(c.w.A);
+      var raw6 = R.r6();
+      var newVal = dObj.sides === 3 ? Math.ceil(raw6 / 2) : raw6;
+      var nextDice = r.atkDice.map(function (d, idx) {
+        return idx === dieIdx ? Object.assign({}, d, { raw: raw6, val: newVal, rr: true }) : d;
+      });
+      var nextAts = computeAtsFromAtkDice(a.models, fObj, nextDice);
+      var nextTotal = nextAts.reduce(function (s, v) { return s + v; }, 0);
+      spendCp(c.by, cost);
+      useS(c.by, 'rr', c.uid);
+      setCb(Object.assign({}, c, {
+        res: Object.assign({}, r, {
+          atkDice: nextDice,
+          ats: nextAts,
+          total: nextTotal,
+          atkRr: true,
+          log: ['Random Attacks (' + c.w.A + '): ' + nextAts.join(' + ') + ' = ' + nextTotal + ' (Command Re-Roll die #' + (dieIdx + 1) + ': ' + dObj.val + ' → ' + newVal + ')']
+        })
+      }));
+      say(pl(c.by) + ' spends ' + cost + ' CP: Command Re-Roll on Attack die (' + dObj.val + ' → ' + newVal + ', total ' + nextTotal + ' Attacks).');
+    }
+
     function rollStep() {
       var c = cb;
       if (!c) return;
@@ -3174,17 +3273,89 @@
 
       if (r.st === 0) {
         var attU = units.find(function (x) { return x.id === c.uid; });
-        if (attU && ((c.kind === 'shoot' && attU.name === 'Plague Marines') || attU.name === 'Helbrute')) {
-          patchU(c.tid, function (x) { return Object.assign({}, x, { inf: tNoVal }); });
+        var isRandAtk = /D/i.test(String(w.A));
+        var isHumanAtk = !(ai && c.by === 1);
+
+        if (!r.committed) {
+          if (attU && ((c.kind === 'shoot' && attU.name === 'Plague Marines') || attU.name === 'Helbrute')) {
+            patchU(c.tid, function (x) { return Object.assign({}, x, { inf: tNoVal }); });
+          }
+          var tt = units.find(function (x) { return x.id === c.tid; });
+          if (ai && tt && tt.p === 1 && tt.name === 'Custodian Wardens' && !tt.rw &&
+              (c.kind === 'melee' || +w.S >= 8 || /D/.test(String(w.D)) || +w.D >= 3)) {
+            patchU(tt.id, function (x) { return Object.assign({}, x, { rw: true, rwActive: { n: tNoVal, ph: bt.ph } }); });
+            say(pl(1) + ': ' + tt.label + ' uses Resolute Will: Feel No Pain 4+ this phase.');
+          }
+          var isOneShotWpn = c.kind === 'shoot' && (R.isOneShotWeapon ? R.isOneShotWeapon(w) : /\bOne[- ]?Shot\b/i.test(w.kw || ''));
+          patchU(c.uid, function (x) {
+            if (c.kind !== 'shoot') return Object.assign({}, x, { fought: true });
+            var nextOneShot = x.oneShotUsed;
+            if (isOneShotWpn) {
+              nextOneShot = Object.assign({}, x.oneShotUsed || {});
+              nextOneShot[w.n] = true;
+              if (w.tag) nextOneShot[w.tag] = true;
+            }
+            return Object.assign({}, x, {
+              lastShotTurn: (R.keepsHiddenOnShoot11e && R.keepsHiddenOnShoot11e(x, ctx)) ? x.lastShotTurn : tNoVal,
+              selectedToShoot: (!c.ow && c.salvoTotal != null) ? true : x.selectedToShoot,
+              shot: c.ow ? (x.shot || []) : (x.shot || []).concat([w.n]),
+              oneShotUsed: nextOneShot
+            });
+          });
+          if (isOneShotWpn) L.push('[One Shot] weapon expended for the battle (24.26).');
+          if (c.kind === 'shoot' && c.salvoTotal != null) {
+            setShootPlan({});
+            setActiveWpn(null);
+          }
+          if (c.kind === 'melee') {
+            setLf(c.by);
+            if (c.by === ap) {
+              setFbk(function (fb) {
+                return Array.from(new Set(fb.concat(R.engU(attU, ctx).map(function (x) { return x.id; }))));
+              });
+            }
+          }
+          if (c.ow && !c.owSub) {
+            var owCost = R.stratCost11e(c.by, c.uid, 1, ctx, 'ow');
+            spendCp(c.by, owCost);
+            useS(c.by, 'ow', c.uid);
+            patchU(c.tid, function (tu0) {
+              return (tu0 && tu0.mv && !tu0.mv.locked)
+                ? Object.assign({}, tu0, { mv: Object.assign({}, tu0.mv, { locked: true, moved: true }) })
+                : tu0;
+            });
+          }
         }
-        var tt = units.find(function (x) { return x.id === c.tid; });
-        if (ai && tt && tt.p === 1 && tt.name === 'Custodian Wardens' && !tt.rw &&
-            (c.kind === 'melee' || +w.S >= 8 || /D/.test(String(w.D)) || +w.D >= 3)) {
-          patchU(tt.id, function (x) { return Object.assign({}, x, { rw: true, rwActive: { n: tNoVal, ph: bt.ph } }); });
-          say(pl(1) + ': ' + tt.label + ' uses Resolute Will: Feel No Pain 4+ this phase.');
+
+        if (isRandAtk && isHumanAtk && !r.atkRolled) {
+          var fObj0 = parseAttackFormula11e(w.A);
+          var atkDice0 = [];
+          a.models.forEach(function (_, mIdx) {
+            for (var di = 0; di < fObj0.count; di++) {
+              var raw6 = R.r6();
+              var dVal = fObj0.sides === 3 ? Math.ceil(raw6 / 2) : raw6;
+              atkDice0.push({ mIdx: mIdx, dIdx: di, sides: fObj0.sides, raw: raw6, val: dVal, rr: false });
+            }
+          });
+          var ats0 = computeAtsFromAtkDice(a.models, fObj0, atkDice0);
+          var tot0 = ats0.reduce(function (s, x) { return s + x; }, 0);
+          var diceFaces = atkDice0.map(function (d) { return d.raw; });
+          if (diceFaces.length) setFxF(diceFaces);
+          var logLine = 'Rolled ' + w.A + ' Attacks (' + a.models.length + ' model' + (a.models.length > 1 ? 's' : '') + '): [' +
+            atkDice0.map(function (d) { return d.val; }).join(', ') + ']' +
+            (fObj0.add || a.models.some(function (m) { return m.b; }) ? ' + bonuses' : '') + ' = ' + tot0 + ' Attacks!';
+          L.push(logLine);
+          setCb(Object.assign({}, c, {
+            res: { st: 0, committed: true, atkRolled: true, atkDice: atkDice0, ats: ats0, total: tot0, log: L }
+          }));
+          return;
         }
-        var ats = a.models.map(function (x) { return Math.max(1, R.rx(w.A).t + x.b); });
+
+        var ats = r.atkRolled && Array.isArray(r.ats)
+          ? r.ats
+          : a.models.map(function (x) { return Math.max(1, R.rx(w.A).t + x.b); });
         var total = ats.reduce(function (s, x) { return s + x; }, 0);
+        if (!r.atkRolled) L.push('Attacks' + (isRandAtk ? ' (' + w.A + ')' : '') + ': ' + ats.join(' + ') + ' = ' + total);
         var sm = ats.reduce(function (acc, cnt, idx) {
           for (var j = 0; j < cnt; j++) acc.push(a.models[idx].mt || 0);
           return acc;
@@ -3199,46 +3370,6 @@
           }
           return { v: v, ok: R.hitOk(v, a, w), rr: rrFlag, mt: sm[j] || 0 };
         });
-        var isOneShotWpn = c.kind === 'shoot' && (R.isOneShotWeapon ? R.isOneShotWeapon(w) : /\bOne[- ]?Shot\b/i.test(w.kw || ''));
-        patchU(c.uid, function (x) {
-          if (c.kind !== 'shoot') return Object.assign({}, x, { fought: true });
-          var nextOneShot = x.oneShotUsed;
-          if (isOneShotWpn) {
-            nextOneShot = Object.assign({}, x.oneShotUsed || {});
-            nextOneShot[w.n] = true;
-            if (w.tag) nextOneShot[w.tag] = true;
-          }
-          return Object.assign({}, x, {
-            lastShotTurn: (R.keepsHiddenOnShoot11e && R.keepsHiddenOnShoot11e(x, ctx)) ? x.lastShotTurn : tNoVal,
-            selectedToShoot: (!c.ow && c.salvoTotal != null) ? true : x.selectedToShoot,
-            shot: c.ow ? (x.shot || []) : (x.shot || []).concat([w.n]),
-            oneShotUsed: nextOneShot
-          });
-        });
-        if (isOneShotWpn) L.push('[One Shot] weapon expended for the battle (24.26).');
-        if (c.kind === 'shoot' && c.salvoTotal != null) {
-          setShootPlan({});
-          setActiveWpn(null);
-        }
-        if (c.kind === 'melee') {
-          setLf(c.by);
-          if (c.by === ap) {
-            setFbk(function (fb) {
-              return Array.from(new Set(fb.concat(R.engU(attU, ctx).map(function (x) { return x.id; }))));
-            });
-          }
-        }
-        if (c.ow && !c.owSub) {
-          var owCost = R.stratCost11e(c.by, c.uid, 1, ctx, 'ow');
-          spendCp(c.by, owCost);
-          useS(c.by, 'ow', c.uid);
-          patchU(c.tid, function (tu0) {
-            return (tu0 && tu0.mv && !tu0.mv.locked)
-              ? Object.assign({}, tu0, { mv: Object.assign({}, tu0.mv, { locked: true, moved: true }) })
-              : tu0;
-          });
-        }
-        L.push('Attacks: ' + ats.join(' + ') + ' = ' + total);
         if (a.tor) {
           applyOnHitEffects(total > 0);
           L.push('Torrent: ' + total + ' automatic hit' + (total === 1 ? '' : 's') + ' (Hit roll skipped).');
@@ -3251,12 +3382,12 @@
             }
             return { v: vW, ok: R.wndOk(vW, a), rr: rrW, mt: (hr[j] && hr[j].mt) || 0 };
           });
-          n = { st: 2, ats: ats, total: total, hr: hr, hits: total, lh: 0, sus: 0, wr: wrTor, lmt: [] };
+          n = { st: 2, ats: ats, total: total, hr: hr, hits: total, lh: 0, sus: 0, wr: wrTor, lmt: [], atkRolled: true, atkRr: !!r.atkRr };
           if (WH.aiStrats && WH.aiStrats.maybeAiRerollStep) {
             n = WH.aiStrats.maybeAiRerollStep(2, n, c, a, w, L, uiState, buildCtx(), uiActions);
           }
         } else {
-          n = { st: 1, ats: ats, total: total, hr: hr };
+          n = { st: 1, ats: ats, total: total, hr: hr, atkRolled: true, atkRr: !!r.atkRr };
           if (WH.aiStrats && WH.aiStrats.maybeAiRerollStep) {
             n = WH.aiStrats.maybeAiRerollStep(1, n, c, a, w, L, uiState, buildCtx(), uiActions);
           }
@@ -3599,7 +3730,7 @@
             Array.from({ length: n }, function () { return { x: tm.x, y: tm.y }; });
           ups[c.id] = t;
           cur = cur.concat(t.map(function (q) { return { placed: true, x: q.x, y: q.y, r: r0 }; }));
-          var hz = R.resolveHazardRolls11e(c, n);
+          var hz = R.resolveHazardRolls11e(c, n, null, { disembark: true, fid: arm[c.p] && arm[c.p].f });
           rep.push({
             h: 'Step 1: Emergency Disembark (6", 18.05)',
             t: c.label + ' disembarks wholly within 6" of ' + tu.label + ', is Battle-shocked, and makes ' + n + ' Hazard roll' + (n > 1 ? 's' : '') + ' (1\u20132 fails -> ' + hz.mw + ' MW):',
@@ -4562,12 +4693,13 @@
         return;
       }
       var mv = u.models.some(function (m) { return G.dist(m, pin.start[m.id]) > 0; });
-      patchU(u.id, function (x) { return Object.assign({}, x, { pi: true }); });
+      var nowEng = R.engU ? R.engU(u, ctx).length > 0 : true;
+      patchU(u.id, function (x) { return Object.assign({}, x, { pi: true, fought: nowEng ? x.fought : true }); });
       setPin(null);
       setBadB([]);
       pickIds([]);
-      setMsg('');
-      say(pl(u.p) + ': ' + u.label + (mv ? ' piled in.' : ' did not move during Pile In.'));
+      setMsg(nowEng ? '' : (u.label + ' completed Overrun Pile In (12.06) without reaching Engagement Range; activation complete.'));
+      say(pl(u.p) + ': ' + u.label + (mv ? ' piled in' : ' did not move during Pile In') + (nowEng ? '.' : ' (Overrun complete, no enemy in Engagement Range).'));
       if (mv) checkTunnelsAndSpores(u, u.models);
     }
 
@@ -4998,7 +5130,7 @@
       var a = h[ap], b = h[1 - ap];
       var pts = 0;
       var why = 'Battle Round 1: no Primary VP is scored.';
-      if (bt.round >= 2) {
+      if ((bt.round >= 2 || (arm[ap] && arm[ap].f === 'gsc'))) {
         pts = a > b ? 15 : a >= 2 ? 10 : a >= 1 ? 5 : 0;
         why = 'Controls ' + a + ' vs ' + b + ': ' + (a > b ? '15 VP' : a >= 2 ? '10 VP' : a === 1 ? '5 VP' : '0 VP') + '.';
       }
@@ -5062,7 +5194,7 @@
       setUnits(stampedUs);
       setStep('battle');
       setBt({ round: 1, idx: 0, ph: 0 });
-      setPain([0, 1].map(function (p) { return arm[p].f === 'drukhari' ? 1 : 0; }));
+      setPain([0, 1].map(function (p) { return arm[p].f === 'drukhari' ? 2 : 0; }));
       setShadowUsed([false, false]);
       setSporeSeed(null);
       setLastAiRep(null);
@@ -5073,7 +5205,7 @@
       oppScoreCheckedRef.current = -1;
       syncSetVp([[0, 0], [0, 0]]);
       resetCam();
-      setCp([0, 1].map(function (i) { return 1 + (i === first && lordOnBoard(i) ? 1 : 0); }));
+      setCp([0, 1].map(function (i) { return 1 + (lordOnBoard(i, stampedUs) ? 1 : 0); }));
 
       var initCtx = buildCtx({ units: stampedUs, bt: { round: 1, idx: 0, ph: 0 }, ap: first, turnOwner: first });
       var drawNotes = [];
@@ -5137,7 +5269,7 @@
           var canAnyMove = units.some(function (u) {
             return u.p === ap && (
               (u.status === 'placed' && (u.models || []).length && R.Mof(u, ctx) > 0) ||
-              (bt.round >= 2 && u.status === 'reserves') ||
+              ((bt.round >= 2 || (arm[ap] && arm[ap].f === 'gsc')) && u.status === 'reserves') ||
               (u.status === 'embarked' && units.some(function (t) { return t.id === u.inT && t.status === 'placed'; }))
             );
           });
@@ -5267,10 +5399,17 @@
 
       var eotNotes = [];
       setUnits(function (us) {
-        var next = us.map(function (u) {
-          return u.ed || u.gg || u.mkd || u.ep || u.gd || u.gp || u.obsCount || u.withered != null || u.gkGuided != null || u.symbiotic != null
+        var enteringFight = PH[ph] === 'Fight';
+        var next = us.map(function (u0) {
+          var u = sanitizeShockedOrders(u0);
+          var cleared = u.ed || u.gg || u.mkd || u.ep || u.gd || u.gp || u.obsCount || u.withered != null || u.gkGuided != null || u.symbiotic != null
             ? Object.assign({}, u, { ed: false, gg: false, mkd: false, ep: null, gd: null, gp: false, obsCount: 0, withered: null, gkGuided: null, symbiotic: null })
             : u;
+          if (enteringFight && cleared.status === 'placed') {
+            var isEngStart = R.engU ? R.engU(cleared, buildCtx({ units: us })).length > 0 : false;
+            cleared = Object.assign({}, cleared, { wasEngagedAtFightStart: isEngStart, becameEngagedInFight: false });
+          }
+          return cleared;
         });
         if (wasEndOfTurn) {
           next = next.map(function (u) {
@@ -5390,8 +5529,9 @@
       var np = idx === 0 ? first : 1 - first;
       say('Round ' + round + ', ' + pl(np) + ' \u2013 ' + PH[ph] + ' Phase.');
       if (ph === 0) {
+        var isRoundStart = idx === 0;
         setCp(function (c) {
-          var nx = c.map(function (v, i) { return v + 1 + (i === np && lordOnBoard(np) ? 1 : 0); });
+          var nx = c.map(function (v, i) { return v + 1 + (isRoundStart && lordOnBoard(i) ? 1 : 0); });
           cpRef.current = nx;
           return nx;
         });
@@ -5853,7 +5993,7 @@
       bt: bt, fbk: fbk, cp: cp, pain: pain, mu: mu, ms: ms, pv: pv, badB: badB,
       cb: cb, al: al, lf: lf, ex: ex, rs: rs, ob: ob, vp: vp, sc: sc, ev: ev,
       cg: cgModalOpen ? cg : null, cgFlow: cg,
-      ov: ov, vo: vo, dk: dk, pin: pin, ai: ai, lq: lq, fx: fx, fxF: fxF, ruler: ruler,
+      ov: ov, vo: vo, dk: dk, pin: pin, ai: ai, lq: lq, rq: rq, formationsLocked: formationsLocked, fx: fx, fxF: fxF, ruler: ruler,
       rm: rm, aiRep: aiRep, aiTrails: aiTrails, mb: mb, qa: qa, su: su, cn: cn, ct: ct,
       stk: stk, hc: hc, dis: dis, hoverOn: hoverOn, showHelp: showHelp, stkPop: stkPop,
       testRep: testRep, useLH: useLH, gkGate: gkGate, skipConfirm: skipConfirm, secPrompt: secPrompt,
@@ -5867,8 +6007,54 @@
       upd: upd, spendCp: spendCp, useS: useS, patchU: patchU, say: say, arrive: arrive,
       addSq: addSq, delSq: delSq, setSq: setSq, lock: lock,
       doRoll: doRoll, setRoll: setRoll, doFirstTurnRoll: doFirstTurnRoll, begin: begin, setMb: setMb, setMsg: setMsg,
-      toPt: toPt, confirmMap: confirmMap, setLq: setLq, confirmLoad: confirmLoad,
+      toPt: toPt, confirmMap: confirmMap, setLq: setLq, setRq: setRq, confirmLoad: confirmLoad,
+      getCfgPoints: function () { return (cfg && +cfg.points) || 1000; },
+      rerollAttackDie: rerollAttackDie,
+      aiDeclareFormations: function () {
+        var f = computeInitialFormations();
+        setLq(function (prev) {
+          var keep0 = {};
+          Object.entries(prev || {}).forEach(function (pair) {
+            var u0 = units.find(function (z) { return z.id === pair[0]; });
+            if (u0 && u0.p === 0) keep0[pair[0]] = pair[1];
+          });
+          return Object.assign(keep0, f.lq);
+        });
+        setRq(function (prev) {
+          var keep0 = {};
+          Object.entries(prev || {}).forEach(function (pair) {
+            var u0 = units.find(function (z) { return z.id === pair[0]; });
+            if (u0 && u0.p === 0) keep0[pair[0]] = pair[1];
+          });
+          return Object.assign(keep0, f.rq);
+        });
+      },
       aiAssign: AI.aiAssign, setHoverOn: setHoverOn, setShowHelp: setShowHelp,
+      finishFxNow: function () {
+        if (!fx) return;
+        var cbFn = fx.fn;
+        setFx(null);
+        if (typeof cbFn === 'function') cbFn();
+      },
+      passOverrunFight: function (u0) {
+        if (!u0) return;
+        patchU(u0.id, function (q) { return Object.assign({}, q, { pi: true, fought: true }); });
+        setMu(null);
+        say(pl(u0.p) + ': ' + u0.label + ' passes Overrun Fight (12.06).');
+      },
+      useAspectShrineToken: function (uid, stage, dieIdx) {
+        if (!cb || !cb.res) return;
+        var key = stage === 1 ? 'hr' : 'wr';
+        var arr = (cb.res[key] || []).slice();
+        if (!arr[dieIdx]) return;
+        arr[dieIdx] = Object.assign({}, arr[dieIdx], { v: 6, ok: true, shrine6: true });
+        var nextRes = Object.assign({}, cb.res);
+        nextRes[key] = arr;
+        nextRes.log = (cb.res.log || []).concat(['Aspect Shrine Token: changed die #' + (dieIdx + 1) + ' to unmodified 6!']);
+        setCb(Object.assign({}, cb, { res: nextRes }));
+        patchU(uid, function (q) { return Object.assign({}, q, { shrineTokensUsed: ((q.shrineTokensUsed || 0) + 1) }); });
+        say('Aspect Shrine Token spent: ' + (stage === 1 ? 'Hit' : 'Wound') + ' roll becomes an unmodified 6!');
+      },
       setTestRep: setTestRep, hv: hv, spin: spin, unitOf: unitOf, isSel: isSel,
       board: boardClick, down: down, pmove: pmove, up: up, tok: tok,
       setHov: setHov, setRuler: setRuler, setRm: setRm,

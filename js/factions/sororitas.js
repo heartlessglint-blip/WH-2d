@@ -35,10 +35,10 @@
 
   var UNITS = [
     // Epic Heroes
-    'Morvenn Vahl|215|1|Vehicle, Walker, Character, Epic Hero, Imperium|M8 T7 Sv2+ W8 Ld6+ OC3',
-    'Saint Celestine|150|3|Infantry, Jump Pack, Fly, Character, Epic Hero, Imperium|M12 T3 Sv2+ W5 Ld6+ OC1',
+    'Morvenn Vahl|245|1|Vehicle, Walker, Character, Epic Hero, Imperium|M8 T7 Sv2+ W8 Ld6+ OC3',
+    'Saint Celestine|125|3|Infantry, Jump Pack, Fly, Character, Epic Hero, Imperium|M12 T3 Sv2+ W5 Ld6+ OC1',
     'Junith Eruita|80|1|Mounted, Fly, Character, Epic Hero, Imperium|M6 T4 Sv2+ W6 Ld6+ OC2',
-    'Triumph of Saint Katherine|235|1|Infantry, Character, Epic Hero, Imperium|M6 T3 Sv3+ W18 Ld6+ OC6',
+    'Triumph of Saint Katherine|260|1|Infantry, Character, Epic Hero, Imperium|M6 T3 Sv3+ W18 Ld6+ OC6',
     'Aestred Thurga and Agathae Dolan|80|2|Infantry, Character, Epic Hero, Imperium|M6 T3 Sv2+ W4 Ld6+ OC1',
     'Daemonifuge|85|2|Infantry, Character, Epic Hero, Imperium|M8 T3 Sv3+ W5 Ld7+ OC1',
 
@@ -47,8 +47,8 @@
     'Canoness with Jump Pack|75|1|Infantry, Jump Pack, Fly, Character, Imperium|M12 T3 Sv3+ W3 Ld7+ OC1',
     'Palatine|50|1|Infantry, Character, Imperium|M6 T3 Sv3+ W4 Ld7+ OC1',
     'Hospitaller|50|1|Infantry, Character, Imperium|M6 T3 Sv3+ W3 Ld7+ OC1',
-    'Dialogus|40|1|Infantry, Character, Imperium|M6 T3 Sv3+ W3 Ld6+ OC1',
-    'Imagifier|65|1|Infantry, Character, Imperium|M6 T3 Sv3+ W3 Ld6+ OC1',
+    'Dialogus|30|1|Infantry, Character, Imperium|M6 T3 Sv3+ W3 Ld6+ OC1',
+    'Imagifier|45|1|Infantry, Character, Imperium|M6 T3 Sv3+ W3 Ld6+ OC1',
     'Ministorum Priest|50|1|Infantry, Character, Penitent, Imperium|M6 T3 Sv6+ W3 Ld7+ OC1',
 
     // Battleline
@@ -56,10 +56,10 @@
 
     // Dedicated Transports
     'Sororitas Rhino|75|1|Vehicle, Transport, Dedicated Transport, Smoke, Imperium|M12 T9 Sv3+ W10 Ld7+ OC2',
-    'Immolator|100|1|Vehicle, Transport, Dedicated Transport, Smoke, Imperium|M12 T10 Sv3+ W11 Ld7+ OC2',
+    'Immolator|110|1|Vehicle, Transport, Dedicated Transport, Smoke, Imperium|M12 T10 Sv3+ W11 Ld7+ OC2',
 
     // Infantry & Jump Elites
-    'Dominion Squad|90|10|Infantry, Imperium|M6 T3 Sv3+ W1 Ld7+ OC1',
+    'Dominion Squad|100|10|Infantry, Imperium|M6 T3 Sv3+ W1 Ld7+ OC1',
     'Retributor Squad|125|5|Infantry, Imperium|M6 T3 Sv3+ W1 Ld7+ OC1',
     'Celestian Sacresants|75|5|Infantry, Celestian, Imperium|M6 T3 Sv3+ W1 Ld7+ OC1',
     'Seraphim Squad|75|5|Infantry, Jump Pack, Fly, Imperium|M12 T3 Sv3+ W1 Ld7+ OC1',
@@ -69,10 +69,10 @@
     'Sisters Novitiate Squad|90|10|Infantry, Imperium|M6 T3 Sv4+ W1 Ld7+ OC2',
 
     // Walkers & Heavy Vehicles
-    'Paragon Warsuits|210|3|Vehicle, Walker, Imperium|M8 T7 Sv2+ W4 Ld7+ OC2',
+    'Paragon Warsuits|230|3|Vehicle, Walker, Imperium|M8 T7 Sv2+ W4 Ld7+ OC2',
     'Penitent Engines|75|1|Vehicle, Walker, Penitent, Imperium|M8 T6 Sv4+ W5 Ld7+ OC2',
     'Mortifiers|70|1|Vehicle, Walker, Penitent, Imperium|M8 T6 Sv4+ W5 Ld7+ OC2',
-    'Castigator|160|1|Vehicle, Smoke, Imperium|M10 T10 Sv3+ W11 Ld7+ OC3',
+    'Castigator|175|1|Vehicle, Smoke, Imperium|M10 T10 Sv3+ W11 Ld7+ OC3',
     'Exorcist|180|1|Vehicle, Smoke, Artillery, Imperium|M10 T10 Sv3+ W11 Ld7+ OC3'
   ];
 
@@ -182,7 +182,7 @@
     'Celestian Sacresants': [[5, 75], [10, 150]],
     'Seraphim Squad': [[5, 75], [10, 150]],
     'Zephyrim Squad': [[5, 75], [10, 150]],
-    'Repentia Squad': [[5, 75], [10, 140]],
+    'Repentia Squad': [[5, 75], [10, 150]],
     'Arco-flagellants': [[3, 50], [10, 140]],
     'Penitent Engines': [[1, 75], [2, 150]],
     'Mortifiers': [[1, 70], [2, 140]]
@@ -444,10 +444,11 @@
         var isRoundStart = (t % 2 === 0);
         var val = (isRoundStart && hasTriumphOnBoard(pIdx, units)) ? 6 : r6Die();
         pool.push(val);
-        gainedLogs.push('Turn ' + (Math.floor(t / 2) + 1) + ' Miracle Die: [' + val + ']' +
+        gainedLogs.push('Battle Round ' + t + ' Miracle Die: [' + val + ']' +
           (isRoundStart && hasTriumphOnBoard(pIdx, units) ? ' (Triumph auto-6!)' : ''));
       }
-      side.mdLastTurn = curT;
+      side.mdLastRound = curR;
+    side.mdLastTurn = curT;
       dirty = true;
     }
 
@@ -610,8 +611,7 @@
       if (!u || u.p !== p) return 0;
       var bt = (ctx && ctx.bt) || { round: 1 };
       if (stratCode === 'hi' && u.name === 'Daemonifuge') return -1;
-      if ((u.name === 'Canoness' || u.ldr === 'Canoness' || u.name === 'Canoness with Jump Pack' || u.ldr === 'Canoness with Jump Pack') &&
-          u.sacredCmdRound !== bt.round) return -1;
+      // Canoness, Jump Canoness & Junith Eruita use universal Tactical Leader (-1 CP Core Stratagem once/battle round)
       return 0;
     },
     onAttackMod: function (R, u, t, c, w, ctx) {

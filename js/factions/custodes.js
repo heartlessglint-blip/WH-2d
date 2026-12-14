@@ -42,20 +42,20 @@
 
     // Characters
     'Shield-Captain|180|1|Infantry, Character, Officer|M8 T7 Sv2+ W8 Ld6+ OC2',
-    'Blade Champion|175|1|Infantry, Character, Officer|M8 T7 Sv2+ W8 Ld6+ OC2',
-    'Shield-Captain in Allarus Armour|185|1|Infantry, Character, Officer, Terminator|M7 T8 Sv2+ W9 Ld6+ OC2',
+    'Blade Champion|165|1|Infantry, Character, Officer|M8 T7 Sv2+ W8 Ld6+ OC2',
+    'Shield-Captain in Allarus Armour|175|1|Infantry, Character, Officer, Terminator|M7 T8 Sv2+ W9 Ld6+ OC2',
     'Shield-Captain on Dawneagle Jetbike|205|1|Mounted, Character, Officer, Fly|M12 T8 Sv2+ W10 Ld6+ OC2',
     'Knight-Centura|85|1|Infantry, Character, Anathema Psykana|M6 T3 Sv3+ W4 Ld6+ OC1',
 
     // Battleline
     'Custodian Guard|240|3|Infantry, Battleline|M8 T7 Sv2+ W5 Ld6+ OC2',
-    'Sentinel Guard|240|3|Infantry, Battleline|M8 T7 Sv2+ W6 Ld6+ OC2',
+    'Sentinel Guard|230|3|Infantry, Battleline|M8 T7 Sv2+ W6 Ld6+ OC2',
 
     // Infantry & Terminators
     'Custodian Wardens|200|2|Infantry, Elite|M8 T7 Sv2+ W6 Ld6+ OC2',
     'Allarus Custodians|180|2|Infantry, Elite, Terminator|M7 T8 Sv2+ W6 Ld6+ OC2',
     'Aquilon Terminators with Solarite Power Gauntlets|285|3|Infantry, Elite, Terminator|M7 T8 Sv2+ W6 Ld6+ OC2',
-    'Aquilon Terminators with Solarite Power Talons|270|3|Infantry, Elite, Terminator|M7 T8 Sv2+ W6 Ld6+ OC2',
+    'Aquilon Terminators with Solarite Power Talons|260|3|Infantry, Elite, Terminator|M7 T8 Sv2+ W6 Ld6+ OC2',
     // TODO(11e-verify): Confirm exact 11e Toughness/Wounds for Venatari & Gyrfalcon Jetbike Sodality
     'Venatari with Kinetic Destroyers|255|3|Infantry, Elite, Fly|M12 T6 Sv2+ W4 Ld6+ OC2',
     'Venatari with Verutum Lances|270|3|Infantry, Elite, Fly|M12 T6 Sv2+ W4 Ld6+ OC2',
@@ -65,19 +65,19 @@
 
     // Mounted
     'Vertus Praetors|220|2|Mounted, Fly|M12 T8 Sv2+ W7 Ld6+ OC2',
-    'Gyrfalcon Jetbike Sodality|260|2|Mounted, Fly|M12 T8 Sv2+ W7 Ld6+ OC2',
+    'Gyrfalcon Jetbike Sodality|250|2|Mounted, Fly|M12 T8 Sv2+ W7 Ld6+ OC2',
 
     // Walkers & Dreadnoughts
     'Contemptor-Achillus Dreadnought|220|1|Vehicle, Walker|M8 T9 Sv2+ W10 Ld6+ OC3',
-    'Contemptor-Galatus Dreadnought|220|1|Vehicle, Walker|M8 T9 Sv2+ W10 Ld6+ OC3',
-    'Telemon Heavy Dreadnought|280|1|Vehicle, Walker|M10 T11 Sv2+ W14 Ld6+ OC4',
+    'Contemptor-Galatus Dreadnought|230|1|Vehicle, Walker|M8 T9 Sv2+ W10 Ld6+ OC3',
+    'Telemon Heavy Dreadnought|290|1|Vehicle, Walker|M10 T11 Sv2+ W14 Ld6+ OC4',
 
     // Grav-Vehicles, Transports & Imperial Armour Aircraft
     // TODO(11e-verify): Confirm exact 11e Toughness/Wounds for Pallas Grav-Attack, Orion & Ares
-    'Pallas Grav-Attack|135|1|Vehicle, Fly, Grav-Attack|M14 T8 Sv2+ W8 Ld6+ OC2',
+    'Pallas Grav-Attack|125|1|Vehicle, Fly, Grav-Attack|M14 T8 Sv2+ W8 Ld6+ OC2',
     'Caladius Grav-Tank|230|1|Vehicle, Fly, Grav-Attack|M10 T11 Sv2+ W14 Ld6+ OC4',
     'Caladius Annihilator Grav-Tank|250|1|Vehicle, Fly, Grav-Attack|M10 T11 Sv2+ W14 Ld6+ OC4',
-    'Coronus Grav-Carrier|225|1|Vehicle, Transport, Fly, Grav-Attack|M10 T12 Sv2+ W16 Ld6+ OC5',
+    'Coronus Grav-Carrier|210|1|Vehicle, Transport, Fly, Grav-Attack|M10 T12 Sv2+ W16 Ld6+ OC5',
     'Anathema Psykana Rhino|70|1|Vehicle, Transport, Anathema Psykana|M12 T9 Sv3+ W10 Ld6+ OC2',
     'Orion Assault Dropship|690|1|Vehicle, Transport, Titanic, Aircraft, Fly|M20 T12 Sv2+ W22 Ld6+ OC0',
     'Ares Gunship|580|1|Vehicle, Titanic, Aircraft, Fly|M20 T12 Sv2+ W22 Ld6+ OC0'

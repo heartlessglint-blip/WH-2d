@@ -1,4 +1,5 @@
 // js/ai/emperorschildren.js
+// Warhammer 40,000 (11th Edition) — Emperor's Children Faction AI Module
 (function (global) {
   'use strict';
 
@@ -7,10 +8,12 @@
 
   var AI = WH.ai;
   function geo() { return WH.geometry || {}; }
+  function rules() { return WH.rules || {}; }
 
-  var THRILL_SPEAR_RE = /^(Fulgrim|Lucius the Eternal|Flawless Blades|Infractors|Lord Exultant|Daemon Prince of Slaanesh|Daemon Prince of Slaanesh with Wings|Maulerfiend|Chaos Spawn)$/;
+  var THRILL_SPEAR_RE = /^(Fulgrim|Lucius the Eternal|Flawless Blades|Infractors|Lord Exultant|Daemon Prince of Slaanesh|Daemon Prince of Slaanesh with Wings|Maulerfiend|Chaos Spawn|Shalaxi Helbane|Keeper of Secrets|Syll'Esske|Fiends)$/;
   var SONIC_FIRE_RE = /^(Noise Marines|Lord Kakophonist|Chaos Land Raider|Defiler)$/;
-  var DAEMON_ALLY_RE = /^(Shalaxi Helbane|Keeper of Secrets|Daemonettes|Fiends|Seekers)$/;
+  var DAEMON_ALLY_RE = /^(Shalaxi Helbane|Keeper of Secrets|Syll'Esske|Infernal Enrapturess|Daemonettes|Fiends|Seekers)$/;
+  var HEAVY_HAMMER_RE = /^(Fulgrim|Lucius the Eternal|Flawless Blades|Shalaxi Helbane|Keeper of Secrets|Daemon Prince of Slaanesh|Daemon Prince of Slaanesh with Wings|Maulerfiend|Defiler)$/;
 
   var peerlessBladesProfile = {
     label: 'Quicksilver Duellists (Peerless Bladesmen / Mercurial / Spectacle)',
@@ -20,7 +23,7 @@
     stageInCover: 1.2,
     objectiveBias: 1.35,
     deploy: {
-      forwardUnits: ['Fulgrim', 'Lucius the Eternal', 'Flawless Blades', 'Infractors', 'Lord Exultant', 'Chaos Rhino', 'Maulerfiend', 'Daemon Prince of Slaanesh with Wings', 'Chaos Spawn'],
+      forwardUnits: ['Fulgrim', 'Lucius the Eternal', 'Flawless Blades', 'Infractors', 'Lord Exultant', 'Chaos Rhino', 'Maulerfiend', 'Daemon Prince of Slaanesh', 'Daemon Prince of Slaanesh with Wings', 'Chaos Spawn'],
       backlineUnits: ['Noise Marines', 'Chaos Land Raider', 'Defiler'],
       screenUnits: ['Tormentors', 'Chaos Spawn'],
       reservesUnits: ['Chaos Terminators'],
@@ -31,22 +34,22 @@
       }
     },
     movement: { disembarkEnemyDist: 14, stageInRuinsAboveDist: 11, kiteGunlineBelowDist: 8, aggressiveDeepStrikeRound: 2 },
-    shooting: { focusObjectivesMultiplier: 2.8, clearScreensMultiplier: 1.45, targetPriority: ['Infantry', 'Character', 'Elite', 'Vehicle', 'Monster'] },
+    shooting: { focusObjectivesMultiplier: 2.9, clearScreensMultiplier: 1.45, targetPriority: ['Infantry', 'Character', 'Elite', 'Vehicle', 'Monster'] },
     charge: {
       maxChargeDist: 10,
-      priorityOrder: ['Fulgrim', 'Lucius the Eternal', 'Flawless Blades', 'Daemon Prince of Slaanesh with Wings', 'Maulerfiend', 'Infractors', 'Chaos Terminators', 'Chaos Spawn']
+      priorityOrder: ['Fulgrim', 'Lucius the Eternal', 'Flawless Blades', 'Daemon Prince of Slaanesh with Wings', 'Daemon Prince of Slaanesh', 'Maulerfiend', 'Infractors', 'Chaos Terminators', 'Chaos Spawn']
     }
   };
 
-  var coterieMechanisedProfile = {
+  var coterieSpearheadProfile = {
     label: 'Coterie Sonic Spearhead (Coterie / Rapid Evisceration / Elegant Brutes)',
     preferredDetachments: ['Coterie of the Conceited', 'Rapid Evisceration', 'Elegant Brutes', "Slaanesh's Chosen"],
-    roleWeights: { hybrid: 1.48, gunline: 1.42, transport: 1.4, melee: 1.32, screen: 1.2, artillery: 1.0 },
+    roleWeights: { hybrid: 1.48, gunline: 1.42, transport: 1.4, melee: 1.32, screen: 1.2, artillery: 1.0, aircraft: 0.95 },
     advanceBias: 1.3,
     stageInCover: 1.25,
     objectiveBias: 1.4,
     deploy: {
-      forwardUnits: ['Chaos Rhino', 'Chaos Land Raider', 'Infractors', 'Maulerfiend', 'Fulgrim'],
+      forwardUnits: ['Chaos Rhino', 'Chaos Land Raider', 'Infractors', 'Maulerfiend', 'Fulgrim', 'Lucius the Eternal'],
       backlineUnits: ['Noise Marines', 'Defiler', 'Sorcerer'],
       screenUnits: ['Tormentors'],
       reservesUnits: ['Chaos Terminators', 'Daemon Prince of Slaanesh with Wings'],
@@ -60,20 +63,20 @@
     shooting: { focusObjectivesMultiplier: 3.1, clearScreensMultiplier: 1.35, targetPriority: ['Infantry', 'Battleline', 'Vehicle', 'Monster', 'Character'] },
     charge: {
       maxChargeDist: 9,
-      priorityOrder: ['Chaos Terminators', 'Fulgrim', 'Flawless Blades', 'Maulerfiend', 'Infractors']
+      priorityOrder: ['Chaos Terminators', 'Fulgrim', 'Lucius the Eternal', 'Flawless Blades', 'Maulerfiend', 'Infractors']
     }
   };
 
   var carnivalExcessProfile = {
     label: 'Carnival of Excess (Daemonic Synergy Pact)',
     preferredDetachments: ['Carnival of Excess'],
-    roleWeights: { melee: 1.5, hybrid: 1.4, screen: 1.35, gunline: 1.25, transport: 1.15 },
+    roleWeights: { melee: 1.5, hybrid: 1.4, screen: 1.35, gunline: 1.25, transport: 1.15, artillery: 0.9, aircraft: 0.9 },
     advanceBias: 1.4,
     stageInCover: 1.18,
     objectiveBias: 1.42,
     deploy: {
-      forwardUnits: ['Shalaxi Helbane', 'Keeper of Secrets', 'Seekers', 'Fiends', 'Daemonettes', 'Flawless Blades', 'Infractors', 'Daemon Prince of Slaanesh with Wings'],
-      backlineUnits: ['Noise Marines', 'Defiler'],
+      forwardUnits: ['Shalaxi Helbane', 'Keeper of Secrets', "Syll'Esske", 'Seekers', 'Fiends', 'Daemonettes', 'Flawless Blades', 'Infractors', 'Daemon Prince of Slaanesh with Wings'],
+      backlineUnits: ['Noise Marines', 'Defiler', 'Infernal Enrapturess'],
       screenUnits: ['Tormentors', 'Daemonettes', 'Seekers'],
       reservesUnits: ['Daemonettes', 'Fiends'],
       preferRuinsFor: ['Noise Marines', 'Flawless Blades', 'Daemonettes'],
@@ -81,75 +84,248 @@
         'Chaos Rhino': ['Noise Marines', 'Infractors', 'Lord Kakophonist']
       }
     },
-    movement: { disembarkEnemyDist: 14, stageInRuinsAboveDist: 10, aggressiveDeepStrikeRound: 2 },
+    movement: { disembarkEnemyDist: 14, stageInRuinsAboveDist: 10, kiteGunlineBelowDist: 8, aggressiveDeepStrikeRound: 2 },
     shooting: { focusObjectivesMultiplier: 3.0, clearScreensMultiplier: 1.4, targetPriority: ['Infantry', 'Monster', 'Vehicle', 'Character'] },
     charge: {
       maxChargeDist: 10,
-      priorityOrder: ['Shalaxi Helbane', 'Keeper of Secrets', 'Flawless Blades', 'Fiends', 'Daemonettes', 'Seekers', 'Infractors']
+      priorityOrder: ['Shalaxi Helbane', 'Keeper of Secrets', "Syll'Esske", 'Flawless Blades', 'Fiends', 'Daemonettes', 'Seekers', 'Infractors']
+    }
+  };
+
+  var PROFILES = {
+    'default': peerlessBladesProfile,
+    'peerless-blades': peerlessBladesProfile,
+    'coterie-spearhead': coterieSpearheadProfile,
+    'carnival-excess': carnivalExcessProfile
+  };
+
+  function isAdvOrFb(u) {
+    return !!(u && u.mv && (u.mv.type === 'Advance' || u.mv.type === 'Fall Back'));
+  }
+
+  function pickPreferredEcPrey(u, C, c0, cur) {
+    var uName = u.name || '';
+    var wantsEliteArmor = /^(Flawless Blades|Maulerfiend|Fulgrim|Shalaxi Helbane|Keeper of Secrets)$/.test(uName);
+    var wantsChars = uName === 'Lucius the Eternal' || AI.hasDet(C.arm && C.arm[u.p], "Slaanesh's Chosen");
+
+    return AI.pickWeightedPrey(u, C, c0, cur, function (t, onObj) {
+      var kw = t.kw || '';
+      var mult = 1.0;
+      if (wantsChars && (/Character/i.test(kw) || !!t.ldr)) mult *= 0.72;
+      if (wantsEliteArmor && (/Vehicle|Monster|Terminator/i.test(kw) || (t.cost || 0) >= 140)) mult *= 0.78;
+      if (uName === 'Infractors' && onObj) mult *= 0.72;
+      else if (onObj) mult *= 0.84;
+      return mult;
+    });
+  }
+
+  var HOOKS = {
+    pickAnchor: function (L) {
+      return AI.pickAnchorByPriority(L, [
+        function (x) { return x.name === 'Tormentors' && !x.ldr; },
+        'Noise Marines',
+        'Defiler'
+      ]);
+    },
+
+    canEmbark: function (u, t) {
+      if (!u || !t || /Legions of Excess/i.test(u.kw || '')) return false;
+      if (t.name === 'Chaos Rhino') {
+        if (/Terminator|Mounted/i.test(u.kw || '')) return false;
+        return /^(Noise Marines|Infractors|Flawless Blades|Tormentors|Lord Exultant|Lord Kakophonist|Lucius the Eternal|Sorcerer)$/.test(u.name || '');
+      }
+      if (t.name === 'Chaos Land Raider') {
+        return /^(Flawless Blades|Chaos Terminators|Infractors|Lucius the Eternal|Lord Exultant)$/.test(u.name || '');
+      }
+      return false;
+    },
+
+    deployAnchor: function (u, rect, C) {
+      var uName = u.name || '';
+      if (uName === 'Tormentors') return null; // Scouted via 11e Infiltrators flank objective placer
+      if (/^(Defiler|Chaos Land Raider)$/.test(uName)) {
+        return AI.backlineSlotAnchor(u, rect, C, /^(Defiler|Chaos Land Raider)$/, { baseSpread: 7, stepSpread: 4, inset: 3 });
+      }
+      if (SONIC_FIRE_RE.test(uName)) {
+        return AI.forwardRuinOrEdgeAnchor(u, rect, C, { edgeInset: 3.0 });
+      }
+      if (THRILL_SPEAR_RE.test(uName) || DAEMON_ALLY_RE.test(uName)) {
+        return AI.forwardRuinOrEdgeAnchor(u, rect, C, { edgeInset: 1.8 });
+      }
+      return null;
+    },
+
+    onCommand: function (C, A, info) {
+      var side = C.arm && C.arm[C.p];
+      if (AI.hasDet(side, 'Coterie of the Conceited')) {
+        var rd = (C.bt && C.bt.round) || 1;
+        var tier = rd >= 4 ? '5+ Pact Points ([Sustained Hits 1])' : rd >= 3 ? '3+ Pact Points (re-roll Wound 1s)' : rd >= 2 ? '1+ Pact Point (re-roll Hit 1s)' : 'Pledge sworn (0 Pact Points)';
+        info.lines.push('Coterie of the Conceited (Pledges to the Dark Prince): ' + tier + '.');
+      }
+    },
+
+    moveOrder: function (a, b) {
+      var rank = function (u) {
+        if (/Transport/i.test(u.kw || '')) return 1;
+        if (DAEMON_ALLY_RE.test(u.name || '')) return 2;
+        if (THRILL_SPEAR_RE.test(u.name || '')) return 3;
+        if (SONIC_FIRE_RE.test(u.name || '')) return 4;
+        return 5;
+      };
+      return rank(a) - rank(b);
+    },
+
+    shouldDisembark: function (c, tr, state) {
+      if (state.moved) {
+        if ((state.assaultDisembark || tr.name === 'Chaos Land Raider') && (state.enemyDist <= 14 || state.objWithin(10))) return true;
+        if (tr.name === 'Chaos Rhino' && c.name === 'Noise Marines' && (state.enemyDist <= 18 || state.objWithin(4))) return true;
+        return false;
+      }
+      return state.enemyDist <= 14 || state.objWithin(10);
+    },
+
+    pickMoveTarget: function (u, state, C, profile) {
+      var G = geo(), R = rules();
+      var objs = (C.terrain && C.terrain.obj) || [];
+      var liveCur = state.cur || C.all;
+      var curCtx = Object.assign({}, C, { all: liveCur });
+      var Mv = R.Mof ? (R.Mof(u, curCtx) || 7) : 7;
+      var uName = u.name || '';
+      var isThrill = !/Legions of Excess/i.test(u.kw || '');
+
+      if (state.hasCargo && uName === 'Chaos Rhino') {
+        var rhObj = AI.nearestOpenObj(state.c0, state.openObjs) || (AI.mids(curCtx)[0] || null);
+        var rhPrey = pickPreferredEcPrey(u, curCtx, state.c0, liveCur);
+        var destRh = rhObj || (rhPrey ? rhPrey.cen : null);
+        if (destRh) {
+          return {
+            target: destRh,
+            toObj: !!rhObj,
+            adv: G.dist(state.c0, destRh) > Mv + 4,
+            stopDist: rhObj ? 0 : 8,
+            skipStage: true,
+            label: rhObj ? ('Objective ' + (objs.indexOf(rhObj) + 1) + ' (Thrill Seekers delivery)') : 'midboard delivery'
+          };
+        }
+      }
+
+      if (!state.isAnchor && !state.hold && (THRILL_SPEAR_RE.test(uName) || DAEMON_ALLY_RE.test(uName))) {
+        var prey = pickPreferredEcPrey(u, curCtx, state.c0, liveCur);
+        var openObj = AI.nearestOpenObj(state.c0, state.openObjs);
+        var dE = prey ? prey.edgeD : Infinity;
+        var dO = openObj ? G.dist(state.c0, openObj) : Infinity;
+        var chLim = HOOKS.chargeLimit(u, 10, curCtx, profile);
+        var chNeed = AI.estPostMoveChargeNeed(u, curCtx, Mv, liveCur, prey ? prey.unit : null);
+        var inNormalCharge = chNeed <= (chLim - 0.5);
+
+        var goObj = !!(openObj && !inNormalCharge && dO <= dE * (profile.objectiveBias || 1.35));
+        var Q = goObj ? openObj : (prey ? prey.cen : null);
+        if (!Q) return null;
+
+        // Thrill Seekers: Emperor's Children units can Advance AND still Shoot & Charge!
+        var wantsAdv = isThrill ? (goObj ? dO > Mv : dE > (Mv + 4)) : (!inNormalCharge && dE > (Mv + chLim + 2));
+        return {
+          target: Q,
+          toObj: goObj,
+          adv: wantsAdv,
+          stopDist: goObj ? 0 : ((G.ENGAGEMENT_RANGE || 2) + 0.5),
+          label: goObj
+            ? ('Objective ' + (objs.indexOf(openObj) + 1))
+            : (prey.unit.label + (wantsAdv && isThrill ? ' (Thrill Seekers Advance + Charge)' : ' (quicksilver assault)'))
+        };
+      }
+      return null;
+    },
+
+    modifyAdvance: function (u, advState, C) {
+      if (advState.kiteMode || advState.isAnchor) return null;
+      var isThrill = !/Legions of Excess/i.test(u.kw || '');
+      if (isThrill && (THRILL_SPEAR_RE.test(u.name || '') || u.name === 'Noise Marines') && advState.ne0 > 8) {
+        return { adv: true };
+      }
+      if (!isThrill && AI.hasDet(C.arm && C.arm[u.p], 'Carnival of Excess')) {
+        return null;
+      }
+      return null;
+    },
+
+    shouldRerollAdvance: function (u, rawRoll, C) {
+      var isThrill = !/Legions of Excess/i.test(u.kw || '');
+      if (isThrill && AI.hasDet(C.arm && C.arm[u.p], 'Mercurial Host') && rawRoll <= 3) {
+        return { label: 'Quicksilver Grace (Mercurial Host)' };
+      }
+      return false;
+    },
+
+    filterMoveCandidates: function (u, cand, state, C) {
+      var side = C.arm && C.arm[u.p];
+      if (!AI.hasDet(side, 'Carnival of Excess')) return cand;
+      var liveCur = state.cur || C.all;
+      var isDaemon = /Legions of Excess/i.test(u.kw || '');
+      var partnerModels = AI.findAuraModels(C, u.p, function (z) {
+        return (/Legions of Excess/i.test(z.kw || '')) !== isDaemon;
+      }, liveCur, u.id);
+      return AI.keepWithinAura(u, cand, state, partnerModels, 6, 2.0);
+    },
+
+    reservesAnchor: function (u, arrCtx, curList, profile, defaultAnchor) {
+      var prey = pickPreferredEcPrey(u, arrCtx, { x: arrCtx.board.W / 2, y: arrCtx.board.H / 2 }, curList);
+      return prey ? prey.cen : defaultAnchor;
+    },
+
+    scoreShoot: function (c, baseScore, C) {
+      var u = C.units.find(function (x) { return x.id === c.uid; });
+      var t = C.units.find(function (x) { return x.id === c.tid; });
+      if (!u || !t) return baseScore;
+
+      // Thrill Seekers: avoid concentrating shooting onto an already-shot target if unit Advanced or Fell Back
+      if (isAdvOrFb(u)) {
+        var alreadyShotByAlly = C.units.some(function (ally) {
+          return ally.p === u.p && ally.id !== u.id && (ally.shot || []).length > 0 && ally.lastShotTurn === C.tNo;
+        });
+        if (alreadyShotByAlly && AI.targetOnObj(t, C)) return baseScore * 0.85;
+      }
+
+      var mult = 1.0;
+      if (u.name === 'Noise Marines' && /Infantry/i.test(t.kw || '')) mult *= 1.35;
+      if (/Character/i.test(t.kw || '') || !!t.ldr) mult *= 1.25;
+      return baseScore * mult;
+    },
+
+    chargeLimit: function (u, baseLim, C, profile) {
+      var ch = (profile && profile.charge) || {};
+      var lim = ch.maxChargeDist != null ? ch.maxChargeDist : Math.max(baseLim, 9);
+      if (/Terminator/i.test(u.kw || '') && AI.hasDet(C.arm && C.arm[u.p], 'Elegant Brutes') && u.arrivedThisTurn) {
+        lim = Math.min(12, lim + 1);
+      }
+      return lim;
+    },
+
+    priorityOrder: function (C, profile) {
+      var ch = profile && profile.charge;
+      if (ch && Array.isArray(ch.priorityOrder) && ch.priorityOrder.length) return ch.priorityOrder;
+      return ['Fulgrim', 'Lucius the Eternal', 'Shalaxi Helbane', 'Keeper of Secrets', 'Flawless Blades', 'Daemon Prince of Slaanesh with Wings', 'Maulerfiend', 'Infractors', 'Chaos Terminators'];
+    },
+
+    beforeFight: function (C, A) {
+      return AI.tryCounterOffensive(C, A, {
+        requireThreat: true,
+        unitFilter: function (x) { return HEAVY_HAMMER_RE.test(x.name || '') || x.cost >= 140; }
+      });
+    },
+
+    onBeforeUnitFight: function (u, t, best, C, A) {
+      AI.tryEpicChallenge(u, t, best, C, A, {
+        minCp: 2,
+        unitFilter: function (unit) {
+          return /^(Fulgrim|Lucius the Eternal|Lord Exultant|Shalaxi Helbane|Keeper of Secrets)$/.test(unit.ldr || unit.name || '');
+        }
+      });
     }
   };
 
   WH.registerFactionAI('emperorschildren', {
-    defaultProfile: 'peerless_blades',
-    profiles: {
-      peerless_blades: peerlessBladesProfile,
-      coterie_spearhead: coterieMechanisedProfile,
-      carnival_excess: carnivalExcessProfile
-    },
-    pickProfile: function (ctx, p) {
-      var arm = (ctx && ctx.arm && ctx.arm[p]) || {};
-      var dets = arm.dets || [];
-      if (dets.indexOf('Carnival of Excess') >= 0) return 'carnival_excess';
-      if (dets.indexOf('Coterie of the Conceited') >= 0 || dets.indexOf('Rapid Evisceration') >= 0 || dets.indexOf('Elegant Brutes') >= 0) {
-        return 'coterie_spearhead';
-      }
-      return 'peerless_blades';
-    },
-    hooks: {
-      deployAnchor: function (u, zoneRect, ctx) {
-        if (!u) return null;
-        if (u.name === 'Tormentors') return null; // Handled by 11e Infiltrators flank objective placer in general.js
-        if (SONIC_FIRE_RE.test(u.name)) {
-          return AI.forwardRuinOrEdgeAnchor ? AI.forwardRuinOrEdgeAnchor(u, zoneRect, ctx, { edgeInset: 3.2 }) : null;
-        }
-        if (THRILL_SPEAR_RE.test(u.name) || DAEMON_ALLY_RE.test(u.name)) {
-          return AI.forwardRuinOrEdgeAnchor ? AI.forwardRuinOrEdgeAnchor(u, zoneRect, ctx, { edgeInset: 1.8 }) : null;
-        }
-        return null;
-      },
-      shootTargetBonus: function (att, def, ctx) {
-        var bonus = 0;
-        if (!att || !def) return 0;
-        // Thrill Seekers: prefer un-targeted enemies when shooting after Advancing or Falling Back
-        if ((att.advanced || att.fellBack) && ctx && ctx.shotTargetsThisPhase && ctx.shotTargetsThisPhase[def.id]) {
-          return -999;
-        }
-        // Noise Marines: prioritize targets holding cover or Battle-shockable infantry
-        if (att.name === 'Noise Marines' && /Infantry/i.test(def.kw || '')) bonus += 18;
-        return bonus;
-      },
-      chargeTargetBonus: function (att, def, ctx) {
-        var bonus = 0;
-        if (!att || !def) return 0;
-        // Thrill Seekers: Advanced/Fell Back units cannot declare a charge against a unit already charged this phase
-        if ((att.advanced || att.fellBack) && ctx && ctx.chargedTargetsThisPhase && ctx.chargedTargetsThisPhase[def.id]) {
-          return -999;
-        }
-        // Lucius the Eternal: full Hit/Wound rerolls vs Characters, Monsters & Walkers
-        if (att.name === 'Lucius the Eternal' && /(Character|Monster|Walker)/i.test(def.kw || '')) bonus += 35;
-        // Flawless Blades: 3+ Critical Wounds melt high-Toughness targets
-        if (att.name === 'Flawless Blades' && (def.T >= 7 || /Elite|Terminator|Monster|Vehicle/i.test(def.kw || ''))) bonus += 28;
-        // Carnival of Excess: bonus for charging within 6" of a Daemonic/Legion partner
-        var G = geo();
-        if (ctx && ctx.arm && ctx.arm[att.p] && (ctx.arm[att.p].dets || []).indexOf('Carnival of Excess') >= 0 && G.unitDist) {
-          var isD = DAEMON_ALLY_RE.test(att.name);
-          var hasAura = (ctx.units || []).some(function (f) {
-            return f.p === att.p && f.id !== att.id && (f.models || []).length && (DAEMON_ALLY_RE.test(f.name) !== isD) && G.unitDist(f, def) <= 7.5;
-          });
-          if (hasAura) bonus += 20;
-        }
-        return bonus;
-      }
-    }
+    profiles: PROFILES,
+    hooks: HOOKS
   });
-})(typeof window !== 'undefined' ? window : globalThis);
+})(typeof globalThis !== 'undefined' ? globalThis : window);

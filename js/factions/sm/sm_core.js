@@ -488,6 +488,11 @@
       canEmbark: canEmbarkAstartes,
 
       hasTranshumanStrategistCp: function (pIdx, units, arm) {
+        var R0 = WH.rules || {};
+        if (R0.resolveWarlord11e) {
+          var wl = R0.resolveWarlord11e(pIdx, units, arm);
+          return !!(wl && wl.alive && wl.strategicCommander);
+        }
         return hasTranshumanStrategistOnBoard(pIdx, units, arm);
       },
 

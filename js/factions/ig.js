@@ -34,8 +34,8 @@
     'Nork Deddog|60|1|Infantry, Character, Epic Hero, Ogryn|M6 T6 Sv4+ W6 Ld7+ OC1',
 
     // Characters & Command Squads
-    'Rogal Dorn Commander|290|1|Vehicle, Character, Officer, Squadron|M10 T12 Sv2+ W18 Ld7+ OC5',
-    'Tank Commander|195|1|Vehicle, Character, Officer, Squadron|M10 T11 Sv2+ W13 Ld7+ OC3',
+    'Rogal Dorn Commander|275|1|Vehicle, Character, Officer, Squadron|M10 T12 Sv2+ W18 Ld7+ OC5',
+    'Tank Commander|180|1|Vehicle, Character, Officer, Squadron|M10 T11 Sv2+ W13 Ld7+ OC3',
     'Cadian Castellan|50|1|Infantry, Character, Officer, Regiment|M6 T3 Sv5+ W4 Ld7+ OC1',
     // TODO(11e-verify): Confirm MFM v1.4 points for Command Squads, Psyker, Priest, Enginseer, Ogryn Bodyguard
     'Cadian Command Squad|65|5|Infantry, Character, Officer, Command Squad, Regiment|M6 T3 Sv5+ W3 Ld7+ OC1',
@@ -87,7 +87,7 @@
     'Leman Russ Vanquisher|145|1|Vehicle, Squadron|M10 T11 Sv2+ W13 Ld7+ OC3',
     'Leman Russ Eradicator|150|1|Vehicle, Squadron|M10 T11 Sv2+ W13 Ld7+ OC3',
     'Leman Russ Punisher|150|1|Vehicle, Squadron|M10 T11 Sv2+ W13 Ld7+ OC3',
-    'Rogal Dorn Battle Tank|260|1|Vehicle, Heavy, Squadron|M10 T12 Sv2+ W18 Ld7+ OC5',
+    'Rogal Dorn Battle Tank|245|1|Vehicle, Heavy, Squadron|M10 T12 Sv2+ W18 Ld7+ OC5',
     'Hellhound|115|1|Vehicle, Squadron|M10 T10 Sv2+ W11 Ld7+ OC3',
     'Basilisk|115|1|Vehicle, Artillery, Squadron|M10 T9 Sv3+ W11 Ld7+ OC3',
     'Field Ordnance Battery|105|2|Infantry, Artillery, Regiment|M3 T5 Sv4+ W6 Ld7+ OC2',
@@ -454,6 +454,9 @@
   };
 
   var SZ = {
+    'Cadian Shock Troops': [[10, 65], [20, 120]],
+    'Death Korps of Krieg': [[10, 65], [20, 130]],
+    'Catachan Jungle Fighters': [[10, 65], [20, 120]],
     'Tempestus Scions': [[5, 55], [10, 100]],
     'Ogryn Squad': [[3, 60], [6, 120]],
     'Bullgryn Squad': [[3, 130], [6, 260]],

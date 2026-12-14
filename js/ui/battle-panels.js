@@ -7615,7 +7615,12 @@
             }}>⚡ Epic Challenge (${ecInlineCost} CP): Character melee gains [PRECISION]</button>` : null}
         </div>`;
       }
-      return html`<button className="u" onClick=${function () { if (actions.selFight) actions.selFight(u, ''); }}>Start Pile In</button>`;
+      var isOverrun = R.fightType11e && R.fightType11e(u, ctx) === 'overrun';
+      var canReachOverrun = !isOverrun || (R.canUnitFightNow11e ? R.canUnitFightNow11e(u, ctx) : true);
+      return html`<div className="btns">
+        ${canReachOverrun ? html`<button className="u" onClick=${function () { if (actions.selFight) actions.selFight(u, ''); }}>${isOverrun ? 'Start Overrun Pile In (12.06)' : 'Start Pile In'}</button>` : null}
+        ${isOverrun ? html`<button onClick=${function () { if (actions.passOverrunFight) actions.passOverrunFight(u); }}>Pass Overrun Fight</button>` : null}
+      </div>`;
     }
 
     var grp = function (o) {
@@ -8681,20 +8686,6 @@
               <button disabled=${!placed.length} onClick=${function () {
                 if (actions.resetDeployUnit) actions.resetDeployUnit(au);
               }}>Reset unit</button>
-              <button onClick=${function () { if (actions.reserves) actions.reserves(); }}>Hold in Reserves</button>
-              ${(function () {
-                var R0 = WH.rules || {};
-                var armDep = ctx.arm || state.arm || [];
-                if (!au || !armDep[au.p] || armDep[au.p].f !== 'ultramarines') return null;
-                if (!/\bInfantry\b/i.test(au.kw || '') || au.umDeepStrike || (R0.hasDeepStrike11e && R0.hasDeepStrike11e(au, ctx))) return null;
-                var masters = units.filter(function (u0) { return u0.p === au.p && (hasU(u0, 'Uriel Ventris') || hasU(u0, 'Marneus Calgar')); }).length;
-                var usedMof = units.filter(function (u0) { return u0.p === au.p && u0.umDeepStrike; }).length;
-                if (masters <= usedMof) return null;
-                return html`<button className="go" onClick=${function () {
-                  au.umDeepStrike = true;
-                  if (actions.reserves) actions.reserves();
-                }}>Master of the Fleet: Deep Strike Reserves</button>`;
-              })()}
               <button onClick=${function () { if (actions.auto) actions.auto({ previewOnly: true }); }}>Deploy Full Unit</button>
             </div>
             ${embarkOpts(au, params)}

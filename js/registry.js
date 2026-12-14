@@ -16,7 +16,8 @@
   ];
   var SET_TABLES = [
     'DEEP_STRIKE_11E', 'INFILTRATORS_11E',
-    'ROLE_SCREEN_11E', 'ROLE_ARTILLERY_11E', 'ROLE_GUNLINE_11E'
+    'ROLE_SCREEN_11E', 'ROLE_ARTILLERY_11E', 'ROLE_GUNLINE_11E',
+    'STRATEGIC_COMMANDER_11E', 'TACTICAL_LEADER_11E', 'STEALTH_11E', 'SUPER_HEAVY_WALKER_11E'
   ];
   var FACTION_OBJ_MAP = [
     ['INVL', 'invulns'], ['DB', 'detachmentDesc'], ['DET', 'detachmentRuleNames'],
@@ -397,15 +398,26 @@
       dw: !!R.dw,
       dm: !!R.dm,
       ignoresCover: !!R.ignoresCover,
+      hasStealth: !!R.hasStealth,
+      cannotHaveCover: !!R.cannotHaveCover,
       ch: (R.ch || []).slice(),
       cw: (R.cw || []).slice(),
       cs: (R.cs || []).slice()
     });
   }
 
-  function stripCover(S, note) {
+  function stripCover(S, note, opts) {
+    var hardStrip = !!(opts && opts.cannotHaveCover) ||
+      /cannot have the Benefit of Cover|loses? (?:the )?Benefit of Cover|has lost the Benefit of Cover/i.test(note || '');
+    if (hardStrip) {
+      S.cannotHaveCover = true;
+      S.ignoresCover = true;
+      if (S.cv) S.cv = 0;
+      if (note) S.ch.push(['ok', note]);
+      return;
+    }
     S.ignoresCover = true;
-    if (S.cv) {
+    if (S.cv && !S.hasStealth) {
       S.cv = 0;
       if (note) S.ch.push(['ok', note]);
     }
@@ -446,6 +458,10 @@
     if (def.armyRule || def.ARMYRULE) D.ARMYRULE[id] = def.armyRule || def.ARMYRULE;
     if (def.deepStrike) addSetItems(D.DEEP_STRIKE_11E, def.deepStrike);
     if (def.infiltrators) addSetItems(D.INFILTRATORS_11E, def.infiltrators);
+    if (def.strategicCommanders) addSetItems(D.STRATEGIC_COMMANDER_11E, def.strategicCommanders);
+    if (def.tacticalLeaders) addSetItems(D.TACTICAL_LEADER_11E, def.tacticalLeaders);
+    if (def.stealth) addSetItems(D.STEALTH_11E, def.stealth);
+    if (def.superHeavyWalkers) addSetItems(D.SUPER_HEAVY_WALKER_11E, def.superHeavyWalkers);
     if (def.roles) {
       addSetItems(D.ROLE_SCREEN_11E, def.roles.screen);
       addSetItems(D.ROLE_ARTILLERY_11E, def.roles.artillery);

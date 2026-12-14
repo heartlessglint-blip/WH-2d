@@ -8,9 +8,9 @@
 
 | Tier | Board (`W × H`) | DP Limit | Dawn of War (`dow`) Depth | Hammer & Anvil (`han`) Depth |
 | :--- | :--- | :--- | :--- | :--- |
-| **500 pts** | `30" × 44"` | `1 DP` | `11"` (`Y > 33` / `Y < 11`) | `8"` (`X > 22` / `X < 8`) |
-| **1000 pts** | `44" × 44"` | `2 DP` | `11"` (`Y > 33` / `Y < 11`) | `11"` (`X > 33` / `X < 11`) |
-| **2000 pts** | `44" × 60"` | `3 DP` | `15"` (`Y > 45` / `Y < 15`) | `11"` (`X > 33` / `X < 11`) |
+| **500 pts** | `44" × 30"` | `1 DP` | `9"` (`Y > 21` / `Y < 9`) | `11"` (`X > 33` / `X < 11`) |
+| **1000 pts** | `44" × 60"` | `2 DP` | `18"` (`Y > 42` / `Y < 18`) | `11"` (`X > 33` / `X < 11`) |
+| **2000 pts** | `44" × 60"` | `3 DP` | `18"` (`Y > 42` / `Y < 18`) | `11"` (`X > 33` / `X < 11`) |
 
 * **Battle Length (`07.01–07.03`):** `5` Battle Rounds (`round <= 5`). Turn order: `Command` → `Movement` → `Shooting` → `Charge` → `Fight` → `End of Turn`.
 * **Command Points (`08.02`):** Both players gain `+1 CP` at the start of every Command Phase (`+1 CP` extra if controlling Lord Solar Leontus or Trajann Valoris on the battlefield).

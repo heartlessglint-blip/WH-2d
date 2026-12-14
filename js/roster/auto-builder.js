@@ -95,10 +95,14 @@
 
   function ptsOfSquads(fac, squads) {
     if (!fac || !Array.isArray(fac.units)) return 0;
-    return (squads || []).reduce(function (s, q) {
+    var base = (squads || []).reduce(function (s, q) {
       var u = fac.units[q.uIdx];
       return u ? s + sqC(u, q.mult) : s;
     }, 0);
+    var enhPts = (WH.enhancements && WH.enhancements.enhancementPtsOfSquads)
+      ? WH.enhancements.enhancementPtsOfSquads(squads)
+      : 0;
+    return base + enhPts;
   }
 
   function clampSquadSpec(u, mult, rawSpec) {
@@ -188,18 +192,23 @@
       (A.md || []).some(function (g) { return (g.o || []).some(function (o) { return checkRawList(o.w); }); });
   }
 
-  function getAllowedBodyguardNames(fac, leaderUnit) {
-    if (!leaderUnit || !isCharacter(leaderUnit)) return [];
-    var EPIC = data().EPIC || {};
-    if (Object.prototype.hasOwnProperty.call(EPIC, leaderUnit.name)) {
-      return Array.isArray(EPIC[leaderUnit.name]) ? EPIC[leaderUnit.name].slice() : [];
-    }
-    if (/Infantry/i.test(leaderUnit.kw || '') && !isEpicHero(leaderUnit)) {
-      return (fac.units || [])
+  function getAllowedBodyguardNames(fac, ldrU, ldrSquad) {
+    if (!fac || !ldrU) return [];
+    var EPIC = fac.EPIC || data().EPIC || {};
+    var base = [];
+    if (Object.prototype.hasOwnProperty.call(EPIC, ldrU.name)) {
+      base = Array.isArray(EPIC[ldrU.name]) ? EPIC[ldrU.name].slice() : [];
+    } else if (/Infantry/i.test(ldrU.kw || '') && !isEpicHero(ldrU)) {
+      base = (fac.units || [])
         .filter(function (u) { return /Infantry/i.test(u.kw || '') && !isCharacter(u); })
         .map(function (u) { return u.name; });
     }
-    return [];
+    if (ldrSquad && WH.enhancements && WH.enhancements.extraBodyguardsForSquad) {
+      WH.enhancements.extraBodyguardsForSquad(ldrSquad).forEach(function (nm) {
+        if (base.indexOf(nm) < 0) base.push(nm);
+      });
+    }
+    return base;
   }
 
   function isStandaloneOperative(fac, charUnit, facRules) {
@@ -470,7 +479,7 @@
     var pid = profResolved.id, profile = profResolved.raw;
     var preset = getPreset(fid, pid);
     var facRules = getFactionRules(fid);
-    var dets = selectDetachments(fac, profile, preset, facRules, maxDp, rng, variety);
+    var dets = selectDetachments(fac, profile, preset, facRules, maxDp, rng, variety, maxPoints);
 
     var units = fac.units, uByName = {}, idxByName = {};
     units.forEach(function (u, idx) { uByName[u.name] = u; idxByName[u.name] = idx; });
@@ -863,6 +872,39 @@
       else sq.spec = clampSquadSpec(su, sq.mult, sq.spec);
     });
 
+    /* ---- Stage 6.5: Spend Remaining Points on Legal 11e Enhancements (25.04) ---- */
+    if (WH.enhancements && WH.enhancements.listEligibleEnhancementsForUnit) {
+      var enhCap = WH.enhancements.maxEnhancementsForPoints(maxPoints);
+      var usedEnhIds = new Set();
+      var capUsed = 0;
+      var candSquads = squads.slice().sort(function (sa, sb) {
+        var ua = units[sa.uIdx] || {}, ub = units[sb.uIdx] || {};
+        var ca = isCharacter(ua) && !isEpicHero(ua) ? (att[sa.uid] ? 3 : 2) : 1;
+        var cb = isCharacter(ub) && !isEpicHero(ub) ? (att[sb.uid] ? 3 : 2) : 1;
+        return cb - ca || (ub.cost || 0) - (ua.cost || 0);
+      });
+      candSquads.forEach(function (sq) {
+        if (sq.enh) return;
+        var su = units[sq.uIdx];
+        if (!su || isEpicHero(su)) return;
+        var budgetLeft = maxPoints - spentPoints;
+        if (budgetLeft < 5) return;
+        var elig = WH.enhancements.listEligibleEnhancementsForUnit(fac, su, dets).filter(function (e) {
+          if (usedEnhIds.has(e.id)) return false;
+          if ((e.cost || 0) > budgetLeft) return false;
+          if (!e.exemptFromCap && capUsed >= enhCap) return false;
+          return true;
+        });
+        if (!elig.length) return;
+        elig.sort(function (a, b) { return (b.cost || 0) - (a.cost || 0); });
+        var pick = variety && elig.length > 1 && rng() < 0.35 ? elig[1] : elig[0];
+        sq.enh = pick.id;
+        usedEnhIds.add(pick.id);
+        if (!pick.exemptFromCap) capUsed += 1;
+        spentPoints += (pick.cost || 0);
+      });
+    }
+
     /* ---- Assemble Army Output + Declarative Faction Extra Fields ---- */
     var out = { f: fid, squads: squads, dets: dets, att: att, aiProfile: pid };
     if (facRules && typeof facRules.extraFields === 'function') {
@@ -903,7 +945,13 @@
     if (pts <= 0) errors.push('Army has 0 points');
     if (pts > maxPoints) errors.push('Points ' + pts + ' exceed limit ' + maxPoints);
     if (!dets.length) errors.push('Army has 0 detachments');
-    if (dp > maxDp) errors.push('DP ' + dp + ' exceeds limit ' + maxDp);
+    var solo3Ok = WH.enhancements && WH.enhancements.isSolo3DpIncursionAllowed &&
+      WH.enhancements.isSolo3DpIncursionAllowed(dets, maxPoints, maxDp);
+    if (dp > maxDp && !solo3Ok) errors.push('DP ' + dp + ' exceeds limit ' + maxDp);
+    if (WH.enhancements && WH.enhancements.getDetachmentTagConflict) {
+      var tagErr = WH.enhancements.getDetachmentTagConflict(dets);
+      if (tagErr) errors.push(tagErr);
+    }
 
     var epicSeen = new Set(), copyCounts = {}, uidMap = {};
     var maxBL = maxPoints <= 500 ? 2 : (maxPoints <= 1000 ? 4 : 6);
@@ -948,10 +996,27 @@
       if (!L || !B || lUid === bUid) { errors.push('Invalid attachment pair ' + lUid + ' -> ' + bUid); return; }
       if (bgUsed.has(bUid)) errors.push('Multiple leaders attached to ' + B.u.name);
       bgUsed.add(bUid);
-      if (getAllowedBodyguardNames(fac, L.u).indexOf(B.u.name) < 0) {
+      if (getAllowedBodyguardNames(fac, L.u, L.q).indexOf(B.u.name) < 0) {
         errors.push(L.u.name + ' cannot lead ' + B.u.name);
       }
     });
+
+    if (WH.enhancements) {
+      var enhSeen = new Set(), capEnh = 0, maxEnh = WH.enhancements.maxEnhancementsForPoints(maxPoints);
+      squads.forEach(function (q) {
+        if (!q.enh) return;
+        var u = fac.units[q.uIdx];
+        var enh = WH.enhancements.getEnhancement(q.enh);
+        if (!enh) { errors.push('Unknown Enhancement: ' + q.enh); return; }
+        if (enhSeen.has(enh.id)) errors.push('Duplicate Enhancement: ' + enh.name);
+        enhSeen.add(enh.id);
+        if (!WH.enhancements.canUnitTakeEnhancement(fac, u, enh, dets)) {
+          errors.push((u ? u.name : 'Unit') + ' cannot take Enhancement ' + enh.name);
+        }
+        if (!enh.exemptFromCap) capEnh += 1;
+      });
+      if (capEnh > maxEnh) errors.push('Enhancements ' + capEnh + ' exceed limit ' + maxEnh);
+    }
 
     return { ok: errors.length === 0, points: pts, maxPoints: maxPoints, dp: dp, maxDp: maxDp, squadCount: squads.length, errors: errors };
   }

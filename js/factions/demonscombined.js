@@ -24,32 +24,32 @@
 
     // Khorne (Blood Legions)
     'Skarbrand|305|1|Monster, Character, Epic Hero, Chaos, Khorne, Daemon, Legiones Daemonica|M8 T11 Sv3+ W20 Ld6+ OC5',
-    'Bloodthirster|305|1|Monster, Character, Fly, Chaos, Khorne, Daemon, Legiones Daemonica|M12 T11 Sv4+ W18 Ld6+ OC5',
+    'Bloodthirster|310|1|Monster, Character, Fly, Chaos, Khorne, Daemon, Legiones Daemonica|M12 T11 Sv4+ W18 Ld6+ OC5',
     'Skulltaker|85|1|Infantry, Character, Epic Hero, Chaos, Khorne, Daemon, Legiones Daemonica|M8 T4 Sv4+ W4 Ld6+ OC1',
-    'Bloodmaster|65|1|Infantry, Character, Chaos, Khorne, Daemon, Legiones Daemonica|M8 T4 Sv4+ W4 Ld6+ OC1',
+    'Bloodmaster|55|1|Infantry, Character, Chaos, Khorne, Daemon, Legiones Daemonica|M8 T4 Sv4+ W4 Ld6+ OC1',
     'Rendmaster on Blood Throne|150|1|Mounted, Character, Chaos, Khorne, Daemon, Legiones Daemonica|M10 T9 Sv3+ W12 Ld6+ OC4',
     'Bloodletters|110|10|Infantry, Battleline, Chaos, Khorne, Daemon, Legiones Daemonica|M8 T4 Sv7+ W1 Ld7+ OC2',
     'Flesh Hounds|75|5|Beast, Chaos, Khorne, Daemon, Legiones Daemonica|M12 T4 Sv7+ W2 Ld7+ OC1',
     'Bloodcrushers|110|3|Mounted, Chaos, Khorne, Daemon, Legiones Daemonica|M10 T7 Sv4+ W4 Ld7+ OC2',
 
     // Nurgle (Plague Legions)
-    'Rotigus|280|1|Monster, Character, Epic Hero, Psyker, Chaos, Nurgle, Daemon, Legiones Daemonica|M7 T12 Sv5+ W22 Ld6+ OC5',
-    'Great Unclean One|265|1|Monster, Character, Psyker, Chaos, Nurgle, Daemon, Legiones Daemonica|M7 T12 Sv5+ W20 Ld6+ OC5',
+    'Rotigus|270|1|Monster, Character, Epic Hero, Psyker, Chaos, Nurgle, Daemon, Legiones Daemonica|M7 T12 Sv5+ W22 Ld6+ OC5',
+    'Great Unclean One|255|1|Monster, Character, Psyker, Chaos, Nurgle, Daemon, Legiones Daemonica|M7 T12 Sv5+ W20 Ld6+ OC5',
     'Epidemius|80|1|Infantry, Character, Epic Hero, Chaos, Nurgle, Daemon, Legiones Daemonica|M5 T5 Sv5+ W5 Ld6+ OC1',
     'Poxbringer|55|1|Infantry, Character, Psyker, Chaos, Nurgle, Daemon, Legiones Daemonica|M5 T5 Sv5+ W4 Ld6+ OC1',
     'Sloppity Bilepiper|55|1|Infantry, Character, Chaos, Nurgle, Daemon, Legiones Daemonica|M5 T5 Sv5+ W4 Ld6+ OC1',
-    'Plaguebearers|115|10|Infantry, Battleline, Chaos, Nurgle, Daemon, Legiones Daemonica|M5 T5 Sv7+ W2 Ld7+ OC2',
+    'Plaguebearers|105|10|Infantry, Battleline, Chaos, Nurgle, Daemon, Legiones Daemonica|M5 T5 Sv7+ W2 Ld7+ OC2',
     'Beasts of Nurgle|70|1|Beast, Chaos, Nurgle, Daemon, Legiones Daemonica|M6 T9 Sv6+ W7 Ld7+ OC2',
     'Plague Drones|110|3|Mounted, Fly, Chaos, Nurgle, Daemon, Legiones Daemonica|M10 T8 Sv6+ W5 Ld7+ OC2',
-    'Nurglings|45|3|Swarm, Chaos, Nurgle, Daemon, Legiones Daemonica|M5 T3 Sv7+ W4 Ld8+ OC0',
+    'Nurglings|40|3|Swarm, Chaos, Nurgle, Daemon, Legiones Daemonica|M5 T3 Sv7+ W4 Ld8+ OC0',
 
     // Tzeentch (Scintillating Legions)
     'Kairos Fateweaver|270|1|Monster, Character, Epic Hero, Fly, Psyker, Chaos, Tzeentch, Daemon, Legiones Daemonica|M12 T10 Sv6+ W20 Ld6+ OC5',
-    'Lord of Change|260|1|Monster, Character, Fly, Psyker, Chaos, Tzeentch, Daemon, Legiones Daemonica|M12 T10 Sv6+ W18 Ld6+ OC5',
+    'Lord of Change|310|1|Monster, Character, Fly, Psyker, Chaos, Tzeentch, Daemon, Legiones Daemonica|M12 T10 Sv6+ W18 Ld6+ OC5',
     'The Changeling|90|1|Infantry, Character, Epic Hero, Psyker, Chaos, Tzeentch, Daemon, Legiones Daemonica|M6 T4 Sv6+ W4 Ld6+ OC1',
     'Fluxmaster|60|1|Mounted, Character, Fly, Psyker, Chaos, Tzeentch, Daemon, Legiones Daemonica|M10 T4 Sv6+ W4 Ld6+ OC1',
     'Pink Horrors|140|10|Infantry, Battleline, Chaos, Tzeentch, Daemon, Legiones Daemonica|M6 T3 Sv7+ W1 Ld7+ OC2',
-    'Blue Horrors|125|10|Infantry, Battleline, Chaos, Tzeentch, Daemon, Legiones Daemonica|M6 T3 Sv7+ W1 Ld8+ OC1',
+    'Blue Horrors|115|10|Infantry, Battleline, Chaos, Tzeentch, Daemon, Legiones Daemonica|M6 T3 Sv7+ W1 Ld8+ OC1',
     'Flamers|75|3|Infantry, Fly, Chaos, Tzeentch, Daemon, Legiones Daemonica|M9 T4 Sv7+ W3 Ld7+ OC1',
     'Exalted Flamer|65|1|Infantry, Fly, Chaos, Tzeentch, Daemon, Legiones Daemonica|M9 T4 Sv7+ W4 Ld7+ OC1',
     'Screamers|80|3|Beast, Fly, Chaos, Tzeentch, Daemon, Legiones Daemonica|M14 T4 Sv6+ W3 Ld7+ OC1',
@@ -59,8 +59,8 @@
     'Keeper of Secrets|280|1|Monster, Character, Psyker, Chaos, Slaanesh, Daemon, Legiones Daemonica|M14 T10 Sv5+ W18 Ld6+ OC5',
     "Syll'Esske|120|1|Monster, Character, Epic Hero, Psyker, Chaos, Slaanesh, Daemon, Legiones Daemonica|M9 T6 Sv4+ W8 Ld6+ OC2",
     'Infernal Enrapturess|60|1|Infantry, Character, Chaos, Slaanesh, Daemon, Legiones Daemonica|M9 T3 Sv7+ W3 Ld7+ OC1',
-    'Daemonettes|100|10|Infantry, Battleline, Chaos, Slaanesh, Daemon, Legiones Daemonica|M9 T3 Sv7+ W1 Ld7+ OC2',
-    'Fiends|105|3|Beast, Chaos, Slaanesh, Daemon, Legiones Daemonica|M12 T5 Sv7+ W4 Ld7+ OC2',
+    'Daemonettes|90|10|Infantry, Battleline, Chaos, Slaanesh, Daemon, Legiones Daemonica|M9 T3 Sv7+ W1 Ld7+ OC2',
+    'Fiends|95|3|Beast, Chaos, Slaanesh, Daemon, Legiones Daemonica|M12 T5 Sv7+ W4 Ld7+ OC2',
     'Seekers|85|5|Mounted, Chaos, Slaanesh, Daemon, Legiones Daemonica|M14 T4 Sv7+ W2 Ld7+ OC2'
   ];
 
@@ -367,16 +367,16 @@
     'Bloodletters': [[10, 110], [20, 220]],
     'Flesh Hounds': [[5, 75], [10, 150]],
     'Bloodcrushers': [[3, 110], [6, 190]],
-    'Plaguebearers': [[10, 115], [20, 230]],
+    'Plaguebearers': [[10, 105], [20, 210]],
     'Beasts of Nurgle': [[1, 70], [2, 140]],
     'Plague Drones': [[3, 110], [6, 220]],
-    'Nurglings': [[3, 45], [6, 90]],
+    'Nurglings': [[3, 40], [6, 80]],
     'Pink Horrors': [[10, 140], [20, 280]],
-    'Blue Horrors': [[10, 125], [20, 250]],
+    'Blue Horrors': [[10, 115], [20, 230]],
     'Flamers': [[3, 75], [6, 150]],
     'Screamers': [[3, 80], [6, 160]],
-    'Daemonettes': [[10, 100], [20, 200]],
-    'Fiends': [[3, 105], [6, 210]],
+    'Daemonettes': [[10, 90], [20, 180]],
+    'Fiends': [[3, 95], [6, 180]],
     'Seekers': [[5, 85], [10, 170]]
   };
 

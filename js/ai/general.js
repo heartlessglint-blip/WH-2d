@@ -1650,6 +1650,49 @@
     return uRole === 'screen' ? 'scr' : 'fwd';
   }
 
+  function aiDeclareReserves(ctx, lqMap) {
+    var C = normCtx(ctx);
+    var p = 1;
+    var sideCtx = Object.assign({}, C, { p: p });
+    var profile = getActiveProfile(sideCtx);
+    var anc = ancU(sideCtx);
+    var lq = lqMap || {};
+    var out = {};
+    var sideUnits = C.units.filter(function (u) { return u.p === p; });
+    var usedPts = 0;
+    var resCapPts = Math.floor(((C.cfg && +C.cfg.points) || 1000) * 0.35);
+    var hardCapPts = Math.floor(((C.cfg && +C.cfg.points) || 1000) * 0.50);
+
+    sideUnits.forEach(function (u) {
+      if (/Aircraft/i.test(u.kw || '') || u.status === 'reserves') {
+        out[u.id] = true;
+        usedPts += (u.cost || 0);
+      }
+    });
+
+    var nonEmbarked = sideUnits.filter(function (u) { return !lq[u.id] && !out[u.id] && !/Fortification/i.test(u.kw || ''); });
+    var maxResUnits = Math.max(1, Math.floor(nonEmbarked.length * 0.4));
+    var resCnt = Object.keys(out).length;
+
+    nonEmbarked.forEach(function (u) {
+      if (resCnt >= maxResUnits) return;
+      if (anc && anc.id === u.id) return;
+      if (R.hasInfiltrators11e && R.hasInfiltrators11e(u)) return;
+      var hasCargo = sideUnits.some(function (c) { return lq[c.id] === u.id; });
+      if (hasCargo && /Transport/i.test(u.kw || '')) return;
+      var hasDS = !!(R.hasDeepStrike11e && R.hasDeepStrike11e(u, sideCtx));
+      var role = deployRoleOf(u, sideCtx, profile);
+      if (!hasDS && role !== 'res') return;
+      var addCost = (u.cost || 0);
+      if (usedPts + addCost <= Math.min(resCapPts, hardCapPts)) {
+        out[u.id] = true;
+        usedPts += addCost;
+        resCnt += 1;
+      }
+    });
+    return out;
+  }
+
   function aiDeployStep(ctx, actions) {
     var C = normCtx(ctx);
     var A = actions || {};
@@ -1697,7 +1740,7 @@
     var placedCount = C.units.filter(function (x) { return x.p === C.p && x.status === 'placed'; }).length;
     var resCount = C.units.filter(function (x) { return x.p === C.p && x.status === 'reserves'; }).length;
     var resCapPts = C.cfg.points * 0.35;
-    var ds = !isHomeAnc && !hasInfil && (hasDS || role(u) === 'res') &&
+    var ds = !ctx.formationsLocked && !isHomeAnc && !hasInfil && (hasDS || role(u) === 'res') &&
       used + u.cost + uCargoCost <= resCapPts && resCount < Math.max(2, placedCount + 1);
 
     var tr = !ds && !isHomeAnc && !hasInfil && inf(u)
@@ -3240,6 +3283,7 @@
     ancU: ancU,
     aiLoad: aiLoad,
     aiAssign: aiAssign,
+    aiDeclareReserves: aiDeclareReserves,
     aiDeployStep: aiDeployStep,
     aiCmd: aiCmd,
     aiStage: aiStage,

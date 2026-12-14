@@ -528,7 +528,7 @@
     canEmbark: function (u, tr) {
       if (!u || !tr || /Artillery|Mounted|Vehicle/i.test(u.kw || '')) return false;
       if (tr.name === 'Kapricus Carrier') return u.name === 'Hernkyn Yaegirs';
-      if (tr.name === 'Sagitaur') return !/Exoarmour|Exoframe|Ironkin Steeljacks/i.test((u.kw || '') + ' ' + (u.ldk || ''));
+      if (tr.name === 'Sagitaur') return !/Exoarmour|Exoframe|Artillery|Ironkin Steeljacks|Cthonian Earthshakers/i.test((u.kw || '') + ' ' + (u.ldk || '') + ' ' + (u.name || ''));
       if (tr.name === 'Hekaton Land Fortress') return /Infantry/i.test(u.kw || '');
       return false;
     },
@@ -553,9 +553,7 @@
       if ((stratCode === 'ow' || stratCode === 'hi') && U.hasUnitOrLeader(u, 'Memnyr Strategist') && u.memnyrPredRound !== round) {
         return -1;
       }
-      if (side.utharGrimRound !== round && U.hasFriendlyWithin(u, 12, '\u00dbthar the Destined', ctx, true)) {
-        return -1;
-      }
+      // Uthar & Kahl use universal Tactical Leader (-1 CP Core Stratagem once per battle round)
       return 0;
     },
 
@@ -636,10 +634,11 @@
           S.ch.push(['ok', 'Mobile Sensor Relays (Brandfast Oathband): [Sustained Hits 1] within 6" of Transport.']);
         }
 
-        // Detachment: Hearthfyre Arsenal — Optimal Application (1 YP spent on unit this turn)
+        // Detachment: Hearthfyre Arsenal — Unwavering Accuracy / Optimal Application (v1.3: re-roll Hit 1s & ignore negative Hit/BS modifiers)
         if (sh && U.hasDet(uSide, 'Hearthfyre Arsenal') && u.optimalTurn === U.tNo(ctx)) {
           S.r1 = true;
-          S.ch.push(['ok', 'Optimal Application (Hearthfyre Arsenal): re-roll Hit rolls of 1.']);
+          if (S.hm < 0) S.hm = 0;
+          S.ch.push(['ok', 'Optimal Application (Hearthfyre Arsenal): re-roll Hit rolls of 1 & ignore Hit/BS penalties.']);
         }
 
         // Detachment: Hearthguard Covenant — Avatars of the Ancestors (re-roll Wound 1s within 9")

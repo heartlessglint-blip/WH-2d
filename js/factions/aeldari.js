@@ -46,7 +46,7 @@
     'Lhykhis|120|1|Infantry, Character, Epic Hero, Fly, Jump Pack, Aspect Warriors, Aeldari, Asuryani|M12 T3 Sv2+ W5 Ld6+ OC1',
     'Illic Nightspear|70|1|Infantry, Character, Epic Hero, Aeldari, Asuryani|M7 T3 Sv5+ W4 Ld6+ OC1',
     'Prince Yriel|100|1|Infantry, Character, Epic Hero, Anhrathe, Aeldari, Asuryani|M7 T3 Sv3+ W5 Ld6+ OC2',
-    'Solitaire|115|1|Infantry, Character, Epic Hero, Harlequins, Aeldari|M12 T3 Sv6+ W4 Ld6+ OC1',
+    'Solitaire|95|1|Infantry, Character, Epic Hero, Harlequins, Aeldari|M12 T3 Sv6+ W4 Ld6+ OC1',
     'Yvraine|100|1|Infantry, Character, Epic Hero, Psyker, Ynnari, Aeldari|M7 T3 Sv6+ W4 Ld6+ OC1',
     'The Visarch|90|1|Infantry, Character, Epic Hero, Ynnari, Aeldari|M8 T3 Sv3+ W5 Ld6+ OC1',
     'The Yncarne|250|1|Monster, Character, Epic Hero, Fly, Psyker, Daemon, Ynnari, Aeldari|M10 T10 Sv3+ W12 Ld6+ OC3',
@@ -61,7 +61,7 @@
     'Warlock|45|1|Infantry, Character, Psyker, Aeldari, Asuryani|M7 T3 Sv6+ W2 Ld6+ OC1',
     'Troupe Master|75|1|Infantry, Character, Grenades, Harlequins, Aeldari|M8 T3 Sv6+ W4 Ld6+ OC1',
     'Shadowseer|60|1|Infantry, Character, Psyker, Grenades, Harlequins, Aeldari|M8 T3 Sv6+ W4 Ld6+ OC1',
-    'Death Jester|90|1|Infantry, Character, Harlequins, Aeldari|M8 T3 Sv6+ W4 Ld6+ OC1',
+    'Death Jester|60|1|Infantry, Character, Harlequins, Aeldari|M8 T3 Sv6+ W4 Ld6+ OC1',
 
     // Battleline & Scouts / Corsairs
     'Guardian Defenders|100|11|Infantry, Battleline, Grenades, Guardians, Aeldari, Asuryani|M7 T3 Sv4+ W1 Ld6+ OC2',
@@ -81,14 +81,14 @@
     'Wraithguard|160|5|Infantry, Wraith Construct, Aeldari, Asuryani|M6 T6 Sv2+ W3 Ld6+ OC1',
     'Wraithblades|150|5|Infantry, Wraith Construct, Aeldari, Asuryani|M6 T6 Sv2+ W3 Ld6+ OC1',
     'Warlock Conclave|55|2|Infantry, Psyker, Aeldari, Asuryani|M7 T3 Sv6+ W2 Ld6+ OC1',
-    'Troupe|85|5|Infantry, Grenades, Harlequins, Aeldari|M8 T3 Sv6+ W1 Ld6+ OC1',
+    'Troupe|75|5|Infantry, Grenades, Harlequins, Aeldari|M8 T3 Sv6+ W1 Ld6+ OC1',
 
     // Mounted & Jetbikes
     'Windriders|80|3|Mounted, Fly, Aeldari, Asuryani|M14 T4 Sv4+ W2 Ld6+ OC2',
     'Shining Spears|110|3|Mounted, Fly, Aspect Warriors, Aeldari, Asuryani|M14 T4 Sv3+ W2 Ld6+ OC2',
     'Shroud Runners|80|3|Mounted, Fly, Aeldari, Asuryani|M14 T4 Sv5+ W3 Ld6+ OC2',
     'Warlock Skyrunners|55|1|Mounted, Fly, Psyker, Aeldari, Asuryani|M14 T4 Sv6+ W3 Ld6+ OC2',
-    'Skyweavers|95|2|Mounted, Fly, Smoke, Harlequins, Aeldari|M14 T4 Sv4+ W3 Ld6+ OC2',
+    'Skyweavers|80|2|Mounted, Fly, Smoke, Harlequins, Aeldari|M14 T4 Sv4+ W3 Ld6+ OC2',
 
     // Monsters, Walkers, Artillery, Transports, Grav-Tanks & Flyers
     'Wraithlord|130|1|Monster, Wraith Construct, Aeldari, Asuryani|M8 T10 Sv2+ W10 Ld6+ OC3',
@@ -98,12 +98,12 @@
     'Wave Serpent|125|1|Vehicle, Transport, Dedicated Transport, Fly, Aeldari, Asuryani|M14 T9 Sv3+ W13 Ld6+ OC2',
     'Falcon|130|1|Vehicle, Transport, Fly, Aeldari, Asuryani|M14 T9 Sv3+ W12 Ld6+ OC3',
     'Starweaver|80|1|Vehicle, Transport, Dedicated Transport, Fly, Smoke, Harlequins, Aeldari|M14 T6 Sv4+ W6 Ld6+ OC2',
-    'Voidweaver|115|1|Vehicle, Fly, Harlequins, Aeldari|M14 T6 Sv4+ W6 Ld6+ OC2',
+    'Voidweaver|105|1|Vehicle, Fly, Harlequins, Aeldari|M14 T6 Sv4+ W6 Ld6+ OC2',
     'Fire Prism|150|1|Vehicle, Fly, Aeldari, Asuryani|M14 T9 Sv3+ W12 Ld6+ OC3',
     'Night Spinner|190|1|Vehicle, Fly, Aeldari, Asuryani|M14 T9 Sv3+ W12 Ld6+ OC3',
     'Wraithknight|420|1|Monster, Titanic, Towering, Walker, Wraith Construct, Aeldari, Asuryani|M10 T12 Sv2+ W18 Ld6+ OC10',
-    'Crimson Hunter|160|1|Vehicle, Aircraft, Fly, Aspect Warriors, Aeldari, Asuryani|M20 T8 Sv3+ W11 Ld6+ OC0',
-    'Hemlock Wraithfighter|155|1|Vehicle, Aircraft, Fly, Psyker, Wraith Construct, Aeldari, Asuryani|M20 T8 Sv3+ W12 Ld6+ OC0'
+    'Crimson Hunter|145|1|Vehicle, Aircraft, Fly, Aspect Warriors, Aeldari, Asuryani|M20 T8 Sv3+ W11 Ld6+ OC0',
+    'Hemlock Wraithfighter|140|1|Vehicle, Aircraft, Fly, Psyker, Wraith Construct, Aeldari, Asuryani|M20 T8 Sv3+ W12 Ld6+ OC0'
   ];
 
   var WEAPONS = {
@@ -681,12 +681,12 @@
     'Wraithguard': [[5, 160], [10, 320]],
     'Wraithblades': [[5, 150], [10, 300]],
     'Warlock Conclave': [[2, 55], [4, 110]],
-    'Troupe': [[5, 85], [11, 185]],
+    'Troupe': [[5, 75], [6, 90], [11, 175], [12, 180]],
     'Windriders': [[3, 80], [6, 160]],
     'Shining Spears': [[3, 110], [6, 220]],
     'Shroud Runners': [[3, 80], [6, 160]],
     'Warlock Skyrunners': [[1, 55], [2, 110]],
-    'Skyweavers': [[2, 95], [4, 190]],
+    'Skyweavers': [[2, 80], [4, 160]],
     'War Walkers': [[1, 85], [2, 170]]
   };
 
