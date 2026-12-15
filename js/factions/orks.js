@@ -20,78 +20,81 @@
     'Wreckas',
     'Shoota Boyz',
     'Madcap Meks',
-    'Runt Swarm'
+    'Runt Swarm',
+    'Blitz Brigade',
+    'Taktikal Brigade',
+    'Flyboyz',
+    'Wurrband'
   ];
 
   var UNITS = [
-    // Epic Heroes
-    'Ghazghkull Thraka|290|1|Infantry, Character, Epic Hero, Warboss|M5 T10 Sv2+ W16 Ld5+ OC4',
+    // Epic Heroes (6 Codex)
+    'Ghazghkull Thraka|290|1|Infantry, Character, Epic Hero, Warboss|M8 T10 Sv2+ W16 Ld6+ OC4',
     'Boss Snikrot|80|1|Infantry, Character, Epic Hero|M6 T5 Sv5+ W6 Ld6+ OC1',
     'Mozrog Skragbad|170|1|Monster, Character, Epic Hero, Beast Snagga|M10 T10 Sv3+ W10 Ld6+ OC3',
-    // TODO(11e-verify): Confirm exact MFM points & statline for Nazdreg and Zodgrod Wortsnagga
-    'Nazdreg|135|1|Infantry, Character, Epic Hero, Warboss|M5 T6 Sv2+ W7 Ld6+ OC1',
+    'Nazdreg|135|1|Infantry, Character, Epic Hero, Mega Armour, Warboss|M5 T6 Sv2+ W7 Ld6+ OC1',
     'Zodgrod Wortsnagga|80|1|Infantry, Character, Epic Hero|M6 T5 Sv5+ W5 Ld6+ OC1',
+    'Wazdakka Gutsmek|200|1|Mounted, Vehicle, Character, Epic Hero, Speed Freeks, Smoke|M14 T8 Sv3+ W10 Ld6+ OC3',
 
-    // Characters
+    // Characters (16 Codex + 1 Legends)
     'Warboss|100|1|Infantry, Character, Officer, Warboss|M6 T5 Sv4+ W6 Ld6+ OC1',
-    'Warboss in Mega Armour|125|1|Infantry, Character, Officer, Elite, Warboss|M5 T6 Sv2+ W7 Ld6+ OC1',
+    'Warboss in Mega Armour|125|1|Infantry, Character, Officer, Elite, Mega Armour, Warboss|M5 T6 Sv2+ W7 Ld6+ OC1',
     'Bigboss|50|1|Infantry, Character, Officer|M6 T5 Sv4+ W5 Ld6+ OC1',
     'Bannernob|35|1|Infantry, Character|M6 T5 Sv4+ W4 Ld7+ OC1',
     'Beastboss|85|1|Infantry, Character, Officer, Beast Snagga|M6 T5 Sv4+ W6 Ld6+ OC1',
     'Beastboss on Squigosaur|140|1|Monster, Character, Officer, Beast Snagga|M10 T10 Sv3+ W9 Ld6+ OC3',
     'Big Mek|85|1|Infantry, Character, Elite|M6 T5 Sv5+ W5 Ld7+ OC1',
-    'Big Mek in Mega Armour|90|1|Infantry, Character, Elite|M5 T6 Sv2+ W5 Ld7+ OC1',
+    'Big Mek in Mega Armour|90|1|Infantry, Character, Elite, Mega Armour|M5 T6 Sv2+ W5 Ld7+ OC1',
     'Big Mek with Shokk Attack Gun|110|1|Infantry, Character, Elite|M6 T5 Sv5+ W5 Ld7+ OC1',
     'Big Mek Dakkarig|160|1|Vehicle, Character, Walker|M8 T9 Sv3+ W10 Ld7+ OC3',
-    'Deffkilla Wartrike|80|1|Mounted, Character, Officer|M12 T6 Sv4+ W9 Ld6+ OC3',
+    'Deffkilla Wartrike|80|1|Mounted, Character, Officer, Speed Freeks|M12 T6 Sv4+ W9 Ld6+ OC3',
     'Mek|45|1|Infantry, Character|M6 T5 Sv5+ W4 Ld7+ OC1',
     'Painboy|45|1|Infantry, Character|M6 T5 Sv5+ W3 Ld7+ OC1',
     'Painboss|60|1|Infantry, Character, Beast Snagga|M6 T5 Sv4+ W4 Ld7+ OC1',
     'Runtherd|10|1|Infantry, Character|M6 T5 Sv5+ W3 Ld7+ OC1',
     'Weirdboy|60|1|Infantry, Character, Psyker|M6 T5 Sv6+ W4 Ld7+ OC1',
-    // TODO(11e-verify): Confirm MFM points for Wurrboy (50-60 pts)
-    'Wurrboy|55|1|Infantry, Character, Psyker, Beast Snagga|M6 T5 Sv5+ W4 Ld7+ OC1',
+    'Wurrboy|55|1|Infantry, Character, Psyker, Beast Snagga, Legends|M6 T5 Sv5+ W4 Ld7+ OC1',
 
-    // Standard Boyz, Nobz & Infantry
+    // Standard Boyz, Nobz & Infantry (10 Codex + 2 Legends)
     'Boyz Mob|85|10|Infantry, Battleline, Boyz|M6 T5 Sv5+ W1 Ld7+ OC2',
     'Beast Snagga Boyz|85|10|Infantry, Battleline, Boyz, Beast Snagga|M6 T5 Sv5+ W1 Ld7+ OC2',
     'Gretchin|45|10|Infantry, Grots|M6 T2 Sv6+ W1 Ld8+ OC1',
     'Nobz|115|5|Infantry, Elite|M6 T5 Sv4+ W2 Ld7+ OC1',
-    'Meganobz|105|3|Infantry, Elite|M5 T6 Sv2+ W3 Ld7+ OC1',
+    'Meganobz|105|3|Infantry, Elite, Mega Armour|M5 T6 Sv2+ W3 Ld7+ OC1',
     'Breaka Boyz|120|6|Infantry, Elite|M6 T5 Sv4+ W2 Ld7+ OC1',
-    // TODO(11e-verify): Confirm MFM points for Burna Boyz (60-65 pts)
-    'Burna Boyz|60|5|Infantry|M6 T5 Sv5+ W1 Ld7+ OC1',
+    'Burna Boyz|60|5|Infantry, Legends|M6 T5 Sv5+ W1 Ld7+ OC1',
     'Kommandos|125|10|Infantry, Elite|M6 T5 Sv5+ W1 Ld7+ OC1',
     'Flash Gitz|105|5|Infantry, Elite|M6 T5 Sv4+ W2 Ld7+ OC1',
-    // TODO(11e-verify): Confirm MFM points for Lootas (50-55 pts)
-    'Lootas|50|5|Infantry|M6 T5 Sv5+ W1 Ld7+ OC1',
+    'Lootas|50|5|Infantry, Legends|M6 T5 Sv5+ W1 Ld7+ OC1',
     'Tankbustas|145|6|Infantry|M6 T5 Sv5+ W1 Ld7+ OC1',
-    'Stormboyz|70|5|Infantry|M12 T5 Sv5+ W1 Ld7+ OC1',
+    'Stormboyz|70|5|Infantry, Jump Pack, Fly|M12 T5 Sv5+ W1 Ld7+ OC1',
 
-    // Squig Boyz, Beast Snagga Rigs & Speed Freeks
+    // Squig Boyz, Beast Snagga Rigs & Speed Freeks (8 Codex + 1 Legends)
     'Squighog Boyz|130|4|Mounted, Beast Snagga|M10 T7 Sv4+ W3 Ld7+ OC2',
-    'Rukkatrukk Squigbuggies|85|1|Vehicle|M12 T7 Sv4+ W9 Ld7+ OC3',
-    'Kill Rig|175|1|Monster, Transport, Psyker, Beast Snagga|M10 T10 Sv3+ W16 Ld7+ OC5',
-    'Hunta Rig|165|1|Monster, Transport, Beast Snagga|M10 T10 Sv3+ W16 Ld7+ OC5',
-    'Warbikers|75|3|Mounted|M12 T6 Sv4+ W3 Ld7+ OC2',
-    'Deffkoptas|80|3|Mounted, Fly|M12 T6 Sv4+ W4 Ld7+ OC2',
-    'Wartrakks|70|1|Mounted|M12 T6 Sv4+ W6 Ld7+ OC2',
-    'Warbuggies|70|1|Vehicle|M12 T7 Sv4+ W8 Ld7+ OC3',
-    'Megatrakk Scrapjet|90|1|Vehicle|M12 T7 Sv4+ W9 Ld7+ OC3',
+    'Rukkatrukk Squigbuggies|85|1|Vehicle, Speed Freeks|M12 T7 Sv4+ W9 Ld7+ OC3',
+    'Kill Rig|175|1|Monster, Transport, Psyker, Beast Snagga, Wagon|M10 T10 Sv3+ W16 Ld7+ OC5',
+    'Hunta Rig|165|1|Monster, Transport, Beast Snagga, Wagon|M10 T10 Sv3+ W16 Ld7+ OC5',
+    'Warbikers|75|3|Mounted, Speed Freeks|M12 T6 Sv4+ W3 Ld7+ OC2',
+    'Deffkoptas|80|3|Mounted, Fly, Speed Freeks|M12 T6 Sv4+ W4 Ld7+ OC2',
+    'Wartrakks|70|1|Mounted, Speed Freeks|M12 T6 Sv4+ W6 Ld7+ OC2',
+    'Warbuggies|70|1|Vehicle, Speed Freeks|M12 T7 Sv4+ W8 Ld7+ OC3',
+    'Megatrakk Scrapjet|90|1|Vehicle, Speed Freeks, Legends|M12 T7 Sv4+ W9 Ld7+ OC3',
 
-    // Mech Units (Walkers, Nauts, Artillery, Transports & Flyers)
+    // Walkers, Titanic Monsters, Artillery, Transports, Flyers & Fortifications (14 Codex + 1 Imperial Armour)
     'Gorkanaut|325|1|Vehicle, Titanic, Transport, Walker|M9 T12 Sv2+ W20 Ld7+ OC8',
     'Morkanaut|345|1|Vehicle, Titanic, Transport, Walker|M9 T12 Sv2+ W20 Ld7+ OC8',
     'Stompa|700|1|Vehicle, Titanic, Transport, Walker|M10 T12 Sv2+ W30 Ld7+ OC12',
+    'Gargantuan Squiggoth|500|1|Monster, Titanic, Towering, Transport|M10 T13 Sv3+ W30 Ld7+ OC12',
     'Deff Dread|130|1|Vehicle, Walker|M8 T9 Sv3+ W8 Ld7+ OC3',
     'Killa Kans|130|3|Vehicle, Walker, Grots|M6 T6 Sv3+ W5 Ld8+ OC2',
     'Mek Gunz|55|1|Vehicle, Artillery, Grots|M3 T5 Sv5+ W6 Ld8+ OC2',
     'Trukk|60|1|Vehicle, Transport|M12 T8 Sv4+ W10 Ld7+ OC2',
-    'Battlewagon|150|1|Vehicle, Transport|M10 T12 Sv3+ W16 Ld7+ OC5',
-    'Gunwagon|150|1|Vehicle|M10 T12 Sv3+ W16 Ld7+ OC5',
-    'Dakkajet|125|1|Vehicle, Aircraft, Fly|M20 T9 Sv3+ W12 Ld7+ OC0',
-    'Burna-bommer|125|1|Vehicle, Aircraft, Fly|M20 T9 Sv3+ W12 Ld7+ OC0',
-    'Blitza-bommer|115|1|Vehicle, Aircraft, Fly|M20 T9 Sv3+ W12 Ld7+ OC0',
+    'Battlewagon|150|1|Vehicle, Transport, Wagon|M10 T12 Sv3+ W16 Ld7+ OC5',
+    'Gunwagon|150|1|Vehicle, Wagon|M10 T12 Sv3+ W16 Ld7+ OC5',
+    'Dakkajet|125|1|Vehicle, Aircraft, Fly, Speed Freeks|M20 T9 Sv3+ W12 Ld7+ OC0',
+    'Burna-bommer|125|1|Vehicle, Aircraft, Fly, Speed Freeks|M20 T9 Sv3+ W12 Ld7+ OC0',
+    'Blitza-bommer|115|1|Vehicle, Aircraft, Fly, Speed Freeks|M20 T9 Sv3+ W12 Ld7+ OC0',
+    'Wazbom Blastajet|215|1|Vehicle, Aircraft, Fly, Speed Freeks, Smoke|M20 T9 Sv3+ W12 Ld7+ OC0',
     "Big'ed Bossbunka|135|1|Vehicle, Fortification, Transport|M0 T10 Sv3+ W12 Ld7+ OC0"
   ].join('\n');
 
@@ -109,6 +112,10 @@
     "Nazdreg|Kustom Blasta X (Melee)|m||6|2|8|-1|2|",
     "Zodgrod Wortsnagga|Slugga|r|12|1|4|4|0|1|PIS",
     "Zodgrod Wortsnagga|Da Grabzappa|m||5|2|7|-2|2|",
+    "Wazdakka Gutsmek|Psyko-gatler|r|24|12|4|6|-2|2|Assault SH1",
+    "Wazdakka Gutsmek|Grabba Dragga|m||6|2|10|-2|3|Lance",
+    "Wazdakka Gutsmek|Speeding Bulk and Flaming Exhaust|m||3|2|6|-1|1|",
+    "Wazdakka Gutsmek|Fixit's Wrench|m||1|4|3|0|1|",
 
     // Characters
     "Warboss|Kustom Shoota|r|18|4|5|4|0|1|RF",
@@ -146,17 +153,18 @@
     "Painboss|Beast Snagga Klaw|m||3|4|9|-2|2|",
     "Runtherd|Slugga|r|12|1|5|4|0|1|PIS",
     "Runtherd|Runtherd's Toolz|m||3|3|5|0|1|",
-    "Weirdboy|'Eadbanger|r|24|1|3|8|-2|D6|",
-    "Weirdboy|Weirdboy Staff|m||3|4|6|-1|D3|",
-    "Wurrboy|Eyez of Mork|r|18|D6|3|8|-3|2|",
+    "Weirdboy|'Eadbanger|r|24|1|3|8|-2|D6|PSY",
+    "Weirdboy|Weirdboy Staff|m||3|4|6|-1|D3|PSY",
+    "Wurrboy|Eyez of Mork|r|18|D6|3|8|-3|2|PSY",
     "Wurrboy|Close Combat Weapon|m||3|3|5|0|1|",
 
-    // Standard Boyz, Nobz & Infantry (Boyz default to Slugga & Choppa; Shoota is an ALT whole-squad swap)
+    // Standard Boyz, Nobz & Infantry
     "Boyz Mob|Slugga|r|12|1|5|4|0|1|PIS",
     "Boyz Mob|Choppa|m||3|3|4|-1|1|",
     "Beast Snagga Boyz|Slugga|r|12|1|5|4|0|1|PIS",
     "Beast Snagga Boyz|Choppa|m||3|3|5|-1|1|",
     "Gretchin|Grot Blaster|r|12|1|4|3|0|1|PIS",
+    "Gretchin|Scavenged Shivs|m||1|5|2|0|1|",
     "Nobz|Slugga|r|12|1|5|4|0|1|PIS",
     "Nobz|Kustom Krumpas|m||3|3|10|-2|2|",
     "Meganobz|Kustom Shoota|r|18|4|5|4|0|1|RF",
@@ -181,7 +189,7 @@
     "Rukkatrukk Squigbuggies|Squig Launchas|r|36|D6+6|5|5|-1|2|BL IND Ignores Cover",
     "Rukkatrukk Squigbuggies|Sawn-off Shotgun|r|12|2|5|4|0|1|Assault",
     "Rukkatrukk Squigbuggies|Saw Blades|m||4|4|7|-1|2|",
-    "Kill Rig|Wurrtower|r|24|D3|?|12|-3|D6|Torrent",
+    "Kill Rig|Wurrtower|r|24|D3|?|12|-3|D6|Torrent PSY",
     "Kill Rig|'Eavy Lobba|r|48|D6|5|6|0|2|BL IND",
     "Kill Rig|Stikka Kannon|r|12|1|5|12|-2|3|",
     "Kill Rig|Butcha Boyz|m||4|3|5|-1|1|",
@@ -206,7 +214,7 @@
     "Megatrakk Scrapjet|Wing Missiles|r|24|1|5|9|-2|3|",
     "Megatrakk Scrapjet|Nose Drill|m||4|4|8|-1|2|",
 
-    // Mech Units (Gorkanaut, Morkanaut, Walkers, Artillery, Transports & Flyers)
+    // Walkers, Titanic Monsters, Artillery, Transports & Flyers
     "Gorkanaut|Deffstorm Mega-shoota|r|36|20|5|6|-1|1|RF",
     "Gorkanaut|Dual Big Shootas (x2)|r|36|12|5|5|0|1|RF",
     "Gorkanaut|Rokkit Launchas (x2)|r|24|2D3|5|9|-2|3|BL",
@@ -223,6 +231,7 @@
     "Stompa|Skorcha|r|12|D6|?|5|-1|1|Torrent, Ignores Cover",
     "Stompa|Supa-rokkits|r|100|D6|5|12|-3|D6+2|BL",
     "Stompa|Mega-Choppa|m||6|3|24|-5|10|",
+    "Gargantuan Squiggoth|Huge Tusks|m||6|3|14|-3|12|",
     "Deff Dread|Dread Klaw|m||5|3|12|-2|3|",
     "Deff Dread|Big Shoota|r|36|3|5|5|0|1|RF",
     "Deff Dread|Skorcha|r|12|D6|?|5|-1|1|Torrent, Ignores Cover",
@@ -243,6 +252,9 @@
     "Burna-bommer|Twin Big Shoota|r|36|6|5|5|0|1|RF",
     "Blitza-bommer|Boom Bomb|r|6|D6|4|10|-2|3|BL",
     "Blitza-bommer|Big Shootas (x2)|r|36|6|5|5|0|1|RF",
+    "Wazbom Blastajet|Dual Wazbom Mega-kannon|r|36|4|4|12|-2|4|HZ Ignores Cover",
+    "Wazbom Blastajet|Smasha Gun|r|48|4|4|7|-3|3|BL Ignores Cover",
+    "Wazbom Blastajet|Armoured Impact|m||3|4|6|0|1|",
     "Big'ed Bossbunka|Gaze of Gork|r|24|1|5|12|-4|D6+1|",
     "Big'ed Bossbunka|Big Shootas (x3)|r|36|9|5|5|0|1|RF"
   ].join('\n');
@@ -252,6 +264,7 @@
     'Boss Snikrot': 5,
     'Mozrog Skragbad': 4,
     'Nazdreg': 4,
+    'Wazdakka Gutsmek': 4,
     'Warboss': 5,
     'Warboss in Mega Armour': 4,
     'Beastboss': 5,
@@ -260,12 +273,14 @@
     'Deffkilla Wartrike': 5,
     'Gorkanaut': 6,
     'Morkanaut': 5,
-    'Stompa': 6,
-    'Deffkoptas': 6
+    'Stompa': 5,
+    'Deffkoptas': 6,
+    'Wazbom Blastajet': 6
   };
 
   var AB = {
     'Ghazghkull Thraka': [
+      'Makari, Hoist Dat Banner! (Once per battle, per army): in your Movement Phase, select up to Battle Round # friendly Orks units to become Riled Up until your next turn.',
       'Prophet of da Great Waaagh! (Aura): friendly Orks units within 6 Units add +1 to Hit and +1 to Wound rolls in melee.',
       'Da Grand Warlord\u2019s Ladz: Lone Operative while within 3 Units of a friendly Orks Infantry unit.'
     ],
@@ -276,25 +291,38 @@
       'Feel No Pain 4+. One Last Kill: fights on death on a 2+.'
     ],
     'Nazdreg': [
-      'Da Flashiest Git: attached unit\u2019s ranged attacks gain Ignores Cover and Deep Strike.'
+      'Da Flashiest Git: attached unit\u2019s ranged attacks gain Ignores Cover and Deep Strike.',
+      'Intimidating Motivation (Once per battle round, per army): in your Movement Phase, select 1 friendly Orks unit within 6" \u2014 clears Battle-shock and makes it Riled Up until your next turn.'
     ],
     'Zodgrod Wortsnagga': [
       'Super Runts: attached Gretchin add +1 to Hit and +1 to Wound rolls.'
     ],
+    'Wazdakka Gutsmek': [
+      'Deadly Demise D3, Deep Strike, Lone Operative.',
+      'Full Throttle (Throttlerokkit Shokka Engine): Turbo Engine (Charge after Advancing or Falling Back), Pulse Jet, or Shokk Attack Engine (enter Strategic Reserves in Command Phase if unengaged).'
+    ],
     'Warboss': [
-      'Da Boss is Watchin\u2019: attached unit adds +1 to Hit rolls in melee.'
+      'Da Boss is Watchin\u2019: attached unit adds +1 to Hit rolls in melee.',
+      'Intimidating Motivation (Once per battle round, per army): in your Movement Phase, select 1 friendly Orks unit within 6" \u2014 clears Battle-shock and makes it Riled Up until your next turn.'
     ],
     'Warboss in Mega Armour': [
-      'Ughest An\u2019 Tuffest: attached unit has a 4+ Feel No Pain against Mortal Wounds.'
+      'Ughest An\u2019 Tuffest: attached unit has a 4+ Feel No Pain against Mortal Wounds.',
+      'Intimidating Motivation (Once per battle round, per army): in your Movement Phase, select 1 friendly Orks unit within 6" \u2014 clears Battle-shock and makes it Riled Up until your next turn.'
     ],
     'Beastboss': [
-      'Dodge Dis!: attached Beast Snagga Boyz add +1 to Hit rolls in melee.'
+      'Dodge Dis!: attached Beast Snagga Boyz add +1 to Hit rolls in melee.',
+      'Keep Huntin\u2019! (Once per battle round, per army): in your Movement Phase, select 1 friendly Beast Snagga unit within 6" \u2014 clears Battle-shock and makes it Riled Up until your next turn.'
     ],
     'Beastboss on Squigosaur': [
-      'Feel No Pain 5+. Thumpin\u2019 Beast: +1 to Charge rolls.'
+      'Feel No Pain 5+. Thumpin\u2019 Beast: +1 to Charge rolls.',
+      'Keep Huntin\u2019! (Once per battle round, per army): in your Movement Phase, select 1 friendly Beast Snagga unit within 6" \u2014 clears Battle-shock and makes it Riled Up until your next turn.'
     ],
     'Big Mek': [
-      'More Dakka: attached unit re-rolls Hit rolls of 1 on ranged attacks.'
+      'More Dakka: attached unit\u2019s ranged attacks gain Ignores Cover (and Sustained Hits 1 while Riled Up).'
+    ],
+    'Big Mek Dakkarig': [
+      'Even More Dakka: ranged attacks gain Sustained Hits 1 while Riled Up.',
+      'Blitz Dem Gitz!: Blitzkannon gains +6 Attacks against non-Monster/Vehicle targets.'
     ],
     'Big Mek in Mega Armour': [
       'Kustom Force Field: attached unit has a 4+ Invulnerable Save against ranged attacks.'
@@ -303,13 +331,18 @@
       'More Dakka: attached unit\u2019s ranged attacks gain Ignores Cover (and Sustained Hits 1 while Riled Up).'
     ],
     'Deffkilla Wartrike': [
-      'Speedboss: attached Warbikers add +1 to Hit rolls in melee.'
+      'Speedboss: attached Warbikers add +1 to Hit rolls in melee.',
+      'Get Back in da Race! (Once per battle round, per army): in your Movement Phase, select 1 friendly Speed Freeks unit within 6" \u2014 clears Battle-shock and makes it Riled Up until your next turn.'
     ],
     'Weirdboy': [
       'Da Jump: in your Movement Phase, relocate a friendly Boyz Mob within 6 Units to anywhere more than 8 Units from enemies.'
     ],
+    'Wurrboy': [
+      '[Warhammer Legends] Beast Snagga Psyker. Leads Beast Snagga Boyz.'
+    ],
     'Gretchin': [
-      'Thievin\u2019 Scavengers: on an Objective at the start of the Movement Phase, a 4+ on 1D6 gains 1 CP.'
+      'Downtrodden: every 2 Gretchin models (rounding up) take up the space of 1 model in a Transport.',
+      'Thievin\u2019 Scavengers: at the end of your Movement Phase, if this unit controls an Objective Marker, that Objective becomes secured (Sticky).'
     ],
     'Boyz Mob': [
       'Get Da Good Bitz: at the end of your Command Phase, if this unit controls an Objective Marker, it becomes sticky and remains under your control even after you move off it.',
@@ -322,13 +355,16 @@
       'Tankbusta Bombs & Smash Hammers: +1 to Charge rolls; Anti-Vehicle 4+ in melee.'
     ],
     'Burna Boyz': [
-      'Pyromaniaks: re-roll Wound rolls of 1 within 6 Units.'
+      '[Warhammer Legends] Pyromaniaks: re-roll Wound rolls of 1 within 6 Units.'
     ],
     'Kommandos': [
       'Infiltrators, Stealth.'
     ],
     'Flash Gitz': [
       'Gun-crazy Show-offs: +1 Attack with Snazzguns against the closest eligible target.'
+    ],
+    'Lootas': [
+      '[Warhammer Legends] Long-range 48" Heavy fire support.'
     ],
     'Tankbustas': [
       '+1 to Hit against Monster and Vehicle units.'
@@ -342,6 +378,9 @@
     'Rukkatrukk Squigbuggies': [
       'Squig Barrage: non-Monster/Vehicle units hit by Squig Launchas suffer -1 to Hit until your next turn.'
     ],
+    'Megatrakk Scrapjet': [
+      '[Warhammer Legends / Proxy as Warbuggies] Grounded rokkit & nose-drill assault jet.'
+    ],
     'Gorkanaut': [
       'Carries 12 Orks Infantry.',
       'Gut Hatch (11th Edition Assault Disembark): if the Gorkanaut made a Normal Move, its embarked unit may disembark, shoot, and declare a Charge.',
@@ -353,8 +392,18 @@
       'Kustom Force Field: 5+ Invulnerable Save.'
     ],
     'Stompa': [
-      'Carries 22 Orks Infantry.',
+      'Carries 22 Orks Infantry (Mega Armour/Jump Pack = 2 slots; Ghazghkull = 4 slots).',
+      'Waaagh! Effigy: this unit is always Riled Up (5+ Invulnerable Save, Assault ranged weapons, Charge after Advancing).',
+      'Idol of Belligerence: units disembarking from this Stompa in your Movement Phase become Riled Up until your next turn.',
       'Gut Hatch (11th Edition Assault Disembark): if the Stompa made a Normal Move, its embarked unit may disembark, shoot, and declare a Charge.'
+    ],
+    'Gargantuan Squiggoth': [
+      '[Imperial Armour] Carries 22 Orks Infantry (Mega Armour/Jump Pack = 2 slots). Firing Deck 11. Super-heavy Walker. Deadly Demise 2D6.',
+      'Walking Bastion: attacks made by this model ignore negative modifiers to BS/WS and Hit rolls.'
+    ],
+    'Wazbom Blastajet': [
+      'Deadly Demise D3. Built-in 6+ Invulnerable Save (5+ if equipped with Blastajet Force Field).',
+      'Go fer da Weak Spot: ranged attacks targeting a Monster or Vehicle unit add +1 to Wound rolls.'
     ],
     'Trukk': [
       'Carries 12 Infantry.'
@@ -392,7 +441,11 @@
     'Wreckas': 'Tankbustas and Breaka Boyz gain +1 to Wound against Vehicle and Fortification targets.',
     'Shoota Boyz': 'Boyz ranged weapons add +6 Units to Range and gain Ignores Cover while Riled Up.',
     'Madcap Meks': 'Mek, Big Mek, and Walker units re-roll Hit rolls of 1 in Shooting.',
-    'Runt Swarm': 'Gretchin and Killa Kans gain +1 OC and 5+ Invulnerable Save while Riled Up.'
+    'Runt Swarm': 'Sneaky Little Gitz: Gretchin gain Battleline and may perform Actions after Advancing or Falling Back. Gretchin and Killa Kans gain +1 OC and 5+ Invulnerable Save while Riled Up.',
+    'Blitz Brigade': 'Unstoppable Momentum: friendly Wagon (Battlewagon, Gunwagon, Kill Rig, Hunta Rig) units can re-roll Charge rolls and add +2" to Advance rolls (representing auto-Advance 6).',
+    'Taktikal Brigade': 'Suspiciously Well Organised: Stormboyz gain Battleline; friendly Boyz, Kommandos, and Stormboyz remain eligible to declare a Charge after Falling Back.',
+    'Flyboyz': 'Skyborne Loons: friendly Orks Aircraft and Deffkoptas add +1 to ranged Hit rolls while Riled Up, and Aircraft do not count toward Strategic Reserves points limits.',
+    'Wurrband': 'Powers of Da Waaagh!: friendly Orks Psyker attacks with [PSYCHIC] weapons gain +1 Strength (plus +1 Strength per 5 models in the unit), and Psykers can channel Roar of Mork and Visions of Violence.'
   };
 
   var DET = {
@@ -406,10 +459,13 @@
     'Wreckas': 'Wreckin\u2019 Crew',
     'Shoota Boyz': 'More Dakka!',
     'Madcap Meks': 'Kustom Jobz',
-    'Runt Swarm': 'Grot Revolushun'
+    'Runt Swarm': 'Sneaky Little Gitz',
+    'Blitz Brigade': 'Unstoppable Momentum',
+    'Taktikal Brigade': 'Suspiciously Well Organised',
+    'Flyboyz': 'Skyborne Loons',
+    'Wurrband': 'Powers of Da Waaagh!'
   };
 
-  // 11th Edition Codex: Orks DP costs (War Horde = 3 DP; focused detachments = 1 DP)
   var DPC = {
     'War Horde': 3,
     'Green Tide': 1,
@@ -421,7 +477,11 @@
     'Wreckas': 1,
     'Shoota Boyz': 1,
     'Madcap Meks': 1,
-    'Runt Swarm': 1
+    'Runt Swarm': 1,
+    'Blitz Brigade': 1,
+    'Taktikal Brigade': 1,
+    'Flyboyz': 1,
+    'Wurrband': 1
   };
 
   var EPIC = {
@@ -429,6 +489,7 @@
     'Boss Snikrot': ['Kommandos'],
     'Nazdreg': ['Meganobz', 'Flash Gitz'],
     'Zodgrod Wortsnagga': ['Gretchin'],
+    'Wazdakka Gutsmek': [],
     'Warboss': ['Boyz Mob', 'Nobz', 'Breaka Boyz'],
     'Warboss in Mega Armour': ['Meganobz'],
     'Bigboss': ['Boyz Mob', 'Nobz', 'Burna Boyz', 'Lootas'],
@@ -466,7 +527,6 @@
     'Mek Gunz': 3
   };
 
-  // Non-linear squad size / points tiers in 11th Edition
   var SZ = {
     'Meganobz': [[3, 105], [6, 210]],
     'Warbikers': [[3, 75], [6, 140]],
@@ -613,6 +673,44 @@
         { n: 'Zzap Gun', rep: ['Killcannon'], w: ['Zzap Gun|r|36|1|5|10|-3|D6+2|'] }
       ]
     },
+    'Gargantuan Squiggoth': {
+      sq: [
+        { n: 'Supa-kannon', rep: [], w: ['Supa-kannon|r|60|8|5|12|-2|3|BL'] },
+        { n: 'Kannon (Shell)', rep: [], w: ['Kannon (Shell)|r|36|2|5|10|-2|D6+1|RF2'] },
+        { n: 'Kannon (Frag)', rep: [], w: ['Kannon (Frag)|r|36|6|5|5|0|1|BL RF6'] }
+      ]
+    },
+    'Wazbom Blastajet': {
+      sq: [
+        {
+          n: 'Dual Tellyport Mega-blasta',
+          rep: ['Dual Wazbom Mega-kannon'],
+          w: ['Dual Tellyport Mega-blasta|r|24|6|4|9|-2|3|BL Ignores Cover RF6']
+        },
+        {
+          n: 'Dual Wazbom Mega-kannon & Dual Supa-shoota',
+          rep: [],
+          w: ['Dual Supa-shoota|r|36|8|4|6|-1|1|Ignores Cover RF4 LH']
+        },
+        {
+          n: 'Dual Tellyport Mega-blasta & Dual Supa-shoota',
+          rep: ['Dual Wazbom Mega-kannon'],
+          w: [
+            'Dual Tellyport Mega-blasta|r|24|6|4|9|-2|3|BL Ignores Cover RF6',
+            'Dual Supa-shoota|r|36|8|4|6|-1|1|Ignores Cover RF4 LH'
+          ]
+        }
+      ],
+      md: [
+        {
+          g: 'Blastajet Force Field (5+ Invuln, replaces Smoke)',
+          cap: 1,
+          o: [
+            { n: 'Blastajet Force Field', slot: 'x', w: [] }
+          ]
+        }
+      ]
+    },
     'Deff Dread': {
       sq: [
         {
@@ -649,6 +747,7 @@
     'Gorkanaut': 12,
     'Morkanaut': 12,
     'Stompa': 22,
+    'Gargantuan Squiggoth': 22,
     'Kill Rig': 11,
     'Hunta Rig': 22,
     "Big'ed Bossbunka": 11
@@ -657,16 +756,17 @@
   var FDECK = {
     'Trukk': 12,
     'Battlewagon': 22,
+    'Gargantuan Squiggoth': 11,
     'Kill Rig': 11,
     'Hunta Rig': 11,
     "Big'ed Bossbunka": 11
   };
 
-  // Rectangular hull & rig footprints (round-base Walkers Deff Dread, Killa Kans, Dakkarig, Nauts, Stompa stay circular)
   var V_DIM = {
     'Trukk': { l: 5.5, w: 3 },
     'Battlewagon': { l: 6.5, w: 3.5 },
     'Gunwagon': { l: 6.5, w: 3.5 },
+    'Gargantuan Squiggoth': { l: 10.5, w: 5.5 },
     'Mek Gunz': { l: 3.3, w: 2.6 },
     'Kill Rig': { l: 6.7, w: 3.7 },
     'Hunta Rig': { l: 6.7, w: 3.7 },
@@ -676,15 +776,16 @@
     'Dakkajet': { l: 4.7, w: 3.6 },
     'Burna-bommer': { l: 4.7, w: 3.6 },
     'Blitza-bommer': { l: 4.7, w: 3.6 },
+    'Wazbom Blastajet': { l: 4.7, w: 3.6 },
     "Big'ed Bossbunka": { l: 4.5, w: 4.5 }
   };
 
   var ARMYRULE = {
-    t: 'Waaagh! and Riled Up',
-    d: 'Waaagh!: friendly Orks units may re-roll Advance rolls for the whole battle. Riled Up: in your Command Phase an Orks Character may make its attached unit Riled Up until your next Command Phase. The unit can charge after Advancing, its ranged weapons gain Assault, and all its models get a 5+ Invulnerable Save.'
+    t: 'Waaagh! and War Cry',
+    d: 'Waaagh!: friendly Orks units always re-roll Advance rolls, and while Riled Up gain a 5+ Invulnerable Save, [ASSAULT] on ranged weapons, and can Charge after Advancing. War Cry (Once per battle): at the start of your Command Phase, make all friendly Orks units Riled Up until your next Command Phase.'
   };
 
-  var DEEP_STRIKE = ['Stormboyz', 'Deffkoptas'];
+  var DEEP_STRIKE = ['Stormboyz', 'Deffkoptas', 'Wazdakka Gutsmek'];
 
   var INFILTRATORS = ['Boss Snikrot', 'Kommandos'];
 
@@ -718,17 +819,18 @@
       'Dakkajet',
       'Burna-bommer',
       'Blitza-bommer',
+      'Wazbom Blastajet',
       "Big'ed Bossbunka"
     ]
   };
 
-  // Canonical general.js role classification ('melee' | 'hybrid' | 'gunline' | 'artillery' | 'transport' | 'screen' | 'aircraft')
   var AI_ROLE = {
     'Ghazghkull Thraka': 'melee',
     'Boss Snikrot': 'melee',
     'Mozrog Skragbad': 'melee',
     'Nazdreg': 'hybrid',
     'Zodgrod Wortsnagga': 'screen',
+    'Wazdakka Gutsmek': 'hybrid',
     'Warboss': 'melee',
     'Warboss in Mega Armour': 'melee',
     'Bigboss': 'melee',
@@ -770,6 +872,7 @@
     'Gorkanaut': 'hybrid',
     'Morkanaut': 'hybrid',
     'Stompa': 'hybrid',
+    'Gargantuan Squiggoth': 'hybrid',
     'Deff Dread': 'melee',
     'Killa Kans': 'hybrid',
     'Mek Gunz': 'artillery',
@@ -779,19 +882,29 @@
     'Dakkajet': 'aircraft',
     'Burna-bommer': 'aircraft',
     'Blitza-bommer': 'aircraft',
+    'Wazbom Blastajet': 'aircraft',
     "Big'ed Bossbunka": 'gunline'
   };
 
   /* ---- Helpers ---- */
+
+  function isOrkRiledUp(u) {
+    return !!(u && (u.ru || u.name === 'Stompa'));
+  }
 
   function isKultUnit(u, armSide) {
     return !!(u && U.isFaction(armSide, 'orcs') && U.hasDet(armSide, 'Kult of Speed') &&
       /Mounted|Vehicle/.test(u.kw || '') && !/Walker/.test(u.kw || ''));
   }
 
+  function isWagonUnit(u) {
+    return !!(u && (/Wagon/i.test(u.kw || '') || /^(Battlewagon|Gunwagon|Kill Rig|Hunta Rig)$/.test(u.name || '')));
+  }
+
   function orkRadius(kw, nm) {
-    if (nm === 'Stompa') return 3.4;
+    if (nm === 'Stompa' || nm === 'Gargantuan Squiggoth') return 3.4;
     if (nm === 'Gorkanaut' || nm === 'Morkanaut') return 2.2;
+    if (nm === 'Wazdakka Gutsmek') return 2.1;
     if (/^(Deff Dread|Big Mek Dakkarig|Killa Kans)$/.test(nm || '')) return 1.25;
     if (/Titanic|Aircraft/.test(kw || '')) return 3;
     if (/Walker|Transport|Vehicle|Monster|Fortification/.test(kw || '')) return 1.5;
@@ -813,19 +926,52 @@
 
     onTargetOcMod: function (u, oc, ctx) {
       var armU = ctx && ctx.arm && ctx.arm[u.p];
-      if (u && oc > 0 && U.isFaction(armU, 'orcs') && U.hasDet(armU, 'Runt Swarm') && u.ru &&
+      if (u && oc > 0 && U.isFaction(armU, 'orcs') && U.hasDet(armU, 'Runt Swarm') && isOrkRiledUp(u) &&
           /^(Gretchin|Killa Kans)$/.test(u.name)) {
         return oc + 1;
       }
       return oc;
     },
 
+    transportSlots: function (u) {
+      if (!u) return 0;
+      if (u.name === 'Ghazghkull Thraka') return 4;
+      var models = u.models || [];
+      var total = models.length || u.n || 1;
+      var ldrSlots = 0;
+      var bgCount = total;
+      if (u.ldr) {
+        var ldrCnt = models.length ? models.filter(function (m) { return m.ld; }).length : (u.ln || 1);
+        bgCount = models.length ? models.filter(function (m) { return !m.ld; }).length : Math.max(0, total - (u.ln || 1));
+        if (u.ldr === 'Ghazghkull Thraka') ldrSlots = 4 * ldrCnt;
+        else if (/\b(Mega Armour|Jump Pack)\b/i.test(u.ldk || '') || /^(Warboss in Mega Armour|Big Mek in Mega Armour|Nazdreg)$/.test(u.ldr)) ldrSlots = 2 * ldrCnt;
+        else ldrSlots = ldrCnt;
+      }
+      if (u.name === 'Gretchin') return ldrSlots + Math.ceil(bgCount / 2);
+      var bgKw = u.ldr ? (u.bgk || u.initKw || '') : (u.kw || '');
+      if (/\b(Mega Armour|Jump Pack)\b/i.test(bgKw) || /^(Meganobz|Warboss in Mega Armour|Big Mek in Mega Armour|Nazdreg|Stormboyz)$/.test(u.name || '')) {
+        return ldrSlots + bgCount * 2;
+      }
+      return ldrSlots + bgCount;
+    },
+
+    canPerformActionAfterAdvanceOrFallBack: function (u, ctx) {
+      var armU = ctx && ctx.arm && ctx.arm[u.p];
+      return !!(u && u.name === 'Gretchin' && U.isFaction(armU, 'orcs') && U.hasDet(armU, 'Runt Swarm'));
+    },
+
     canAdvanceReroll: function (u, ctx) {
       return !!(u && ctx && ctx.arm && U.isFaction(ctx.arm[u.p], 'orcs'));
     },
 
+    onAdvanceMod: function (u, ctx) {
+      var armU = ctx && ctx.arm && ctx.arm[u.p];
+      if (u && U.isFaction(armU, 'orcs') && U.hasDet(armU, 'Blitz Brigade') && isWagonUnit(u)) return 2;
+      return 0;
+    },
+
     canShootAfterAdvance: function (u, ctx) {
-      return !!(u && (u.ru || isKultUnit(u, ctx && ctx.arm && ctx.arm[u.p])));
+      return !!(u && (isOrkRiledUp(u) || u.name === 'Wazdakka Gutsmek' || isKultUnit(u, ctx && ctx.arm && ctx.arm[u.p])));
     },
 
     canShootAfterFallBack: function (u, ctx) {
@@ -833,11 +979,18 @@
     },
 
     canChargeAfterAdvance: function (u, ctx) {
-      return !!(u && (u.ru || isKultUnit(u, ctx && ctx.arm && ctx.arm[u.p])));
+      return !!(u && (isOrkRiledUp(u) || u.name === 'Wazdakka Gutsmek' || isKultUnit(u, ctx && ctx.arm && ctx.arm[u.p])));
     },
 
     canChargeAfterFallBack: function (u, ctx) {
-      return isKultUnit(u, ctx && ctx.arm && ctx.arm[u.p]);
+      var armU = ctx && ctx.arm && ctx.arm[u.p];
+      if (!u) return false;
+      if (u.name === 'Wazdakka Gutsmek' || isKultUnit(u, armU)) return true;
+      if (U.isFaction(armU, 'orcs') && U.hasDet(armU, 'Taktikal Brigade') &&
+          (/Boyz/i.test(u.kw || '') || /^(Boyz Mob|Beast Snagga Boyz|Kommandos|Stormboyz)$/.test(u.name || ''))) {
+        return true;
+      }
+      return false;
     },
 
     onChargeMod: function (u) {
@@ -846,11 +999,17 @@
 
     canChargeReroll: function (u, ctx) {
       var armU = ctx && ctx.arm && ctx.arm[u.p];
-      return !!(u && U.isFaction(armU, 'orcs') && U.hasDet(armU, 'Da Big Hunt') && /Beast Snagga/.test(u.kw || ''));
+      if (!u || !U.isFaction(armU, 'orcs')) return false;
+      if (U.hasDet(armU, 'Da Big Hunt') && /Beast Snagga/.test(u.kw || '')) return true;
+      if (U.hasDet(armU, 'Blitz Brigade') && isWagonUnit(u)) return true;
+      return false;
     },
 
     canEmbark: function (u, transport) {
       if (!u || !transport) return true;
+      if ((u.name === 'Ghazghkull Thraka' || u.ldr === 'Ghazghkull Thraka') && !/^(Battlewagon|Stompa|Gargantuan Squiggoth)$/.test(transport.name || '')) {
+        return false;
+      }
       if (/^(Kill Rig|Hunta Rig)$/.test(transport.name)) {
         return /Infantry/.test(u.kw || '') && /Beast Snagga/.test(u.kw || '');
       }
@@ -864,7 +1023,7 @@
 
     onTargetFilter: function (u, t, w, d, ctx) {
       if (!t || d <= 12 + 1e-9) return true;
-      if (t.name === 'Boss Snikrot') return false;
+      if (t.name === 'Boss Snikrot' || t.name === 'Wazdakka Gutsmek') return false;
       if (t.name === 'Ghazghkull Thraka' && U.hasFriendlyWithin(t, 3, function (z) { return /Infantry/.test(z.kw || ''); }, ctx, false)) {
         return false;
       }
@@ -874,6 +1033,11 @@
     onStickyObjective: function (u, ctx) {
       var armU = ctx && ctx.arm && ctx.arm[u.p];
       return U.isFaction(armU, 'orcs') && u.name === 'Boyz Mob' && !u.bs ? 'Boyz Mob (Get Da Good Bitz)' : '';
+    },
+
+    onEndOfMovementStickyObjective: function (u, ctx) {
+      var armU = ctx && ctx.arm && ctx.arm[u.p];
+      return U.isFaction(armU, 'orcs') && u.name === 'Gretchin' && !u.bs ? 'Gretchin (Thievin\u2019 Scavengers)' : '';
     },
 
     onAttackMod: function (R, u, t, c, w, ctx) {
@@ -905,6 +1069,14 @@
       }
 
       if (uOrk) {
+        if (u.name === 'Gargantuan Squiggoth' && S.hm < 0) {
+          S.hm = 0;
+          S.ch.push(['ok', 'Walking Bastion (Gargantuan Squiggoth): ignores negative Hit modifiers.']);
+        }
+        if (sh && u.name === 'Wazbom Blastajet' && /Monster|Vehicle/i.test(t.kw || '')) {
+          S.wm += 1;
+          S.cw.push(['ok', 'Go fer da Weak Spot (Wazbom Blastajet): +1 to Wound against Monster/Vehicle targets.']);
+        }
         if (me && u.ldr === 'Warboss') {
           S.hm += 1;
           S.ch.push(['ok', 'Da Boss is Watchin\u2019: +1 to Hit rolls in melee.']);
@@ -935,18 +1107,24 @@
           S.ch.push(['ok', 'Super Runts (Zodgrod): +1 to Hit rolls.']);
           S.cw.push(['ok', 'Super Runts (Zodgrod): +1 to Wound rolls.']);
         }
-        if (sh && u.ldr === 'Big Mek') {
-          S.r1 = true;
-          S.ch.push(['ok', 'More Dakka (Big Mek): re-roll Hit rolls of 1 in Shooting.']);
-        }
         if (sh && U.hasUnitOrLeader(u, 'Nazdreg')) {
           U.stripCover(S, 'Da Flashiest Git (Nazdreg): ranged attacks ignore Benefit of Cover.');
         }
-        if (sh && u.ldr === 'Big Mek with Shokk Attack Gun') {
-          U.stripCover(S, 'More Dakka (Shokk Attack Gun): ranged attacks ignore Benefit of Cover.');
-          if (u.ru) {
+        if (sh && (u.ldr === 'Big Mek' || u.name === 'Big Mek' || u.ldr === 'Big Mek with Shokk Attack Gun' || u.name === 'Big Mek with Shokk Attack Gun')) {
+          U.stripCover(S, 'More Dakka (Big Mek): ranged attacks ignore Benefit of Cover.');
+          if (isOrkRiledUp(u)) {
             S.sh = Math.max(S.sh, 1);
             S.ch.push(['ok', 'More Dakka (Riled Up): ranged attacks gain Sustained Hits 1.']);
+          }
+        }
+        if (sh && u.name === 'Big Mek Dakkarig') {
+          if (isOrkRiledUp(u)) {
+            S.sh = Math.max(S.sh, 1);
+            S.ch.push(['ok', 'Even More Dakka (Riled Up): ranged attacks gain Sustained Hits 1.']);
+          }
+          if (w.n === 'Blitzkannon' && !/Monster|Vehicle/i.test(t.kw || '')) {
+            S.models = U.addBonusAttacks(S.models, 6);
+            S.ch.push(['ok', 'Blitz Dem Gitz!: +6 Attacks on Blitzkannon vs non-Monster/Vehicle target.']);
           }
         }
         if (u.name === 'Beast Snagga Boyz' && /Monster|Vehicle/i.test(t.kw || '')) {
@@ -999,7 +1177,7 @@
             S.sh = Math.max(S.sh, 1);
             S.ch.push(['ok', 'Displays of Savagery (Bully Boyz): melee weapons gain Sustained Hits 1.']);
           }
-          if (u.ru && /Elite|Character/.test(u.kw || '')) {
+          if (isOrkRiledUp(u) && /Elite|Character/.test(u.kw || '')) {
             S.hm += 1;
             S.bb = true;
             S.ch.push(['ok', 'Bully Boyz: +1 to Hit in melee (Riled Up Elite or Character).']);
@@ -1014,7 +1192,7 @@
           S.ap += 1;
           S.cs.push(['ok', 'Da Hunt Is On (Da Big Hunt): Beast Snagga attacks improve AP by 1 against Monster/Vehicle.']);
         }
-        if (me && U.hasDet(armU, 'Brute Bosses') && u.ru && (/Warboss/.test(u.kw || '') || /^(Nobz|Meganobz)$/.test(u.name))) {
+        if (me && U.hasDet(armU, 'Brute Bosses') && isOrkRiledUp(u) && (/Warboss/.test(u.kw || '') || /^(Nobz|Meganobz)$/.test(u.name))) {
           S.wm += 1;
           S.cw.push(['ok', 'Biggest & Da Best (Brute Bosses): +1 to Wound in melee while Riled Up.']);
         }
@@ -1022,12 +1200,23 @@
           S.wm += 1;
           S.cw.push(['ok', 'Wreckin\u2019 Crew (Wreckas): +1 to Wound against Vehicle/Fortification targets.']);
         }
-        if (sh && U.hasDet(armU, 'Shoota Boyz') && u.ru && (/Boyz/.test(u.kw || '') || u.name === 'Boyz Mob')) {
+        if (sh && U.hasDet(armU, 'Shoota Boyz') && isOrkRiledUp(u) && (/Boyz/.test(u.kw || '') || u.name === 'Boyz Mob')) {
           U.stripCover(S, 'More Dakka! (Shoota Boyz): Boyz ranged weapons ignore Cover while Riled Up.');
         }
         if (sh && U.hasDet(armU, 'Madcap Meks') && (/Walker/.test(u.kw || '') || /Mek/.test(u.name))) {
           S.r1 = true;
           S.ch.push(['ok', 'Kustom Jobz (Madcap Meks): re-roll Hit rolls of 1 in Shooting.']);
+        }
+        if (sh && U.hasDet(armU, 'Flyboyz') && isOrkRiledUp(u) && (/Aircraft/i.test(u.kw || '') || u.name === 'Deffkoptas')) {
+          S.hm += 1;
+          S.ch.push(['ok', 'Skyborne Loons (Flyboyz): +1 to ranged Hit rolls while Riled Up.']);
+        }
+        if (U.hasDet(armU, 'Wurrband') && /\b(?:PSY|Psychic)\b/i.test(w.kw || '')) {
+          var unitModels = (u.models || []).length || 1;
+          var sAdd = 1 + Math.floor(unitModels / 5);
+          S.S = (S.S || w.S || 6) + sAdd;
+          S.wn = ctx && typeof ctx.wnf === 'function' ? ctx.wnf(S.S, S.T) : S.wn;
+          S.cw.push(['ok', 'Powers of Da Waaagh! (Wurrband): +' + sAdd + ' Strength on [Psychic] attack.']);
         }
       }
 
@@ -1037,11 +1226,15 @@
           if (!S.cannotHaveCover) S.cv = 1;
           S.ch.push(['bad', 'Stealth (' + t.name + '): Benefit of Cover (-1 BS) vs ranged attacks.']);
         }
+        if (t.name === 'Wazbom Blastajet' && t.spec && t.spec['Blastajet Force Field'] > 0 && S.inv > 5) {
+          S.inv = 5;
+          S.cs.push(['ok', 'Blastajet Force Field: 5+ Invulnerable Save.']);
+        }
         if (sh && U.hasUnitOrLeader(t, 'Big Mek in Mega Armour') && S.inv > 4) {
           S.inv = 4;
           S.cs.push(['ok', 'Kustom Force Field (Big Mek in Mega Armour): 4+ Invulnerable Save against ranged attacks.']);
         }
-        if (t.ru && S.inv > 5) {
+        if (isOrkRiledUp(t) && S.inv > 5) {
           S.inv = 5;
           S.cs.push(['ok', 'Riled Up: 5+ Invulnerable Save.']);
         }
@@ -1084,7 +1277,7 @@
   U.registerProfiles('orcs', 'green-tide', {
     'green-tide': {
       label: 'Green Tide Rush (Horde Pressure & Objective Flood)',
-      preferredDetachments: ['Green Tide', 'War Horde', 'Bully Boyz', 'Brute Bosses', 'Wreckas'],
+      preferredDetachments: ['Green Tide', 'War Horde', 'Bully Boyz', 'Brute Bosses', 'Wreckas', 'Taktikal Brigade'],
       roleWeights: { melee: 1.45, transport: 1.25, screen: 1.15, hybrid: 1.15, gunline: 0.85, artillery: 0.75, aircraft: 0.9 },
       advanceBias: 1.4,
       stageInCover: 1.05,
@@ -1093,12 +1286,13 @@
         forwardUnits: ['Boyz Mob', 'Beast Snagga Boyz', 'Nobz', 'Meganobz', 'Breaka Boyz', 'Warboss', 'Painboy', 'Ghazghkull Thraka', 'Trukk', 'Battlewagon'],
         backlineUnits: ['Lootas', 'Tankbustas', 'Flash Gitz', 'Mek', 'Mek Gunz'],
         screenUnits: ['Gretchin', 'Runtherd'],
-        reservesUnits: ['Stormboyz', 'Deffkoptas'],
+        reservesUnits: ['Stormboyz', 'Deffkoptas', 'Wazdakka Gutsmek'],
         preferRuinsFor: ['Lootas', 'Tankbustas', 'Flash Gitz'],
         transportPairs: {
           'Battlewagon': ['Nobz', 'Meganobz', 'Breaka Boyz', 'Ghazghkull Thraka', 'Warboss in Mega Armour'],
           'Gorkanaut': ['Nobz', 'Meganobz', 'Breaka Boyz', 'Warboss in Mega Armour'],
           'Morkanaut': ['Nobz', 'Meganobz', 'Flash Gitz', 'Big Mek in Mega Armour'],
+          'Gargantuan Squiggoth': ['Boyz Mob', 'Flash Gitz', 'Tankbustas', 'Nobz'],
           'Trukk': ['Boyz Mob', 'Breaka Boyz', 'Burna Boyz', 'Warboss', 'Painboy', 'Mek']
         }
       },
@@ -1115,7 +1309,7 @@
       stageInCover: 1.15,
       objectiveBias: 1.05,
       deploy: {
-        forwardUnits: ['Gorkanaut', 'Morkanaut', 'Deff Dread', 'Killa Kans', 'Stompa', 'Battlewagon', 'Meganobz', 'Big Mek in Mega Armour', 'Mek'],
+        forwardUnits: ['Gorkanaut', 'Morkanaut', 'Deff Dread', 'Killa Kans', 'Stompa', 'Gargantuan Squiggoth', 'Battlewagon', 'Meganobz', 'Big Mek in Mega Armour', 'Mek'],
         backlineUnits: ['Lootas', 'Tankbustas', 'Flash Gitz', 'Mek Gunz', 'Big Mek with Shokk Attack Gun', 'Gunwagon'],
         screenUnits: ['Gretchin', 'Boyz Mob'],
         reservesUnits: ['Stormboyz', 'Deffkoptas'],
@@ -1130,20 +1324,20 @@
       command: { riledUpMaxEnemyDist: 15, riledUpTargets: ['Meganobz', 'Nobz', 'Boyz Mob'], prioritizeGretchinHomeObjective: true },
       movement: { advanceInfantryAboveDist: 12, rerollAdvanceMax: 3, escortVehiclesWithMekWithin: 3, holdFiringDeckUntilDist: 24, stageInRuinsAboveDist: 11, aggressiveDeepStrikeRound: 2 },
       shooting: { focusObjectivesMultiplier: 2.5, targetPriority: ['Vehicle', 'Titanic', 'Monster', 'Elite', 'Infantry'] },
-      charge: { maxChargeDist: 9, priorityOrder: ['Stompa', 'Gorkanaut', 'Morkanaut', 'Deff Dread', 'Killa Kans', 'Meganobz'] }
+      charge: { maxChargeDist: 9, priorityOrder: ['Stompa', 'Gargantuan Squiggoth', 'Gorkanaut', 'Morkanaut', 'Deff Dread', 'Killa Kans', 'Meganobz'] }
     },
     'squig-stampede': {
       label: 'Da Big Hunt & Squig Stampede (Squighogs, Rigs & Speed Freeks)',
-      preferredDetachments: ['Da Big Hunt', 'Kult of Speed', 'War Horde'],
+      preferredDetachments: ['Da Big Hunt', 'Kult of Speed', 'Blitz Brigade', 'Flyboyz', 'War Horde'],
       roleWeights: { melee: 1.45, transport: 1.35, hybrid: 1.25, screen: 1.0, gunline: 0.95, artillery: 0.7, aircraft: 1.0 },
       advanceBias: 1.5,
       stageInCover: 0.85,
       objectiveBias: 1.15,
       deploy: {
-        forwardUnits: ['Squighog Boyz', 'Mozrog Skragbad', 'Beastboss on Squigosaur', 'Kill Rig', 'Hunta Rig', 'Beast Snagga Boyz', 'Beastboss', 'Warbikers', 'Deffkilla Wartrike', 'Trukk'],
+        forwardUnits: ['Squighog Boyz', 'Mozrog Skragbad', 'Beastboss on Squigosaur', 'Wazdakka Gutsmek', 'Kill Rig', 'Hunta Rig', 'Gargantuan Squiggoth', 'Beast Snagga Boyz', 'Beastboss', 'Warbikers', 'Deffkilla Wartrike', 'Trukk'],
         backlineUnits: ['Rukkatrukk Squigbuggies', 'Lootas', 'Tankbustas', 'Mek'],
         screenUnits: ['Gretchin'],
-        reservesUnits: ['Deffkoptas', 'Stormboyz'],
+        reservesUnits: ['Deffkoptas', 'Stormboyz', 'Wazdakka Gutsmek'],
         preferRuinsFor: ['Lootas', 'Tankbustas'],
         transportPairs: {
           'Kill Rig': ['Beast Snagga Boyz', 'Beastboss', 'Painboss', 'Wurrboy'],
@@ -1154,7 +1348,7 @@
       command: { riledUpMaxEnemyDist: 20, riledUpTargets: ['Beast Snagga Boyz', 'Nobz', 'Boyz Mob'], prioritizeGretchinHomeObjective: true },
       movement: { advanceInfantryAboveDist: 8, advanceCavalryAndVehicles: true, rerollAdvanceMax: 3, disembarkEnemyDist: 12, battlewagonAssaultDisembarkDist: 12, stageInRuinsAboveDist: 12, aggressiveDeepStrikeRound: 2 },
       shooting: { focusObjectivesMultiplier: 2.8, targetPriority: ['Monster', 'Vehicle', 'Transport', 'Infantry', 'Character'] },
-      charge: { maxChargeDist: 11, priorityOrder: ['Mozrog Skragbad', 'Beastboss on Squigosaur', 'Squighog Boyz', 'Kill Rig', 'Beastboss', 'Beast Snagga Boyz', 'Warbikers'] }
+      charge: { maxChargeDist: 11, priorityOrder: ['Mozrog Skragbad', 'Wazdakka Gutsmek', 'Beastboss on Squigosaur', 'Squighog Boyz', 'Kill Rig', 'Beastboss', 'Beast Snagga Boyz', 'Warbikers'] }
     }
   }, true);
 })(typeof globalThis !== 'undefined' ? globalThis : window);

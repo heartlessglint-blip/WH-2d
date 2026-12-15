@@ -11,6 +11,25 @@
   var MODE_KEY = 'wh40k_11e_dice_mode';
   var SORT_KEY = 'wh40k_11e_dice_autosort';
 
+  var _jBuf = typeof Uint8Array === 'function' ? new Uint8Array(128) : null;
+  var _jIdx = 128;
+
+  function uiFloat() {
+    if (_jBuf && global.crypto && typeof global.crypto.getRandomValues === 'function') {
+      if (_jIdx + 2 > _jBuf.length) {
+        global.crypto.getRandomValues(_jBuf);
+        _jIdx = 0;
+      }
+      var u16 = (_jBuf[_jIdx++] << 8) | _jBuf[_jIdx++];
+      return u16 / 65536;
+    }
+    return Math.random();
+  }
+
+  function uiD6() {
+    return 1 + Math.min(5, Math.floor(uiFloat() * 6));
+  }
+
   function getMode() {
     try { return global.localStorage.getItem(MODE_KEY) === 'classic' ? 'classic' : 'tray'; }
     catch (e) { return 'tray'; }
@@ -66,63 +85,73 @@
       var cvs = canvasRef.current;
       if (!cvs) return undefined;
       var ctx = cvs.getContext('2d');
-      var W = Math.max(480, Math.min(920, global.innerWidth - 48));
-      var H = Math.max(300, Math.min(520, global.innerHeight - 120));
+      var W = Math.max(480, Math.min(940, (global.innerWidth || 1024) - 48));
+      var H = Math.max(320, Math.min(540, (global.innerHeight || 768) - 110));
       cvs.width = W;
       cvs.height = H;
 
-      var faces = Array.isArray(props.faces) && props.faces.length
-        ? props.faces.slice(0, 36)
-        : Array.from({ length: 6 }, function () { return 1 + Math.floor(Math.random() * 6); });
-      var sz = faces.length > 18 ? 36 : (faces.length > 8 ? 44 : 52);
+      var rawFaces = Array.isArray(props.faces) && props.faces.length
+        ? props.faces
+        : (Array.isArray(fx.faces) && fx.faces.length ? fx.faces : [uiD6(), uiD6()]);
+      var totalCount = rawFaces.length;
+      var faces = rawFaces.slice(0, 60);
+      var sz = faces.length > 36 ? 28 : (faces.length > 18 ? 35 : (faces.length > 8 ? 44 : 52));
       var autoSort = getAutoSort();
+
+      var sixes = rawFaces.filter(function (v) { return v === 6; }).length;
+      var ones = rawFaces.filter(function (v) { return v === 1; }).length;
+      var who = fx.p === 0 ? 'PLAYER A' : (fx.p === 1 ? 'PLAYER B' : 'ROLL-OFF');
+      var titleBase = who + (fx.label ? ' — ' + fx.label.toUpperCase() : (' — ' + totalCount + (totalCount === 1 ? ' DIE' : ' DICE')));
 
       var dice = faces.map(function (val, i) {
         return {
           idx: i,
           val: Math.max(1, Math.min(6, +val || 1)),
-          disp: 1 + Math.floor(Math.random() * 6),
-          x: 45 + Math.random() * 75,
-          y: H * 0.25 + Math.random() * (H * 0.5),
-          vx: 8 + Math.random() * 11,
-          vy: (Math.random() - 0.5) * 12,
-          a: (Math.random() - 0.5) * 2.4,
-          va: (Math.random() - 0.5) * 0.36,
+          disp: uiD6(),
+          x: 45 + uiFloat() * 85,
+          y: 54 + (H - 108) * (0.2 + uiFloat() * 0.6),
+          vx: 8.5 + uiFloat() * 11.5,
+          vy: (uiFloat() - 0.5) * 12,
+          a: (uiFloat() - 0.5) * 2.4,
+          va: (uiFloat() - 0.5) * 0.36,
           settled: false
         };
       });
 
       var startTs = performance.now();
-      var pad = 26 + sz * 0.6;
+      var padX = 26 + sz * 0.6;
+      var topPad = 56 + sz * 0.5;
+      var botPad = 42 + sz * 0.5;
 
       function step(now) {
         var elapsed = now - startTs;
         ctx.clearRect(0, 0, W, H);
 
         roundRectPath(ctx, 8, 8, W - 16, H - 16, 18);
-        ctx.fillStyle = 'rgba(18, 28, 22, 0.94)';
+        ctx.fillStyle = 'rgba(18, 28, 22, 0.95)';
         ctx.fill();
         ctx.lineWidth = 4;
         ctx.strokeStyle = '#9b7b43';
         ctx.stroke();
 
-        var allQuiet = elapsed > 420;
+        var allSettled = true;
         for (var i = 0; i < dice.length; i++) {
           var d = dice[i];
           if (!d.settled) {
             d.x += d.vx; d.y += d.vy; d.a += d.va;
-            d.vx *= 0.92; d.vy *= 0.92; d.va *= 0.9;
-            if (d.x < pad) { d.x = pad; d.vx = Math.abs(d.vx) * 0.65; }
-            if (d.x > W - pad) { d.x = W - pad; d.vx = -Math.abs(d.vx) * 0.65; }
-            if (d.y < pad) { d.y = pad; d.vy = Math.abs(d.vy) * 0.65; }
-            if (d.y > H - pad) { d.y = H - pad; d.vy = -Math.abs(d.vy) * 0.65; }
-            if (Math.hypot(d.vx, d.vy) > 1.2) {
-              if (Math.random() < 0.35) d.disp = 1 + Math.floor(Math.random() * 6);
-              allQuiet = false;
-            } else if (elapsed > 360) {
-              d.settled = true; d.disp = d.val;
+            d.vx *= 0.915; d.vy *= 0.915; d.va *= 0.89;
+            if (d.x < padX) { d.x = padX; d.vx = Math.abs(d.vx) * 0.65; }
+            if (d.x > W - padX) { d.x = W - padX; d.vx = -Math.abs(d.vx) * 0.65; }
+            if (d.y < topPad) { d.y = topPad; d.vy = Math.abs(d.vy) * 0.65; }
+            if (d.y > H - botPad) { d.y = H - botPad; d.vy = -Math.abs(d.vy) * 0.65; }
+            if (Math.hypot(d.vx, d.vy) > 1.25 && elapsed < 340) {
+              if (uiFloat() < 0.36) d.disp = uiD6();
+              allSettled = false;
+            } else if (elapsed >= 340) {
+              d.settled = true;
+              d.disp = d.val;
             } else {
-              allQuiet = false;
+              allSettled = false;
             }
           }
         }
@@ -139,19 +168,30 @@
           }
         }
 
-        if (autoSort && elapsed > 400) {
+        if (autoSort && elapsed > 370) {
           var sorted = dice.slice().sort(function (u, v) { return v.val - u.val || u.idx - v.idx; });
-          var cols = Math.max(4, Math.min(10, Math.ceil(Math.sqrt(sorted.length * 2))));
+          var cols = Math.max(4, Math.min(12, Math.ceil(Math.sqrt(sorted.length * 2.1))));
+          var gap = sz <= 30 ? 8 : 11;
           sorted.forEach(function (d, k) {
             var col = k % cols, row = Math.floor(k / cols);
-            var tx = W * 0.5 - ((Math.min(cols, sorted.length) - 1) * (sz + 12)) * 0.5 + col * (sz + 12);
-            var ty = 78 + row * (sz + 14);
-            d.x += (tx - d.x) * 0.22;
-            d.y += (ty - d.y) * 0.22;
-            d.a += (0 - d.a) * 0.25;
+            var rowCols = Math.min(cols, sorted.length - row * cols);
+            var tx = W * 0.5 - ((rowCols - 1) * (sz + gap)) * 0.5 + col * (sz + gap);
+            var ty = 78 + row * (sz + gap + 2);
+            d.x += (tx - d.x) * 0.25;
+            d.y += (ty - d.y) * 0.25;
+            d.a += (0 - d.a) * 0.28;
             d.disp = d.val;
+            d.settled = true;
           });
         }
+
+        ctx.fillStyle = '#f0e6d2';
+        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        var summaryTail = allSettled
+          ? ('  ·  6s: ' + sixes + '  ·  1s: ' + ones + (totalCount > 60 ? '  (showing 60 of ' + totalCount + ')' : ''))
+          : '  ·  ROLLING…';
+        ctx.fillText(titleBase + summaryTail, W / 2, 32);
 
         dice.forEach(function (d) {
           ctx.save();
@@ -176,12 +216,12 @@
           ctx.restore();
         });
 
-        ctx.fillStyle = '#e7dcc4';
-        ctx.font = '700 13px system-ui, sans-serif';
+        ctx.fillStyle = '#cfc3a8';
+        ctx.font = '600 12px system-ui, sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('TABLETOP DICE TRAY — CLICK ANYWHERE TO SKIP', W / 2, H - 18);
+        ctx.fillText('WEB CRYPTO CSPRNG DICE TRAY — CLICK OR PRESS ENTER TO CONTINUE', W / 2, H - 18);
 
-        if ((allQuiet && elapsed > 560) || elapsed > 760) {
+        if ((allSettled && elapsed > 860) || elapsed > 1050) {
           if (!doneRef.current) {
             doneRef.current = true;
             if (typeof props.onFinish === 'function') props.onFinish();

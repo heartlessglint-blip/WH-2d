@@ -49,6 +49,7 @@
 
   R.registerFactionRules('orcs', {
     optInDetachments: ['Runt Swarm'],
+    battlelineGrants: [{ det: 'Runt Swarm', match: 'Gretchin' }],
     standaloneUnits: ['Boss Snikrot', 'Ghazghkull Thraka'],
     configureWargear: function (u, mult, dets, profile, ctx) {
       var A = ctx.alt;

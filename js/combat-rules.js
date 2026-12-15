@@ -284,16 +284,218 @@
     return mod;
   }
 
-  /* ---- Stat Parsers & Dice Helpers ---- */
+  /* ---- Stat Parsers, Web Crypto CSPRNG & Dice Fairness Tracker ---- */
 
-  function r6(rng) { return 1 + Math.floor((typeof rng === 'function' ? rng : Math.random)() * 6); }
+  var _cryptoBuf = typeof Uint8Array === 'function' ? new Uint8Array(256) : null;
+  var _cryptoIdx = 256;
+  var _seededRng = null;
+  var _activeSeed = null;
+  var _diceTape = null;
+  var _tapePos = 0;
+  var _activeRoller = null;
+
+  function hasWebCrypto() {
+    return !!(_cryptoBuf && global.crypto && typeof global.crypto.getRandomValues === 'function');
+  }
+
+  function nextCryptoByte() {
+    if (hasWebCrypto()) {
+      if (_cryptoIdx >= _cryptoBuf.length) {
+        global.crypto.getRandomValues(_cryptoBuf);
+        _cryptoIdx = 0;
+      }
+      return _cryptoBuf[_cryptoIdx++];
+    }
+    return Math.floor(Math.random() * 256) & 255;
+  }
+
+  // Zero-bias rejection sampling: for m=6, limit=252 (42*6), discarding 252..255 so 0..5 each have exact 1/6 probability
+  function cryptoUniformInt(maxExclusive) {
+    var m = Math.floor(+maxExclusive || 0);
+    if (m <= 1) return 0;
+    if (m <= 256) {
+      var limit = Math.floor(256 / m) * m;
+      for (var tries = 0; tries < 64; tries++) {
+        var b = nextCryptoByte();
+        if (b < limit) return b % m;
+      }
+      return nextCryptoByte() % m;
+    }
+    var limit32 = Math.floor(4294967296 / m) * m;
+    for (var t32 = 0; t32 < 64; t32++) {
+      var u32 = (((nextCryptoByte() << 24) >>> 0) + (nextCryptoByte() << 16) + (nextCryptoByte() << 8) + nextCryptoByte()) >>> 0;
+      if (u32 < limit32) return u32 % m;
+    }
+    return ((((nextCryptoByte() << 24) >>> 0) + (nextCryptoByte() << 16) + (nextCryptoByte() << 8) + nextCryptoByte()) >>> 0) % m;
+  }
+
+  function createSeededRng(seed) {
+    var s = String(seed == null ? 1 : seed);
+    var h = 2166136261 >>> 0;
+    for (var i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619) >>> 0;
+    }
+    var a = (h || 1) >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) >>> 0;
+      var t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  function setDiceSeed(seed) {
+    if (seed == null || seed === '') {
+      _seededRng = null;
+      _activeSeed = null;
+    } else {
+      _seededRng = createSeededRng(seed);
+      _activeSeed = seed;
+    }
+  }
+
+  function getDiceSeed() { return _activeSeed; }
+
+  function getRngSource() {
+    if (_activeSeed != null) return 'Seeded PRNG (' + _activeSeed + ')';
+    return hasWebCrypto() ? 'Web Crypto CSPRNG (Zero-Bias Rejection Sampling)' : 'Browser PRNG Fallback';
+  }
+
+  function makeRollBucket() {
+    return { total: 0, sum: 0, counts: [0, 0, 0, 0, 0, 0] };
+  }
+
+  var _rollStats = {
+    all: makeRollBucket(),
+    p0: makeRollBucket(),
+    p1: makeRollBucket(),
+    recent: []
+  };
+
+  function recordD6Roll(val, playerIdx) {
+    var f = val | 0;
+    if (f < 1 || f > 6) return;
+    _rollStats.all.total += 1;
+    _rollStats.all.sum += f;
+    _rollStats.all.counts[f - 1] += 1;
+    var p = (playerIdx === 0 || playerIdx === 1) ? playerIdx : _activeRoller;
+    if (p === 0 || p === 1) {
+      var bk = p === 0 ? _rollStats.p0 : _rollStats.p1;
+      bk.total += 1;
+      bk.sum += f;
+      bk.counts[f - 1] += 1;
+    }
+    _rollStats.recent.push({ v: f, p: p });
+    if (_rollStats.recent.length > 24) _rollStats.recent.shift();
+  }
+
+  function summarizeBucket(bk) {
+    var tot = bk.total || 0;
+    var mean = tot > 0 ? (bk.sum / tot) : 0;
+    var chi2 = 0;
+    if (tot >= 6) {
+      var exp = tot / 6;
+      for (var i = 0; i < 6; i++) {
+        var diff = bk.counts[i] - exp;
+        chi2 += (diff * diff) / exp;
+      }
+    }
+    return {
+      total: tot,
+      sum: bk.sum,
+      counts: bk.counts.slice(),
+      mean: mean,
+      chi2: chi2
+    };
+  }
+
+  function getRollStats() {
+    return {
+      source: getRngSource(),
+      webCrypto: hasWebCrypto() && _activeSeed == null,
+      seed: _activeSeed,
+      all: summarizeBucket(_rollStats.all),
+      p0: summarizeBucket(_rollStats.p0),
+      p1: summarizeBucket(_rollStats.p1),
+      recent: _rollStats.recent.slice()
+    };
+  }
+
+  function resetRollStats() {
+    _rollStats.all = makeRollBucket();
+    _rollStats.p0 = makeRollBucket();
+    _rollStats.p1 = makeRollBucket();
+    _rollStats.recent = [];
+  }
+
+  function rawD6() {
+    return _seededRng ? (1 + Math.floor(_seededRng() * 6)) : (1 + cryptoUniformInt(6));
+  }
+
+  function generateCryptoD6s(count) {
+    var n = Math.max(0, count | 0), out = [];
+    for (var i = 0; i < n; i++) out.push(rawD6());
+    return out;
+  }
+
+  // Sandboxed verification benchmark (does not touch live match stats)
+  function sampleCryptoBench(count) {
+    var n = Math.max(6, Math.min(10000, count || 600));
+    var bk = makeRollBucket();
+    for (var i = 0; i < n; i++) {
+      var v = 1 + cryptoUniformInt(6);
+      bk.total += 1;
+      bk.sum += v;
+      bk.counts[v - 1] += 1;
+    }
+    return summarizeBucket(bk);
+  }
+
+  function withRoller(playerIdx, fn) {
+    var prev = _activeRoller;
+    if (playerIdx === 0 || playerIdx === 1) _activeRoller = playerIdx;
+    try { return fn(); }
+    finally { _activeRoller = prev; }
+  }
+
+  function withDiceTape(tape, playerIdx, fn) {
+    var prevTape = _diceTape, prevPos = _tapePos, prevRoller = _activeRoller;
+    _diceTape = Array.isArray(tape) ? tape : null;
+    _tapePos = 0;
+    if (playerIdx === 0 || playerIdx === 1) _activeRoller = playerIdx;
+    try { return fn(); }
+    finally {
+      _diceTape = prevTape;
+      _tapePos = prevPos;
+      _activeRoller = prevRoller;
+    }
+  }
+
+  function r6(rng) {
+    if (typeof rng === 'function') return 1 + Math.floor(rng() * 6);
+    var v = (_diceTape && _tapePos < _diceTape.length) ? _diceTape[_tapePos++] : rawD6();
+    recordD6Roll(v, _activeRoller);
+    return v;
+  }
+
+  function r6For(playerIdx, rng) {
+    return withRoller(playerIdx, function () { return r6(rng); });
+  }
 
   function rx(s, rng) {
-    var fn = typeof rng === 'function' ? rng : Math.random;
-    var m = /^(\d*)D(\d+)(?:\+(\d+))?$/.exec(String(s));
+    var m = /^(\d*)D(\d+)(?:\+(\d+))?$/i.exec(String(s));
     if (!m) return { t: +s };
     var t = +(m[3] || 0), count = +(m[1] || 1), sides = +m[2];
-    for (var i = 0; i < count; i++) t += 1 + Math.floor(fn() * sides);
+    if (typeof rng === 'function') {
+      for (var i = 0; i < count; i++) t += 1 + Math.floor(rng() * sides);
+      return { t: t };
+    }
+    for (var k = 0; k < count; k++) {
+      if (sides === 6) t += r6();
+      else if (sides === 3) t += Math.ceil(r6() / 2); // 40k D3 = D6 halved rounding up
+      else t += _seededRng ? (1 + Math.floor(_seededRng() * sides)) : (1 + cryptoUniformInt(sides));
+    }
     return { t: t };
   }
 
@@ -483,10 +685,15 @@
   }
 
   function shuf(a, rng) {
-    var fn = typeof rng === 'function' ? rng : Math.random, out = (a || []).slice();
+    var out = (a || []).slice();
+    var hasCustom = typeof rng === 'function';
     for (var i = out.length - 1; i > 0; i--) {
-      var j = Math.floor(fn() * (i + 1)), tmp = out[i];
-      out[i] = out[j]; out[j] = tmp;
+      var j = hasCustom
+        ? Math.floor(rng() * (i + 1))
+        : (_seededRng ? Math.floor(_seededRng() * (i + 1)) : cryptoUniformInt(i + 1));
+      var tmp = out[i];
+      out[i] = out[j];
+      out[j] = tmp;
     }
     return out;
   }
@@ -610,7 +817,7 @@
   var CORE_STRAT_CODES_11E = new Set(['rr', 'ec', 'ib', 'exp', 'ci', 'ts', 'ri', 'ow', 'smk', 'gg', 'hi', 'co']);
   function isCoreStratagem11e(code) { return !!(code && CORE_STRAT_CODES_11E.has(String(code))); }
 
-  var DEFAULT_STRATEGIC_COMMANDERS_11E = /^(Lord Solar Leontus|Ursula Creed|Trajann Valoris|Shield-Captain.*|Belisarius Cawl|Thulia Ghuld|Tech-Priest Dominus|Tech-Priest Manipulus|Castellan Crowe|Grand Master.*|Morvenn Vahl|Junith Eruita|Canoness.*|Canis Rex|Knight (?:Preceptor|Paladin|Errant|Gallant|Warden|Crusader|Defender|Destrier|Castellan|Valiant)|Watch Master|Watch Captain Artemis|Roboute Guilliman|Marneus Calgar|Lion El'Jonson|Azrael|Commander Dante|High Marshal Helbrecht|Logan Grimnar|Vulkan He'stan|Aethon Shaan|Kayvaan Shrike|Tor Garadon|Darnath Lysander|Pedro Kantor|Iron Father Feirros|Caanok Var|Suboden Khan|Kor'sarro Khan|Captain.*|Abaddon the Despoiler|Huron Blackheart|Chaos Lord.*|Be'lakor|Skarbrand|Bloodthirster|Great Unclean One|Rotigus|Lord of Change|Kairos Fateweaver|Keeper of Secrets|Shalaxi Helbane|Knight (?:Abominant|Desecrator|Rampager|Ruinator|Despoiler|Tyrant)|Mortarion|Typhus|Lord of Contagion|Lord of Virulence|Daemon Prince.*|Fulgrim|Lucius the Eternal|Lord Exultant|Magnus the Red|Ahriman|Exalted Sorcerer.*|Angron|Lord Invocatus|Lord on Juggernaut|World Eaters Lord on Juggernaut|Eldrad Ulthran|Autarch.*|Prince Yriel|Archon|Lady Malys|Patriarch|Primus|Imotekh the Stormlord|The Silent King|Trazyn the Infinite|Catacomb Command Barge|Overlord.*|Ghazghkull Thraka|Warboss.*|Commander Shadowsun|Commander Farsight|Commander in (?:Coldstar|Enforcer|Crisis) Battlesuit|Hive Tyrant|Winged Hive Tyrant|The Swarmlord|Tervigon|\u00dbthar the Destined|Buri Aegnirssen|Berehk Stornbr\u00f6w|K\u00e2hl)$/;
+  var DEFAULT_STRATEGIC_COMMANDERS_11E = /^(Lord Solar Leontus|Ursula Creed|Trajann Valoris|Shield-Captain.*|Belisarius Cawl|Thulia Ghuld|Tech-Priest Dominus|Tech-Priest Manipulus|Castellan Crowe|Grand Master.*|Morvenn Vahl|Junith Eruita|Canoness.*|Canis Rex|Knight (?:Preceptor|Paladin|Errant|Gallant|Warden|Crusader|Defender|Destrier|Castellan|Valiant)|Watch Master|Watch Captain Artemis|Roboute Guilliman|Marneus Calgar|Lion El'Jonson|Azrael|Commander Dante|High Marshal Helbrecht|Logan Grimnar|Vulkan He'stan|Aethon Shaan|Kayvaan Shrike|Tor Garadon|Darnath Lysander|Pedro Kantor|Iron Father Feirros|Caanok Var|Suboden Khan|Kor'sarro Khan|Captain.*|Abaddon the Despoiler|Huron Blackheart|Chaos Lord.*|Be'lakor|Skarbrand|Bloodthirster|Great Unclean One|Rotigus|Lord of Change|Kairos Fateweaver|Keeper of Secrets|Shalaxi Helbane|Knight (?:Abominant|Desecrator|Rampager|Ruinator|Despoiler|Tyrant)|Mortarion|Typhus|Lord of Contagion|Lord of Virulence|Daemon Prince.*|Fulgrim|Lucius the Eternal|Lord Exultant|Magnus the Red|Ahriman|Exalted Sorcerer.*|Angron|Lord Invocatus|Lord on Juggernaut|World Eaters Lord on Juggernaut|Eldrad Ulthran|Autarch.*|Prince Yriel|Archon|Lady Malys|Patriarch|Primus|Imotekh the Stormlord|The Silent King|Trazyn the Infinite|Catacomb Command Barge|Overlord.*|Ghazghkull Thraka|Nazdreg|Warboss.*|Bigboss|Beastboss|Beastboss on Squigosaur|Mozrog Skragbad|Deffkilla Wartrike|Commander Shadowsun|Commander Farsight|Commander in (?:Coldstar|Enforcer|Crisis) Battlesuit|Hive Tyrant|Winged Hive Tyrant|The Swarmlord|Tervigon|\u00dbthar the Destined|Buri Aegnirssen|Berehk Stornbr\u00f6w|K\u00e2hl)$/;
 
   var DEFAULT_TACTICAL_LEADERS_11E = /^(Captain.*|Shield-Captain.*|Marneus Calgar|Uriel Ventris|Captain Titus|Cato Sicarius|Azrael|Sammael|Belial|Lazarus|Commander Dante|Blood Angels Captain|Death Company Captain.*|High Marshal Helbrecht|Marshal|Logan Grimnar|Ragnar Blackmane|Wolf Lord on Thunderwolf|Adrax Agatone|Kayvaan Shrike|Darnath Lysander|Tor Garadon|Pedro Kantor|Caanok Var|Suboden Khan|Kor'sarro Khan|Watch Master|Watch Captain Artemis|Grand Master|Grand Master in Nemesis Dreadknight|Canoness|Canoness with Jump Pack|Junith Eruita|Canis Rex|Abaddon the Despoiler|Chaos Lord|Chaos Lord in Terminator Armour|Chaos Lord with Jump Pack|Kairos Fateweaver|Lord of Contagion|Daemon Prince of Khorne|Autarch|Autarch Wayleaper|Autarch Skyrunner|Archon|Nexos|Imotekh the Stormlord|Overlord|Overlord with Translocation Shroud|Commander Farsight|Kroot War Shaper|Hive Tyrant|Winged Hive Tyrant|The Swarmlord|\u00dbthar the Destined|K\u00e2hl)$/;
 
@@ -1060,7 +1267,7 @@
 
   /* 06.03 Hazard Rolls */
   function resolveHazardRolls11e(u, count, rng, opts) {
-    var fn = typeof rng === 'function' ? rng : Math.random;
+    var fn = typeof rng === 'function' ? rng : null;
     var o = (typeof rng === 'object' && rng) ? rng : (opts || {});
     var ext = kwExt();
     var allMV = typeof ext.isAllMonsterVehicle === 'function'
@@ -1076,7 +1283,7 @@
 
   /* 24.10, 24.12 & 05.04 Damage Packets (1-model cap for normal/DW; spillover for regular MW) */
   function applyDamagePackets11e(models, packets, fnpVal, rng) {
-    var fn = typeof rng === 'function' ? rng : Math.random;
+    var fn = typeof rng === 'function' ? rng : null;
     var alive = (models || []).map(function (m) {
       var wVal = m.w != null ? m.w : (m.mx != null ? m.mx : 1);
       return Object.assign({}, m, { w: wVal, mx: m.mx != null ? m.mx : wVal });
@@ -1785,7 +1992,7 @@
   }
 
   function resolveSporeDetonations11e(ctx, rng) {
-    var C = normCtx(ctx), fn = typeof rng === 'function' ? rng : Math.random, events = [];
+    var C = normCtx(ctx), fn = typeof rng === 'function' ? rng : null, events = [];
     C.units.forEach(function (mineU) {
       var isSpore = mineU.name === 'Spore Mines', isMuc = mineU.name === 'Mucolid Spores';
       if (mineU.status !== 'placed' || !(mineU.models && mineU.models.length) || (!isSpore && !isMuc)) return;
@@ -2480,6 +2687,14 @@
     return Object.assign({}, x, { models: ml });
   }
 
+  if (WH.factions && WH.factions.worldeaters && WH.factions.worldeaters.hooks) {
+    WH.factions.worldeaters.hooks.rollBlessingsDice = function (count, rng) {
+      var n = Math.max(2, count || 8), out = [];
+      for (var i = 0; i < n; i++) out.push(r6(typeof rng === 'function' ? rng : null));
+      return out;
+    };
+  }
+
   WH.rules = Object.assign(WH.rules || {}, {
     PHASES: PHASES, TUNNEL_MARKER_RADIUS: TUNNEL_MARKER_RADIUS,
     normCtx: normCtx, isInSynapse11e: isInSynapse11e, battleshockDiceCount11e: battleshockDiceCount11e,
@@ -2487,7 +2702,12 @@
     tNo: tNo, getFactionHooks: getFactionHooks, getMoveMod: getMoveMod, fst: fst,
     hasDeepStrike11e: hasDeepStrike11e, hasInfiltrators11e: hasInfiltrators11e, isShaken: isShaken,
     edU: edU, fnpOf: fnpOf, rv: rv,
-    rx: rx, avg: avg, p6: p6, r6: r6, wnf: wnf, Wof: Wof, Tn: Tn, Tof: Tn, Svn: Svn, Ldn: Ldn,
+    rx: rx, avg: avg, p6: p6, r6: r6, r6For: r6For,
+    createSeededRng: createSeededRng, setDiceSeed: setDiceSeed, getDiceSeed: getDiceSeed,
+    getRngSource: getRngSource, getRollStats: getRollStats, resetRollStats: resetRollStats,
+    sampleCryptoBench: sampleCryptoBench, generateCryptoD6s: generateCryptoD6s,
+    withRoller: withRoller, withDiceTape: withDiceTape,
+    wnf: wnf, Wof: Wof, Tn: Tn, Tof: Tn, Svn: Svn, Ldn: Ldn,
     ocKw: ocKw, ocU0: ocU0, ocU: ocU, hasO: hasO, half: half, strength: strength, brk: brk, mulA: mulA,
     WPb: WPb, fdWeapons: fdWeapons, WPof: WPof, armed: armed, usable: usable, chain: chain, shuf: shuf,
     hitOk: hitOk, wndOk: wndOk, clampA: clampA, calcAtk: calcAtk, aiShouldSnipeLeader11e: aiShouldSnipeLeader11e, expA: expA, expDmg: expDmg, seq: seq,

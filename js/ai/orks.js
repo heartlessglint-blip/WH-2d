@@ -403,47 +403,42 @@
       return AI.forwardRuinOrEdgeAnchor(u, rect, C, { ref: ref, useRuins: true });
     },
 
-    /* ---- Command Phase: Legal On-Board "Riled Up" & Gretchin Economy ---- */
+    /* ---- Command Phase: 11e War Cry (Once per Battle) & Gretchin Sticky Reminder ---- */
     onCommand: function (C, A, info) {
-      var M = maps(), R = rules();
+      var M = maps();
       var cmdCfg = (info.profile && info.profile.command) || {};
-      var baseMaxDist = cmdCfg.riledUpMaxEnemyDist != null ? cmdCfg.riledUpMaxEnemyDist : 20;
-      var targets = Array.isArray(cmdCfg.riledUpTargets) ? cmdCfg.riledUpTargets : null;
       var armSide = C.arm && C.arm[C.p];
-      var isBully = AI.hasDet(armSide, 'Bully Boyz') || AI.hasDet(armSide, 'Brute Bosses');
-      var isShoota = AI.hasDet(armSide, 'Shoota Boyz');
-      var isRunt = AI.hasDet(armSide, 'Runt Swarm');
+      if (!armSide) return;
 
-      C.units
-        .filter(function (z) {
-          if (z.p !== C.p || z.status !== 'placed' || !(z.models || []).length) return false;
-          if (!z.ldr || !/Character/.test(z.ldk || '') || z.ru) return false;
-          if (targets && targets.indexOf(z.name) < 0 && !SCALPEL_RE.test(z.name) &&
-              !(isRunt && z.name === 'Gretchin') && !(isShoota && /Boyz/i.test(z.kw || ''))) {
-            return false;
-          }
-          var dE = AI.minEnemyDist(z, C);
-          var Mv = R.Mof ? (R.Mof(z, C) || 6) : 6;
-          var onObj = AI.isOnAnyObj(z, C);
-          var offTrig = dE <= Math.max(baseMaxDist, Mv + 13);
-          var defTrig = cmdCfg.riledUpDefensiveSave !== false && (onObj || isUnitExposedToEnemy(z, C)) &&
-            (SCALPEL_RE.test(z.name) || z.cost >= 110 || (isBully && /Elite|Character/i.test(z.kw || '')));
-          var dakkaTrig = (z.ldr === 'Big Mek with Shokk Attack Gun' || (isShoota && /Boyz/i.test(z.kw || ''))) && AI.visT(z, 0, C).length > 0;
-          var runtTrig = isRunt && z.name === 'Gretchin' && (onObj || dE <= 16);
-          return offTrig || defTrig || dakkaTrig || runtTrig;
-        })
-        .forEach(function (x) {
-          if (A.patchU) A.patchU(x.id, function (q) { return Object.assign({}, q, { ru: true }); });
-          if (A.say) A.say(AI.pl(C.p) + ': ' + x.ldr + ' makes ' + x.label + ' Riled Up.');
-          info.lines.push('Riled Up: ' + x.ldr + ' makes ' + x.label + ' Riled Up until ' + AI.pl(C.p) + '\u2019s next Command Phase (Charge after Advancing, Assault on ranged weapons, 5+ Invulnerable Save).');
+      if (!armSide.warCryUsed) {
+        var threatUnits = info.mine.filter(function (z) {
+          return !/Fortification/i.test(z.kw || '') && z.name !== 'Gretchin' && AI.minEnemyDist(z, C) <= 20;
         });
+        var closeRush = info.mine.filter(function (z) { return AI.minEnemyDist(z, C) <= 15; });
+        var shouldCallWarCry = (C.bt.round >= 2 && threatUnits.length >= 2) ||
+          (C.bt.round === 1 && closeRush.length >= 2) ||
+          (C.bt.round >= 3 && info.mine.length > 0);
+
+        if (shouldCallWarCry) {
+          if (A.upd) A.upd(C.p, function (x) { return Object.assign({}, x, { warCryUsed: true, warCryRound: C.bt.round }); });
+          else { armSide.warCryUsed = true; armSide.warCryRound = C.bt.round; }
+          C.units.forEach(function (u0) {
+            if (u0.p === C.p && u0.status !== 'destroyed' && !/Fortification/i.test(u0.kw || '')) {
+              u0.ru = true;
+              if (A.patchU) A.patchU(u0.id, function (q) { return Object.assign({}, q, { ru: true }); });
+            }
+          });
+          if (A.say) A.say(AI.pl(C.p) + ' calls a WAR CRY! Every friendly Orks unit is Riled Up until its next Command Phase!');
+          info.lines.push('War Cry! (Once per battle): All friendly Orks units become Riled Up (5+ Invuln, Assault ranged weapons, Charge after Advancing).');
+        }
+      }
 
       if (cmdCfg.prioritizeGretchinHomeObjective !== false) {
         var home = AI.homeObj(C);
         var grot = home && info.mine.find(function (x) {
           return x.name === 'Gretchin' && (x.models || []).some(function (m) { return M.objIn && M.objIn(m, home, C.terrain); });
         });
-        if (grot) info.lines.push('Home Anchor: ' + grot.label + ' holds the home Objective (Thievin\u2019 Scavengers CP farm).');
+        if (grot) info.lines.push('Home Anchor: ' + grot.label + ' secures the home Objective via Thievin\u2019 Scavengers.');
       }
     },
 
@@ -524,7 +519,7 @@
         }
       }
 
-      var stickyDone = u.name === 'Boyz Mob' && AI.onStickySafeObj(u, curCtx, liveCur);
+      var stickyDone = /^(Boyz Mob|Gretchin)$/.test(u.name || '') && AI.onStickySafeObj(u, curCtx, liveCur);
 
       if (u.name === "Big'ed Bossbunka") return { stay: true };
       if ((uRole === 'artillery' || u.name === 'Lootas' || u.name === 'Big Mek with Shokk Attack Gun') &&
@@ -624,6 +619,59 @@
     onEndOfMovement: function (cur, C, A, info) {
       var G = geo(), R = rules();
       var mine = C.units.filter(function (x) { return x.p === C.p && x.status === 'placed' && (x.models || []).length; });
+      var armSide = C.arm && C.arm[C.p];
+
+      // 11e Ghazghkull: Makari, Hoist Dat Banner! (once per battle in Movement)
+      var ghazU = mine.find(function (x) { return AI.hasU(x, 'Ghazghkull Thraka'); });
+      if (armSide && ghazU && !armSide.makariBannerUsed) {
+        var unriled = mine
+          .filter(function (x) { return !x.ru && x.name !== 'Stompa' && !/Fortification/i.test(x.kw || '') && AI.minEnemyDist(x, C, cur) <= 18; })
+          .sort(function (a, b) { return (b.cost || 0) - (a.cost || 0); })
+          .slice(0, C.bt.round || 1);
+        if (unriled.length >= Math.min(2, C.bt.round || 1) || (C.bt.round >= 3 && unriled.length > 0)) {
+          if (A.upd) A.upd(C.p, function (x) { return Object.assign({}, x, { makariBannerUsed: true }); });
+          else armSide.makariBannerUsed = true;
+          unriled.forEach(function (tu) {
+            tu.ru = true;
+            if (A.patchU) A.patchU(tu.id, function (q) { return Object.assign({}, q, { ru: true }); });
+          });
+          var mNames = unriled.map(function (z) { return z.label; }).join(', ');
+          if (A.say) A.say(AI.pl(C.p) + ': Makari, Hoist Dat Banner! riles up ' + mNames + '!');
+          info.lines.push('Makari, Hoist Dat Banner! (' + ghazU.label + ') riles up ' + mNames + '.');
+        }
+      }
+
+      // 11e Movement-Phase Boss Motivations (1/battle round per army, 6", clears BS & grants Riled Up)
+      var tryAiBossMotivate = function (bossRe, roundKey, abName, kwFilter) {
+        if (!armSide || armSide[roundKey] === C.bt.round) return;
+        var bosses = mine.filter(function (x) { return AI.hasU(x, bossRe); });
+        for (var bi = 0; bi < bosses.length; bi++) {
+          var bU = bosses[bi];
+          var bestT = mine
+            .filter(function (tU) {
+              if (kwFilter && !kwFilter.test(tU.kw || '')) return false;
+              if ((tU.ru || tU.name === 'Stompa') && !tU.bs) return false;
+              if (/Fortification/i.test(tU.kw || '')) return false;
+              return tU.id === bU.id || (R.edU ? R.edU(bU, tU, Object.assign({}, C, { all: cur })) <= 6 + 1e-9 : AI.unitDist(bU, tU) <= 6.5);
+            })
+            .sort(function (a, b) { return ((b.bs ? 200 : 0) + (b.cost || 0)) - ((a.bs ? 200 : 0) + (a.cost || 0)); })[0];
+          if (bestT) {
+            var patchObj = {};
+            patchObj[roundKey] = C.bt.round;
+            if (A.upd) A.upd(C.p, function (x) { return Object.assign({}, x, patchObj); });
+            else armSide[roundKey] = C.bt.round;
+            bestT.bs = false;
+            bestT.ru = true;
+            if (A.patchU) A.patchU(bestT.id, function (q) { return Object.assign({}, q, { bs: false, ru: true }); });
+            if (A.say) A.say(AI.pl(C.p) + ': ' + abName + ' (' + bU.label + ' → ' + bestT.label + ') clears Battle-shock & grants Riled Up!');
+            info.lines.push(abName + ' (' + bU.label + ') riles up ' + bestT.label + '.');
+            break;
+          }
+        }
+      };
+      tryAiBossMotivate(/^(Warboss|Warboss in Mega Armour|Nazdreg|Bigboss)$/, 'orkIntimRound', 'Intimidating Motivation', null);
+      tryAiBossMotivate(/^(Beastboss|Beastboss on Squigosaur)$/, 'orkKeepHuntinRound', "Keep Huntin'!", /Beast Snagga/i);
+      tryAiBossMotivate('Deffkilla Wartrike', 'orkGetBackRound', 'Get Back in da Race!', /Speed Freeks/i);
       var isOkV = function (t) { return C.arm[t.p] && (C.arm[t.p].f === 'orcs' || C.arm[t.p].f === 'orks') && /Vehicle/i.test(t.kw || ''); };
 
       if (typeof A.mekAct === 'function') {

@@ -76,6 +76,15 @@
     var toggleHover = function () {
       if (actions && actions.setHoverOn) actions.setHoverOn(function (v) { return !v; });
     };
+    var openDiceStats = function () {
+      closePop();
+      if (actions && actions.setShowDiceStats) actions.setShowDiceStats(1);
+    };
+    var openShortcuts = function () {
+      closePop();
+      if (actions && actions.setShowShortcuts) actions.setShowShortcuts(true);
+      else if (actions && actions.setShowHelp) actions.setShowHelp('keys');
+    };
     var openHelp = function () {
       closePop();
       if (actions && actions.setShowHelp) actions.setShowHelp(true);
@@ -139,6 +148,18 @@
           <span>Board Wound Indicators</span>
           <b>${WH.sprites.getWoundMode().toUpperCase()}</b>
         </button>` : null}
+        <button className="hud-pop-item"
+          title="Inspect Web Crypto CSPRNG source, per-face D6 distribution (1–6), player averages, and fairness check"
+          onClick=${openDiceStats}>
+          <span>Dice Roll Stats</span>
+          <small className="mute">RNG</small>
+        </button>
+        <button className="hud-pop-item"
+          title="Show all keyboard and trackpad shortcuts"
+          onClick=${openShortcuts}>
+          <span>Keyboard Shortcuts</span>
+          <small className="mute">?</small>
+        </button>
         <button className="hud-pop-item" onClick=${openHelp}>
           <span>Help / Glossary</span>
           <small className="mute">11e</small>
@@ -160,7 +181,7 @@
   }
 
   function renderGlobalModals(params, includeCard) {
-    return html`${helpModal(params)}${testModal(params)}${includeCard ? cardEl(params) : null}`;
+    return html`${diceStatsModal(params)}${shortcutsModal(params)}${helpModal(params)}${testModal(params)}${includeCard ? cardEl(params) : null}`;
   }
 
   function resolveBoard(ctx, state, cfg) {
@@ -329,10 +350,70 @@
    * 2. HELP / GLOSSARY, SELF-TEST & DICE TUMBLE OVERLAY
    * ============================================================================ */
 
+  function shortcutsModal(params) {
+    var u = unpack(params);
+    var state = u.state, actions = u.actions;
+    if (!state.showShortcuts && state.showHelp !== 'keys') return null;
+
+    var close = function () {
+      if (actions.setShowShortcuts) actions.setShowShortcuts(false);
+      if (state.showHelp === 'keys' && actions.setShowHelp) actions.setShowHelp(false);
+    };
+
+    var groups = [
+      {
+        title: 'Board & Camera',
+        items: [
+          ['Space + Drag', 'Pan zoomed map (or Right-drag / Middle-drag / Pan Mode)'],
+          ['+ / - / 0', 'Zoom in / Zoom out / Reset zoom to 100%'],
+          ['R', 'Toggle Measuring Ruler ON/OFF']
+        ]
+      },
+      {
+        title: 'Unit & Phase Actions',
+        items: [
+          ['Enter', 'Confirm modal / Lock move / Roll declared shots / Next Phase'],
+          ['Tab / Shift+Tab', 'Cycle to Next / Previous ready unit'],
+          ['M / A', 'Start Normal Move / Advance for selected unit'],
+          ['Q / E', 'Rotate vehicle ±15° (Shift+Q / Shift+E for ±90°)'],
+          ['F', 'Auto Pile-In / Finish Pile-In or Consolidate']
+        ]
+      },
+      {
+        title: 'UI & Menus',
+        items: [
+          ['H', 'Toggle unit hover info cards ON/OFF'],
+          ['?', 'Toggle Keyboard Shortcuts'],
+          ['Esc', 'Close popup/modal or cancel active tool/selection']
+        ]
+      }
+    ];
+
+    return html`<div className="modal" onClick=${close}>
+      <div className="mbox" role="dialog" aria-modal="true" aria-label="Keyboard Shortcuts" onClick=${function (e) { e.stopPropagation(); }}>
+        <h2>Keyboard &amp; Trackpad Shortcuts</h2>
+        <p className="mute">Quick reference for board navigation, unit movement, vehicle rotation, and phase hotkeys.</p>
+        <div className="step" style=${{ marginBottom: '10px' }}>
+          <div style=${{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '8px 14px', fontSize: '12px' }}>
+            ${groups.map(function (g) {
+              return html`<div key=${g.title}>
+                <div className="mute" style=${{ fontWeight: 700, marginBottom: '3px', textTransform: 'uppercase', fontSize: '10.5px', letterSpacing: '0.4px' }}>${g.title}</div>
+                ${g.items.map(function (pair) {
+                  return html`<div key=${pair[0]} style=${{ margin: '3px 0' }}><code>${pair[0]}</code> — ${pair[1]}</div>`;
+                })}
+              </div>`;
+            })}
+          </div>
+        </div>
+        <div className="btns"><button className="go" onClick=${close}>Close</button></div>
+      </div>
+    </div>`;
+  }
+
   function helpModal(params) {
     var u = unpack(params);
     var state = u.state, actions = u.actions;
-    if (!state.showHelp) return null;
+    if (!state.showHelp || state.showHelp === 'keys') return null;
 
     var GL = (WH.data && WH.data.GL) || (WH.rules && WH.rules.GL) || [];
     var close = function () { if (actions.setShowHelp) actions.setShowHelp(false); };
@@ -340,21 +421,7 @@
     return html`<div className="modal" onClick=${close}>
       <div className="mbox" role="dialog" aria-modal="true" aria-label="Help and Glossary" onClick=${function (e) { e.stopPropagation(); }}>
         <h2>Help / Glossary (11th Edition)</h2>
-        <p className="mute">A cheat sheet for 11th Edition Core Rules, Universal Rules Updates v1.1 &amp; Keyboard Controls.</p>
-        <div className="step" style=${{ marginBottom: '10px' }}>
-          <b>Keyboard &amp; Trackpad Controls</b>
-          <div style=${{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: '4px 12px', marginTop: '5px', fontSize: '12px' }}>
-            <div><code>Enter</code> — Advance modal / Lock move / Roll shots / Next Phase</div>
-            <div><code>Space + Drag</code> — Pan zoomed map (or Right-drag / Pan Mode)</div>
-            <div><code>R</code> — Toggle Measuring Ruler ON/OFF</div>
-            <div><code>+</code> / <code>-</code> / <code>0</code> — Zoom in / Zoom out / Reset 100%</div>
-            <div><code>M</code> / <code>A</code> — Normal Move / Advance selected unit</div>
-            <div><code>Q</code> / <code>E</code> — Rotate vehicle ±15° (<code>Shift+Q/E</code> ±90°)</div>
-            <div><code>F</code> — Auto Pile-In / Finish Pile-In or Consolidate</div>
-            <div><code>Tab</code> / <code>Shift+Tab</code> — Next / Previous ready unit</div>
-            <div><code>H</code> / <code>?</code> / <code>Esc</code> — Hover info / Help / Cancel or Close</div>
-          </div>
-        </div>
+        <p className="mute">A cheat sheet for 11th Edition Core Rules &amp; Universal Rules Updates v1.1.</p>
         ${GL.map(function (entry) {
           var cat = entry[0], items = entry[1] || [];
           return html`<div key=${cat}>
@@ -365,6 +432,88 @@
           </div>`;
         })}
         <div className="btns"><button className="go" onClick=${close}>Close</button></div>
+      </div>
+    </div>`;
+  }
+
+  var _benchSample = null;
+
+  function renderRollBucketSection(title, bk) {
+    var tot = bk.total || 0;
+    var verdict = tot < 18
+      ? 'Small sample (tabletop streaks are normal below ~30 rolls)'
+      : (bk.chi2 <= 11.07 ? '✔ Fair distribution (χ² = ' + bk.chi2.toFixed(2) + ', p > 0.05)' : '⚠ Hot/cold streak (χ² = ' + bk.chi2.toFixed(2) + ')');
+    return html`<div className="step" style=${{ marginBottom: '8px' }}>
+      <div className="row" style=${{ marginBottom: '4px' }}>
+        <b>${title} (${tot} D6)</b>
+        <small className="mute">Mean: <b>${tot ? bk.mean.toFixed(2) : '—'}</b> (exp 3.50) · ${verdict}</small>
+      </div>
+      ${[1, 2, 3, 4, 5, 6].map(function (face) {
+        var cnt = (bk.counts && bk.counts[face - 1]) || 0;
+        var pct = tot > 0 ? (cnt / tot) * 100 : 0;
+        var barW = Math.min(100, pct * 2.4);
+        return html`<div key=${face} style=${{ display: 'grid', gridTemplateColumns: '28px 1fr 92px', alignItems: 'center', gap: '8px', fontSize: '12px', margin: '2px 0' }}>
+          <span><span className=${'chip' + (face === 6 ? ' y' : face === 1 ? ' n' : '')} style=${{ padding: '0 5px' }}>${face}</span></span>
+          <div style=${{ height: '8px', background: 'rgba(128,128,128,0.18)', borderRadius: '4px', overflow: 'hidden' }}>
+            <div style=${{ width: barW + '%', height: '100%', background: face === 6 ? '#c9971c' : face === 1 ? '#b84a39' : 'var(--ink)' }}></div>
+          </div>
+          <span className="sans" style=${{ textAlign: 'right', fontSize: '11.5px' }}><b>${cnt}</b> <small className="mute">(${pct.toFixed(1)}%)</small></span>
+        </div>`;
+      })}
+    </div>`;
+  }
+
+  function diceStatsModal(params) {
+    var u = unpack(params);
+    var state = u.state, actions = u.actions;
+    if (!state.showDiceStats) return null;
+
+    var R = WH.rules || {};
+    var st = R.getRollStats ? R.getRollStats() : {
+      source: 'Standard PRNG',
+      all: { total: 0, mean: 0, chi2: 0, counts: [0, 0, 0, 0, 0, 0] },
+      p0: { total: 0, mean: 0, chi2: 0, counts: [0, 0, 0, 0, 0, 0] },
+      p1: { total: 0, mean: 0, chi2: 0, counts: [0, 0, 0, 0, 0, 0] },
+      recent: []
+    };
+    var bump = function () {
+      if (actions.setShowDiceStats) actions.setShowDiceStats(function (v) { return (typeof v === 'number' ? v : 1) + 1; });
+    };
+    var close = function () {
+      if (actions.setShowDiceStats) actions.setShowDiceStats(false);
+    };
+
+    return html`<div className="modal" onClick=${close}>
+      <div className="mbox" role="dialog" aria-modal="true" aria-label="Dice Roll Fairness and Statistics" onClick=${function (e) { e.stopPropagation(); }}>
+        <h2>Dice Roll Fairness &amp; RNG Stats</h2>
+        <p className="mute" style=${{ marginBottom: '8px' }}>
+          Entropy Source: <b className="ok">${st.source}</b><br/>
+          <small>Uses OS cryptographic bytes (<code>crypto.getRandomValues</code>) with rejection sampling (&lt; 252), giving each face 1–6 an exact 1/6 (16.67%) probability.</small>
+        </p>
+        ${renderRollBucketSection('All Match Rolls', st.all)}
+        ${renderRollBucketSection('Player A' + (state.ai ? ' (YOU)' : ''), st.p0)}
+        ${renderRollBucketSection('Player B' + (state.ai ? ' (AI)' : ''), st.p1)}
+        ${st.recent && st.recent.length ? html`<div className="step" style=${{ marginBottom: '8px' }}>
+          <b>Last ${st.recent.length} Rolls:</b>${' '}
+          ${st.recent.map(function (item, idx) {
+            return html`<span key=${idx} className=${'chip' + (item.v === 6 ? ' y' : item.v === 1 ? ' n' : '')}
+              title=${item.p === 0 ? 'Player A' : item.p === 1 ? 'Player B' : 'Roll-off'}
+              style=${{ padding: '0 4px', margin: '1px' }}>${item.v}</span>`;
+          })}
+        </div>` : null}
+        ${_benchSample ? renderRollBucketSection('Sandboxed Self-Check (600 Fresh Crypto Rolls)', _benchSample) : null}
+        <div className="btns">
+          ${R.sampleCryptoBench ? html`<button onClick=${function () {
+            _benchSample = R.sampleCryptoBench(600);
+            bump();
+          }}>Test 600 Crypto Rolls</button>` : null}
+          ${R.resetRollStats ? html`<button onClick=${function () {
+            R.resetRollStats();
+            _benchSample = null;
+            bump();
+          }}>Reset Match Stats</button>` : null}
+          <button className="go" onClick=${close}>Close</button>
+        </div>
       </div>
     </div>`;
   }
@@ -404,12 +553,15 @@
 
     var fxF = Array.isArray(state.fxF) && state.fxF.length ? state.fxF : [1, 2, 3];
     var ai = !!state.ai;
-    if (WH.diceTray && WH.diceTray.getMode() === 'tray' && !ai) {
+    var showTray = fx.useTray != null
+      ? !!fx.useTray
+      : !!(WH.diceTray && WH.diceTray.getMode() === 'tray' && !(ai && fx.p === 1));
+    if (WH.diceTray && showTray) {
       return React.createElement(WH.diceTray.DiceTrayOverlay, {
         fx: fx,
-        faces: fxF,
+        faces: Array.isArray(fx.faces) && fx.faces.length ? fx.faces : fxF,
         onFinish: function () {
-          if (typeof fx.fn === 'function' && u.actions && u.actions.finishFxNow) u.actions.finishFxNow();
+          if (u.actions && u.actions.finishFxNow) u.actions.finishFxNow();
         }
       });
     }
@@ -1086,7 +1238,8 @@
     var rrCost = R.stratCost11e ? R.stratCost11e(charger.p, charger.id, 1, ctx) : 1;
     var canRr = R.canS ? R.canS(charger.p, 'rr', charger.id, ctx) : true;
     var runRoll = function (arg) {
-      if (actions.spin && actions.rollCharge) actions.spin(function () { actions.rollCharge(arg); }, charger.p);
+      var hint = (arg === 3 || arg === 4) ? { count: 1, label: '1D6 Charge Re-Roll' } : { count: 2, label: '2D6 Charge Roll' };
+      if (actions.spin && actions.rollCharge) actions.spin(function () { actions.rollCharge(arg); }, charger.p, hint);
       else if (actions.rollCharge) actions.rollCharge(arg);
     };
 
@@ -1624,6 +1777,8 @@
   });
 
   WH.ui.modals = {
+    diceStatsModal: diceStatsModal,
+    shortcutsModal: shortcutsModal,
     helpModal: helpModal,
     testModal: testModal,
     fxEl: fxEl,

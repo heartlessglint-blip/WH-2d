@@ -120,6 +120,8 @@
       try { return global.localStorage.getItem('tmsHover') !== 'off'; } catch (_) { return true; }
     }), hoverOn = _hoverOn[0], setHoverOn = _hoverOn[1];
     var _showHelp = useState(false), showHelp = _showHelp[0], setShowHelp = _showHelp[1];
+    var _showShortcuts = useState(false), showShortcuts = _showShortcuts[0], setShowShortcuts = _showShortcuts[1];
+    var _showDiceStats = useState(false), showDiceStats = _showDiceStats[0], setShowDiceStats = _showDiceStats[1];
     var _stkPop = useState(null), stkPop = _stkPop[0], setStkPop = _stkPop[1];
     var _testRep = useState(null), testRep = _testRep[0], setTestRep = _testRep[1];
     var _useLH = useState(true), useLH = _useLH[0], setUseLH = _useLH[1];
@@ -485,16 +487,27 @@
       if (!hoverOn) setHc(null);
     }, [hoverOn]);
 
+    var completeFx = function (fxObj) {
+      if (!fxObj || fxObj._done) return;
+      fxObj._done = true;
+      setFx(null);
+      if (typeof fxObj.fn === 'function') {
+        if (R.withDiceTape && Array.isArray(fxObj.tape)) R.withDiceTape(fxObj.tape, fxObj.p, fxObj.fn);
+        else if (R.withRoller) R.withRoller(fxObj.p, fxObj.fn);
+        else fxObj.fn();
+      }
+    };
+
     useEffect(function () {
       if (!fx) return;
-      setFxF([R.r6(), R.r6(), R.r6()]);
-      var iv = setTimeout(function () {
-        setFxF([R.r6(), R.r6(), R.r6()]);
-      }, 105);
-      var to = setTimeout(function () {
-        setFx(null);
-        fx.fn();
-      }, 220);
+      if (fx.useTray) {
+        var safetyTo = setTimeout(function () { completeFx(fx); }, 2400);
+        return function () { clearTimeout(safetyTo); };
+      }
+      var rand3 = function () { return R.generateCryptoD6s ? R.generateCryptoD6s(3) : [1, 3, 6]; };
+      setFxF(rand3());
+      var iv = setTimeout(function () { setFxF(rand3()); }, 105);
+      var to = setTimeout(function () { completeFx(fx); }, 220);
       return function () { clearTimeout(iv); clearTimeout(to); };
     }, [fx]);
 
@@ -675,7 +688,7 @@
     };
 
     function doRoll() {
-      var r = [R.r6(), R.r6()];
+      var r = [R.r6For ? R.r6For(0) : R.r6(), R.r6For ? R.r6For(1) : R.r6()];
       if (r[0] === r[1]) {
         setRoll({ r: r, win: null, defender: null, note: 'Tie — roll again.' });
         return;
@@ -686,7 +699,7 @@
     }
 
     function doFirstTurnRoll() {
-      var r = [R.r6(), R.r6()];
+      var r = [R.r6For ? R.r6For(0) : R.r6(), R.r6For ? R.r6For(1) : R.r6()];
       if (r[0] === r[1]) {
         setFirstRoll({ r: r, win: null, note: 'Tie — roll again.' });
         return;
@@ -817,6 +830,7 @@
             narth: ((q.spec || {})['Apothecary Narthecium'] || 0) > 0,
             ard: ard,
             vex: vex,
+            ru: d.name === 'Stompa',
             repositioned: isAir,
             wps: base.concat(add, exW),
             status: isAir ? 'reserves' : 'pending',
@@ -1645,12 +1659,109 @@
 
     /* ---- Utility & Faction Ability Actions ---- */
 
-    var spin = function (fn, p) {
+    var previewSpinFaces = function (tape, p, hint) {
+      try {
+        if (hint && hint.count > 0) {
+          return { faces: tape.slice(0, hint.count), label: hint.label || '' };
+        }
+        if (cb) {
+          var a = R.calcAtk(cb, ctx), w = cb.w, r = cb.res || { st: 0 };
+          var ti = 0, out = [];
+          if (!a || !w) return { faces: tape.slice(0, 3), label: 'Combat Roll' };
+          if (r.st === 0) {
+            if (/D/i.test(String(w.A)) && !(ai && cb.by === 1) && !r.atkRolled) {
+              var fAtk = parseAttackFormula11e(w.A);
+              var atkCnt = a.models.length * fAtk.count;
+              return { faces: tape.slice(0, atkCnt), label: w.A + ' Attack Dice' };
+            }
+            var ats = (r.atkRolled && Array.isArray(r.ats))
+              ? r.ats
+              : a.models.map(function (x) { return Math.max(1, (+w.A || 1) + (x.b || 0)); });
+            var total = ats.reduce(function (s, x) { return s + x; }, 0);
+            if (a.tor) {
+              for (var tw = 0; tw < total; tw++) {
+                var vw = tape[ti++];
+                if (!R.wndOk(vw, a) && (a.wra || (a.wr1 && vw === 1))) vw = tape[ti++];
+                out.push(vw);
+              }
+              return { faces: out, label: out.length + ' Wound Dice (Torrent)' };
+            }
+            for (var th = 0; th < total; th++) {
+              var vh = tape[ti++];
+              if (((a.r1 && vh === 1) || (a.rha && !R.hitOk(vh, a, w))) && !a.ow && !a.indBlind) vh = tape[ti++];
+              out.push(vh);
+            }
+            return { faces: out, label: out.length + ' Hit Dice' };
+          }
+          if (r.st === 1) {
+            var critMin = a.critHit || 6, noCrit = !!(a.ow || a.noCritHit);
+            var applyLH = a.lh && (!a.dw || useLH), hits = 0, crit = 0, sus = 0;
+            (r.hr || []).forEach(function (x) {
+              if (!x.ok) return;
+              hits++;
+              if (!noCrit && !x.auto && x.v >= critMin) {
+                crit++;
+                sus += a.shd ? Math.ceil(tape[ti++] / 2) : (a.sh || 0);
+              }
+            });
+            var wCnt = Math.max(0, hits - (applyLH ? crit : 0) + sus);
+            for (var wi = 0; wi < wCnt; wi++) {
+              var vw2 = tape[ti++];
+              if (!R.wndOk(vw2, a) && (a.wra || (a.wr1 && vw2 === 1))) vw2 = tape[ti++];
+              out.push(vw2);
+            }
+            return { faces: out, label: out.length + ' Wound Dice' };
+          }
+          if (r.st === 2) {
+            var isCritW = function (x) { return x.ok && (x.v === 6 || (a.anti && x.v >= a.anti)); };
+            var dw = a.dw ? (r.wr || []).filter(isCritW).length : 0;
+            var nw = (r.wr || []).filter(function (x) { return x.ok; }).length + (r.lh || 0);
+            var sCnt = Math.max(0, nw - dw);
+            for (var si = 0; si < sCnt; si++) {
+              var sv0 = tape[ti++];
+              if (a.sr1 && sv0 === 1) sv0 = tape[ti++];
+              out.push(sv0);
+            }
+            return { faces: out, label: out.length + ' Save Dice' };
+          }
+          if (r.st === 3) {
+            var failedCnt = (r.sr || []).filter(function (x) { return !x.ok; }).length;
+            var fDmg = parseAttackFormula11e(w.D);
+            var dCnt = failedCnt * fDmg.count + (r.dw || 0) * (a.usd6 ? 1 : fDmg.count) + (a.hz ? (a.hzt > 1 ? a.models.length : 1) : 0);
+            return { faces: tape.slice(0, Math.max(1, dCnt)), label: 'Damage / Hazard Dice' };
+          }
+        }
+        if (cgModalOpen && cg) {
+          return { faces: [tape[0], tape[1]], label: '2D6 Charge Roll' };
+        }
+        if (step === 'roll' || (step === 'deploy' && turn === null)) {
+          return { faces: [tape[0], tape[1]], label: '2D6 Roll-Off (A vs B)' };
+        }
+        if (step === 'battle' && phase === 'Movement') {
+          var drAdv = mvUnit && arm[mvUnit.p] && arm[mvUnit.p].f === 'drukhari' && empOn(mvUnit) && tape[0] <= 3;
+          return { faces: [drAdv ? tape[1] : tape[0]], label: '1D6 Advance Roll' };
+        }
+        if (step === 'battle' && phase === 'Command') {
+          var bsU = mvUnit || units.find(function (x) { return R.needsBattleshock11e && R.needsBattleshock11e(x, ctx); });
+          var bsCnt = (bsU && R.battleshockDiceCount11e) ? R.battleshockDiceCount11e(bsU, ctx) : 2;
+          return { faces: tape.slice(0, bsCnt), label: bsCnt + 'D6 Battle-shock Test' };
+        }
+      } catch (_) {}
+      return { faces: tape.slice(0, 2), label: 'Rolling Dice' };
+    };
+
+    var spin = function (fn, p, hint) {
       if (fx) return;
+      var tape = R.generateCryptoD6s ? R.generateCryptoD6s(160) : null;
       if (typeof global.matchMedia === 'function' && global.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        if (R.withDiceTape && tape) return R.withDiceTape(tape, p, fn);
         return fn();
       }
-      setFx({ fn: fn, p: p });
+      var useTray = !!(WH.diceTray && WH.diceTray.getMode() === 'tray' && !(ai && p === 1));
+      var prev = tape ? previewSpinFaces(tape, p, hint) : { faces: [1, 6], label: '' };
+      var faces = (prev.faces && prev.faces.length) ? prev.faces : (tape ? tape.slice(0, 2) : [1, 6]);
+      setFxF(faces);
+      setFx({ fn: fn, p: p, tape: tape, faces: faces, label: prev.label || '', useTray: useTray, _done: false });
     };
 
     var queueMW = function (it) {
@@ -2847,12 +2958,14 @@
             : isR2
               ? { type: 'Rapid Disembark', adv: 0, start: {}, locked: true, moved: true }
               : null;
+      var fromStompa = !!(tr && tr.name === 'Stompa');
       patchU(c.id, function (u) {
         return Object.assign({}, u, {
           status: 'placed',
           inT: null,
           ed: true,
           dis: true,
+          ru: fromStompa ? true : u.ru,
           arrivedThisTurn: true,
           bs: isC ? true : u.bs,
           mv: mvRec,
@@ -2862,7 +2975,7 @@
         });
       });
       setMsg('');
-      say(pl(c.p) + ': ' + c.label + ' completed ' + md + '.');
+      say(pl(c.p) + ': ' + c.label + ' completed ' + md + (fromStompa ? ' (Idol of Belligerence: Riled Up!).' : '.'));
       return t;
     }
 
@@ -3826,7 +3939,7 @@
         var taken = 0;
         for (var fi = 0; fi < d0; fi++) {
           if (taken >= curW) break;
-          var fv = R.r6();
+          var fv = R.r6For ? R.r6For(u.p) : R.r6();
           dd.push(fv);
           if (fv >= fn) ignored++;
           else taken++;
@@ -5190,6 +5303,7 @@
     }
 
     function beginBattle() {
+      if (R.resetRollStats) R.resetRollStats();
       var stampedUs = stampStartOnObj(units);
       setUnits(stampedUs);
       setStep('battle');
@@ -5230,7 +5344,6 @@
       drawNotes.forEach(say);
       enqueueSecPromptsFromNominations(initNoms, initDecks);
       syncSetDk(initDecks);
-      runGretchinCP(first, stampedUs);
     }
 
     function nextPhase(force) {
@@ -5391,10 +5504,44 @@
         endCommand();
       } else {
         var cc = ctrl();
-        setOb(cc);
-        setStk(function (s) {
-          return s.map(function (v, i) { return v != null && cc[i] && cc[i].h != null && cc[i].h !== v ? null : v; });
-        });
+        var movStickyWhy = function (o, p) {
+          for (var ui0 = 0; ui0 < units.length; ui0++) {
+            var uS = units[ui0];
+            if (uS.p !== p || uS.status !== 'placed' || uS.bs) continue;
+            if (!(uS.models || []).some(function (m) { return m.placed && M.objIn(m, o, terrain); })) continue;
+            var fidS = arm[uS.p] && arm[uS.p].f;
+            var fhS = R.getFactionHooks ? R.getFactionHooks(fidS) : null;
+            if (fhS && typeof fhS.onEndOfMovementStickyObjective === 'function') {
+              var rs = fhS.onEndOfMovementStickyObjective(uS, ctx);
+              if (rs) return rs;
+            }
+            if (fidS === 'orcs' && uS.name === 'Gretchin') return 'Gretchin (Thievin\u2019 Scavengers)';
+          }
+          return '';
+        };
+        if (phase === 'Movement') {
+          var nextStkMov = stk.map(function (prev, i) {
+            var hNow = cc[i] ? cc[i].h : null;
+            if (hNow != null && prev != null && hNow !== prev) prev = null;
+            if (hNow === ap && (prev === ap || !!movStickyWhy(terrain.obj[i], ap))) return ap;
+            return prev;
+          });
+          var newlyMov = nextStkMov
+            .map(function (v, i) { return v === ap && stk[i] !== ap ? i : -1; })
+            .filter(function (i) { return i >= 0; })
+            .map(function (i) { return { i: i, why: movStickyWhy(terrain.obj[i], ap) }; });
+          setStk(nextStkMov);
+          setOb(cc.map(function (o, i) { return nextStkMov[i] != null ? Object.assign({}, o, { h: nextStkMov[i], sticky: true }) : o; }));
+          if (newlyMov.length) {
+            setStkPop({ p: ap, items: newlyMov });
+            say(pl(ap) + ': Thievin\u2019 Scavengers secures Objective(s): ' + newlyMov.map(function (z) { return 'Objective ' + (z.i + 1); }).join(', ') + '.');
+          }
+        } else {
+          setOb(cc);
+          setStk(function (s) {
+            return s.map(function (v, i) { return v != null && cc[i] && cc[i].h != null && cc[i].h !== v ? null : v; });
+          });
+        }
       }
 
       var eotNotes = [];
@@ -5466,7 +5613,7 @@
               alienPhysTurn: null, unseenTurn: null,
               freeStratUsed: newRound ? false : u.freeStratUsed,
               ords: u.p === np0 ? [] : u.ords, kt: u.p === np0 ? null : u.kt,
-              so: false, ru: u.p === np0 ? false : u.ru, dj: false, rc: false,
+              so: false, ru: u.name === 'Stompa' ? true : (u.p === np0 ? false : u.ru), dj: false, rc: false,
               models: u.models.map(function (m) { return Object.assign({}, m, { distMoved: 0 }); })
             });
           }));
@@ -5554,7 +5701,6 @@
         syncSetDk(workingDk);
         pgain(np, 1, 'start of Command Phase');
         say('Both players generate 1 CP.');
-        runGretchinCP(np);
         if (ai && np === 0 && AI.getHooks) {
           var oppCmdHooks = AI.getHooks(nextTurnCtx, 1);
           if (oppCmdHooks && typeof oppCmdHooks.onOpponentCommand === 'function') {
@@ -5644,7 +5790,10 @@
     }
 
     function aiStep() {
-      if (AI.aiStep) AI.aiStep(buildCtx({ ff: ff }), aiActions());
+      if (AI.aiStep) {
+        if (R.withRoller) R.withRoller(1, function () { AI.aiStep(buildCtx({ ff: ff }), aiActions()); });
+        else AI.aiStep(buildCtx({ ff: ff }), aiActions());
+      }
     }
 
     /* ---- Hover & Shared UI Bundle ---- */
@@ -5752,6 +5901,8 @@
 
       if (e.key === 'Escape') {
         if (openPop) { setOpenPop(null); return; }
+        if (showDiceStats) { setShowDiceStats(false); return; }
+        if (showShortcuts) { setShowShortcuts(false); return; }
         if (showHelp) { setShowHelp(false); return; }
         if (testRep) { setTestRep(null); return; }
         if (skipConfirm) { setSkipConfirm(null); return; }
@@ -5777,7 +5928,9 @@
       if (e.key === 'Enter') {
         if (tagNm === 'A' || tagNm === 'SUMMARY') return;
         e.preventDefault();
-        if (fx) return;
+        if (fx) { if (fx.useTray) completeFx(fx); return; }
+        if (showDiceStats) { setShowDiceStats(false); return; }
+        if (showShortcuts) { setShowShortcuts(false); return; }
         if (showHelp) { setShowHelp(false); return; }
         if (testRep) { setTestRep(null); return; }
         if (ex) { exGo(); return; }
@@ -5846,7 +5999,7 @@
 
       if (e.key === '?') {
         e.preventDefault();
-        setShowHelp(function (v) { return !v; });
+        setShowShortcuts(function (v) { return !v; });
         return;
       }
 
@@ -5995,7 +6148,7 @@
       cg: cgModalOpen ? cg : null, cgFlow: cg,
       ov: ov, vo: vo, dk: dk, pin: pin, ai: ai, lq: lq, rq: rq, formationsLocked: formationsLocked, fx: fx, fxF: fxF, ruler: ruler,
       rm: rm, aiRep: aiRep, aiTrails: aiTrails, mb: mb, qa: qa, su: su, cn: cn, ct: ct,
-      stk: stk, hc: hc, dis: dis, hoverOn: hoverOn, showHelp: showHelp, stkPop: stkPop,
+      stk: stk, hc: hc, dis: dis, hoverOn: hoverOn, showHelp: showHelp, showShortcuts: showShortcuts, showDiceStats: showDiceStats, stkPop: stkPop,
       testRep: testRep, useLH: useLH, gkGate: gkGate, skipConfirm: skipConfirm, secPrompt: secPrompt,
       shadowUsed: shadowUsed, sporeSeed: sporeSeed,
       cam: cam, isPanning: isPanning, panMode: panMode, spaceHeld: spaceHeld, openPop: openPop, lastAiRep: lastAiRep, advanceMeta: getAdvanceMeta(),
@@ -6029,12 +6182,10 @@
           return Object.assign(keep0, f.rq);
         });
       },
-      aiAssign: AI.aiAssign, setHoverOn: setHoverOn, setShowHelp: setShowHelp,
+      aiAssign: AI.aiAssign, setHoverOn: setHoverOn, setShowHelp: setShowHelp, setShowShortcuts: setShowShortcuts, setShowDiceStats: setShowDiceStats,
       finishFxNow: function () {
         if (!fx) return;
-        var cbFn = fx.fn;
-        setFx(null);
-        if (typeof cbFn === 'function') cbFn();
+        completeFx(fx);
       },
       passOverrunFight: function (u0) {
         if (!u0) return;

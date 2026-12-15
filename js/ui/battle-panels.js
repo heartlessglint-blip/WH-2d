@@ -4571,6 +4571,139 @@
     return blocks.length ? html`<div>${blocks}</div>` : null;
   }
 
+  function orkPanel(params, opts) {
+    var o = opts || {};
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {};
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var units = ctx.units || state.units || [];
+    var btOrk = getBT(state, ctx), ap = getAP(state, ctx), phase = getPhase(state, ctx);
+    var ai = !!state.ai, compact = !!o.compact;
+
+    var pIdx = o.playerIdx != null
+      ? o.playerIdx
+      : ((arm[ap] && arm[ap].f === 'orcs' && !(ai && ap === 1))
+          ? ap
+          : ([0, 1].find(function (idx) { return arm[idx] && arm[idx].f === 'orcs' && !(ai && idx === 1); })));
+    if (pIdx == null || !arm[pIdx] || arm[pIdx].f !== 'orcs') return null;
+
+    var sideOrk = arm[pIdx];
+    var myUnits = units.filter(function (u) { return u && u.p === pIdx && u.status !== 'destroyed'; });
+    var myPlaced = myUnits.filter(function (u) { return u.status === 'placed' && (u.models || []).length; });
+    var riledCnt = myPlaced.filter(function (u) { return u.ru || u.name === 'Stompa'; }).length;
+
+    var ghaz = myPlaced.find(function (u) { return hasU(u, 'Ghazghkull Thraka'); });
+    var bannerPicks = Array.isArray(sideOrk.makariPicks) ? sideOrk.makariPicks : [];
+    var bossIntim = myPlaced.filter(function (u) { return hasU(u, /^(Warboss|Warboss in Mega Armour|Nazdreg|Bigboss)$/); });
+    var bossHunt = myPlaced.filter(function (u) { return hasU(u, /^(Beastboss|Beastboss on Squigosaur)$/); });
+    var bossRace = myPlaced.filter(function (u) { return hasU(u, 'Deffkilla Wartrike'); });
+
+    var motivateUnit = function (bossU, targetU, roundKey, abilityName, clearEmbarked) {
+      targetU.bs = false;
+      targetU.ru = true;
+      if (clearEmbarked) {
+        myUnits.forEach(function (cu) {
+          if (cu.status === 'embarked' && cu.inT === targetU.id) { cu.bs = false; cu.ru = true; }
+        });
+      }
+      var patch = {};
+      patch[roundKey] = btOrk.round;
+      syncArmPatch(state, ctx, pIdx, patch);
+      forcePanelRefresh(state, ctx, actions, pl(pIdx) + ': ' + abilityName + ' (' + bossU.label + ' \u2192 ' + targetU.label + ') clears Battle-shock and makes it Riled Up!');
+    };
+
+    return html`<div>
+      <div className="row" style=${{ alignItems: 'center', marginTop: compact ? '6px' : '0' }}>
+        <h3 style=${{ margin: 0 }}>Waaagh! &amp; War Cry</h3>
+        <span className=${'chip' + (riledCnt ? ' y' : '')} style=${{ padding: '1px 7px', fontWeight: 700 }}>
+          ${sideOrk.warCryUsed ? ('War Cry R' + (sideOrk.warCryRound || '?')) : 'War Cry Ready'} \u00b7 ${riledCnt}/${myPlaced.length} Riled Up
+        </span>
+      </div>
+      ${!compact ? html`<p className="mute" style=${{ margin: '4px 0' }}>
+        <b>Waaagh!:</b> Orks always re-roll Advance rolls. <b>Riled Up</b> units gain a <b>5+ Invulnerable Save</b>, <b>[ASSAULT]</b> on ranged weapons, and can <b>Charge after Advancing</b>.
+      </p>` : null}
+
+      ${phase === 'Command' && ap === pIdx ? html`<div className="step" style=${{ borderLeftColor: !sideOrk.warCryUsed ? 'var(--ok)' : 'var(--ink)', margin: '5px 0' }}>
+        <b>War Cry (Once per Battle \u2014 Command Phase)</b><br/>
+        ${sideOrk.warCryUsed
+          ? html`<small className="ok">\u2714 War Cry called in Battle Round ${sideOrk.warCryRound || btOrk.round}.</small>`
+          : html`<button className="u sg" style=${{ marginTop: '4px', fontWeight: 700 }} onClick=${function () {
+              myUnits.forEach(function (u0) { if (!/Fortification/i.test(u0.kw || '')) u0.ru = true; });
+              syncArmPatch(state, ctx, pIdx, { warCryUsed: true, warCryRound: btOrk.round });
+              forcePanelRefresh(state, ctx, actions, pl(pIdx) + ' bellows a WAR CRY \u2014 all friendly Orks units are Riled Up until your next Command Phase!');
+            }}>\u26a1 Call War Cry! (Rile Up Whole Ork Army)</button>`}
+      </div>` : null}
+
+      ${phase === 'Movement' && ap === pIdx && ghaz && !sideOrk.makariBannerUsed ? html`<div className="step" style=${{ borderLeftColor: 'var(--ok)', margin: '5px 0' }}>
+        <b>Makari, Hoist Dat Banner! (${ghaz.label} \u2014 Once/Battle, up to ${btOrk.round} unit${btOrk.round > 1 ? 's' : ''})</b>
+        ${myPlaced.filter(function (u0) { return !u0.ru && u0.name !== 'Stompa' && !/Fortification/i.test(u0.kw || ''); }).map(function (u0) {
+          var picked = bannerPicks.indexOf(u0.id) >= 0;
+          return html`<label key=${'mkb_' + u0.id} style=${{ marginTop: '3px' }}>
+            <input type="checkbox" checked=${picked} disabled=${!picked && bannerPicks.length >= btOrk.round}
+              onChange=${function () {
+                var next = picked ? bannerPicks.filter(function (id) { return id !== u0.id; }) : bannerPicks.concat([u0.id]).slice(0, btOrk.round);
+                syncArmPatch(state, ctx, pIdx, { makariPicks: next });
+                forcePanelRefresh(state, ctx, actions);
+              }}/> ${u0.label}
+          </label>`;
+        })}
+        <button className="u sg" disabled=${!bannerPicks.length} style=${{ marginTop: '4px', fontWeight: 700 }}
+          onClick=${function () {
+            var chosen = myPlaced.filter(function (u0) { return bannerPicks.indexOf(u0.id) >= 0; });
+            chosen.forEach(function (u0) { u0.ru = true; });
+            syncArmPatch(state, ctx, pIdx, { makariBannerUsed: true, makariPicks: [] });
+            forcePanelRefresh(state, ctx, actions, pl(pIdx) + ': Makari, Hoist Dat Banner! riles up ' + chosen.map(function (z) { return z.label; }).join(', ') + '!');
+          }}>\u26a1 Hoist Dat Banner! (${bannerPicks.length}/${btOrk.round} selected)</button>
+      </div>` : null}
+
+      ${phase === 'Movement' && ap === pIdx && bossIntim.length && sideOrk.orkIntimRound !== btOrk.round ? html`<div className="step" style=${{ margin: '5px 0' }}>
+        <b>Intimidating Motivation (1/round, 6" Orks \u2014 unshocks &amp; Riles Up)</b>
+        ${bossIntim.map(function (bU) {
+          var cands = myPlaced.filter(function (tU) {
+            return (!tU.ru || tU.bs) && !/Fortification/i.test(tU.kw || '') && (tU.id === bU.id || (!R.edU || R.edU(bU, tU, ctx) <= 6 + 1e-9));
+          });
+          return cands.map(function (tU) {
+            return html`<button key=${'im_' + bU.id + '_' + tU.id} className="u sg"
+              onClick=${function () { motivateUnit(bU, tU, 'orkIntimRound', 'Intimidating Motivation', false); }}>
+              \u26a1 ${bU.ldr || bU.name} \u2192 ${tU.label}${tU.bs ? ' [Clears BS]' : ''}
+            </button>`;
+          });
+        })}
+      </div>` : null}
+
+      ${phase === 'Movement' && ap === pIdx && bossHunt.length && sideOrk.orkKeepHuntinRound !== btOrk.round ? html`<div className="step" style=${{ margin: '5px 0' }}>
+        <b>Keep Huntin\u2019! (1/round, 6" Beast Snagga \u2014 unshocks &amp; Riles Up)</b>
+        ${bossHunt.map(function (bU) {
+          var cands = myPlaced.filter(function (tU) {
+            return /Beast Snagga/i.test(tU.kw || '') && (!tU.ru || tU.bs) && (tU.id === bU.id || (!R.edU || R.edU(bU, tU, ctx) <= 6 + 1e-9));
+          });
+          return cands.map(function (tU) {
+            return html`<button key=${'kh_' + bU.id + '_' + tU.id} className="u sg"
+              onClick=${function () { motivateUnit(bU, tU, 'orkKeepHuntinRound', "Keep Huntin'!", false); }}>
+              \u26a1 ${bU.ldr || bU.name} \u2192 ${tU.label}${tU.bs ? ' [Clears BS]' : ''}
+            </button>`;
+          });
+        })}
+      </div>` : null}
+
+      ${phase === 'Movement' && ap === pIdx && bossRace.length && sideOrk.orkGetBackRound !== btOrk.round ? html`<div className="step" style=${{ margin: '5px 0' }}>
+        <b>Get Back in da Race! (1/round, 6" Speed Freeks \u2014 unshocks &amp; Riles Up)</b>
+        ${bossRace.map(function (bU) {
+          var cands = myPlaced.filter(function (tU) {
+            return /Speed Freeks/i.test(tU.kw || '') && (!tU.ru || tU.bs) && (tU.id === bU.id || (!R.edU || R.edU(bU, tU, ctx) <= 6 + 1e-9));
+          });
+          return cands.map(function (tU) {
+            return html`<button key=${'gb_' + bU.id + '_' + tU.id} className="u sg"
+              onClick=${function () { motivateUnit(bU, tU, 'orkGetBackRound', 'Get Back in da Race!', true); }}>
+              \u26a1 ${bU.ldr || bU.name} \u2192 ${tU.label}${tU.bs ? ' [Clears BS]' : ''}
+            </button>`;
+          });
+        })}
+      </div>` : null}
+    </div>`;
+  }
+
   function stratPanel(params) {
     var p = unpack(params);
     var phase = getPhase(p.state, p.ctx);
@@ -4584,6 +4717,7 @@
       ${rgOpponentPanel(params)}
       ${dwOpponentPanel(params)}
       ${phase !== 'Command' ? drPanel(params) : null}
+      ${humanCmdFac !== 'orcs' ? orkPanel(params, { compact: true }) : null}
       ${humanCmdFac !== 'worldeaters' ? wePanel(params, { compact: true }) : null}
       ${humanCmdFac !== 'imperialknights' ? ikPanel(params, { compact: true }) : null}
       ${humanCmdFac !== 'chaosknights' ? ckPanel(params, { compact: true }) : null}
@@ -5434,23 +5568,7 @@
     var facId = (arm[ap] && arm[ap].f) || '';
 
     if (facId === 'drukhari') return drPanel(params);
-    if (facId === 'orcs') {
-      var L = units.filter(function (x) {
-        return x.p === ap && x.status === 'placed' && x.ldr && /Character/.test(x.ldk || '');
-      });
-      return html`<div>
-        <h3>Waaagh! and Riled Up</h3>
-        <p className="mute">Waaagh!: friendly Orc units may re-roll Advance rolls for the whole battle (a re-roll button appears after an Advance roll). Riled Up: an Orc Character grants it to its attached unit until your next Command Phase (it may charge after Advancing, its ranged weapons gain Assault, and all its models get a 5+ Invulnerable Save).</p>
-        ${L.length
-          ? L.map(function (x) {
-              return html`<button key=${x.id} className="u" disabled=${x.ru}
-                onClick=${function () { if (actions.grantRiledUp) actions.grantRiledUp(x); }}>
-                ${x.ru ? 'Riled Up: ' : 'Grant Riled Up: '}${x.label}
-              </button>`;
-            })
-          : html`<p className="mute">No Orc Character is attached to a unit.</p>`}
-      </div>`;
-    }
+    if (facId === 'orcs') return orkPanel(params, { playerIdx: ap, compact: false });
     if (facId === 'deathguard') return dgPanel(params);
     if (facId === 'custodes') return ktPanel(params);
     if (facId === 'tau') {
@@ -6889,6 +7007,7 @@
             </div>` : null;
           })()
         : null}
+      ${arm[ap] && arm[ap].f === 'orcs' ? orkPanel(params, { playerIdx: ap, compact: true }) : null}
       ${jumpPanel(params)}
       ${resPanel(params)}
       ${transPanel(params)}

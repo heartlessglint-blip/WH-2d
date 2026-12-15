@@ -90,9 +90,10 @@ svg {
 .chip.n { background: var(--bad); color: #fff; }
 
 .fx, .modal { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; }
-.fx    { z-index: 20; background: rgba(10, 14, 12, .55); flex-direction: column; gap: 10px; }
-.modal { z-index: 9;  background: rgba(0, 0, 0, .55); padding: 12px; }
+.fx    { z-index: 80; background: rgba(10, 14, 12, .55); flex-direction: column; gap: 10px; }
+.modal { z-index: 60; background: rgba(0, 0, 0, .55); padding: 12px; }
 .mbox  { background: var(--panel); border: 2px solid var(--ink); border-radius: 8px; max-width: 580px; width: 100%; max-height: 90vh; overflow: auto; padding: 16px; }
+.mbox code { display: inline-block; padding: 1px 5px; font: 700 11.5px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; color: var(--ink); }
 .dice3 { display: flex; gap: 18px; }
 .die   { font-size: 92px; line-height: 1; color: #fff; text-shadow: 0 3px 12px #000; display: inline-block; animation: tumble2 .45s linear infinite; }
 .d1    { animation-delay: -.15s; }
@@ -100,7 +101,7 @@ svg {
 .fxt   { color: #fff; font: 700 18px Verdana, sans-serif; letter-spacing: .2em; }
 
 .hcard {
-  position: fixed; z-index: 20; width: 330px;
+  position: fixed; z-index: 30; width: 330px;
   max-width: calc(100vw - 16px); max-height: calc(100vh - 16px);
   overflow: hidden; pointer-events: none;
   background: var(--panel); color: var(--ink); border: 2px solid var(--ink);
@@ -137,6 +138,7 @@ svg {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
   height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg);
 }
