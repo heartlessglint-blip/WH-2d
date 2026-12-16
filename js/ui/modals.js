@@ -116,15 +116,15 @@
           <span>Unit hover info</span>
           <b>${hoverOn ? 'ON' : 'OFF'}</b>
         </button>
-        ${WH.diceTray ? html`<button className=${'hud-pop-item' + (WH.diceTray.getMode() === 'tray' ? ' go' : '')}
-          title="Switch between the new full-screen 2D physics Dice Tray and classic compact dice"
+        ${WH.diceTray ? html`<button className=${'hud-pop-item' + (WH.diceTray.getMode() === 'classic' ? ' go' : '')}
+          title="Switch between Classic fast tumbling dice (default) and the optional 2D Dice Tray"
           onClick=${function () {
             var nextM = WH.diceTray.getMode() === 'tray' ? 'classic' : 'tray';
             WH.diceTray.setMode(nextM);
-            if (actions && actions.setMsg) actions.setMsg('Dice style: ' + (nextM === 'tray' ? 'NEW (TRAY)' : 'OLD (CLASSIC)'));
+            if (actions && actions.setMsg) actions.setMsg('Dice style: ' + (nextM === 'classic' ? 'CLASSIC' : '2D TRAY'));
           }}>
           <span>Dice Roll Style</span>
-          <b>${WH.diceTray.getMode() === 'tray' ? 'NEW (TRAY)' : 'OLD (CLASSIC)'}</b>
+          <b>${WH.diceTray.getMode() === 'classic' ? 'CLASSIC' : '2D TRAY'}</b>
         </button>
         <button className=${'hud-pop-item' + (WH.diceTray.getAutoSort() ? ' go' : '')}
           title="Automatically sort settled tray dice from highest (6s) to lowest (1s)"
@@ -181,7 +181,7 @@
   }
 
   function renderGlobalModals(params, includeCard) {
-    return html`${diceStatsModal(params)}${shortcutsModal(params)}${helpModal(params)}${testModal(params)}${includeCard ? cardEl(params) : null}`;
+    return html`${firstTurnModal(params)}${diceStatsModal(params)}${shortcutsModal(params)}${helpModal(params)}${testModal(params)}${includeCard ? cardEl(params) : null}`;
   }
 
   function resolveBoard(ctx, state, cfg) {
@@ -349,6 +349,80 @@
   /* ============================================================================
    * 2. HELP / GLOSSARY, SELF-TEST & DICE TUMBLE OVERLAY
    * ============================================================================ */
+
+  function firstTurnModal(params) {
+    var u = unpack(params);
+    var state = u.state, actions = u.actions;
+    if (!state.showFirstRollModal || state.step !== 'deploy') return null;
+
+    var fr = state.firstRoll || { r: null, win: null, note: '' };
+    if (!fr.r) return null;
+    var ai = !!state.ai;
+    var rA = fr.r[0], rB = fr.r[1];
+    var isTie = fr.win === null || fr.win === undefined;
+    var close = function () {
+      if (actions.setShowFirstRollModal) actions.setShowFirstRollModal(false);
+    };
+    var reroll = function () {
+      if (actions.spin && actions.doFirstTurnRoll) actions.spin(actions.doFirstTurnRoll);
+      else if (actions.doFirstTurnRoll) actions.doFirstTurnRoll();
+    };
+    var startGame = function () {
+      if (actions.beginBattle) actions.beginBattle();
+    };
+
+    return html`<div className="modal" onClick=${close}>
+      <div className="mbox" role="dialog" aria-modal="true" aria-label="First Turn Roll-Off Result" onClick=${function (e) { e.stopPropagation(); }}>
+        <h2>First-Turn Roll-Off</h2>
+        <p className="mute">Both armies are deployed! Highest 1D6 takes Turn 1 (ties re-rolled).</p>
+
+        <div style=${{ display: 'grid', gridTemplateColumns: '1fr auto 1fr', alignItems: 'center', gap: '12px', margin: '14px 0', textAlign: 'center' }}>
+          <div style=${{
+            padding: '12px 10px', borderRadius: '8px',
+            border: '2px solid ' + (fr.win === 0 ? 'var(--ok)' : 'var(--p0)'),
+            background: 'color-mix(in srgb, var(--p0) 14%, var(--panel))'
+          }}>
+            <div className="sans" style=${{ fontWeight: 700, fontSize: '12px', color: 'var(--p0)' }}>
+              PLAYER A${ai ? ' (YOU)' : ''}
+            </div>
+            <div style=${{ fontSize: '46px', lineHeight: 1.05, margin: '4px 0' }}>${String.fromCharCode(0x267F + rA)}</div>
+            <div className="sans" style=${{ fontWeight: 800, fontSize: '20px' }}>${rA}</div>
+          </div>
+
+          <div className="sans mute" style=${{ fontWeight: 800, fontSize: '16px' }}>VS</div>
+
+          <div style=${{
+            padding: '12px 10px', borderRadius: '8px',
+            border: '2px solid ' + (fr.win === 1 ? 'var(--ok)' : 'var(--p1)'),
+            background: 'color-mix(in srgb, var(--p1) 14%, var(--panel))'
+          }}>
+            <div className="sans" style=${{ fontWeight: 700, fontSize: '12px', color: 'var(--p1)' }}>
+              PLAYER B${ai ? ' (AI)' : ''}
+            </div>
+            <div style=${{ fontSize: '46px', lineHeight: 1.05, margin: '4px 0' }}>${String.fromCharCode(0x267F + rB)}</div>
+            <div className="sans" style=${{ fontWeight: 800, fontSize: '20px' }}>${rB}</div>
+          </div>
+        </div>
+
+        ${isTie
+          ? html`<div className="step" style=${{ borderLeftColor: '#e08a1e', fontSize: '14px' }}>
+              <b>Tie (${rA} vs ${rB})!</b> Both players rolled a ${rA} \u2014 roll again to decide Turn 1.
+            </div>`
+          : html`<div className="step" style=${{ borderLeftColor: 'var(--ok)', fontSize: '14px' }}>
+              <b className="ok">
+                Player ${fr.win ? 'B' : 'A'}${ai ? (fr.win ? ' (AI)' : ' (YOU)') : ''} wins (${rA} vs ${rB}) and goes FIRST!
+              </b>
+            </div>`}
+
+        <div className="btns" style=${{ marginTop: '12px' }}>
+          ${isTie
+            ? html`<button className="go" onClick=${reroll}>Re-Roll 1D6 Each</button>`
+            : html`<button className="go" onClick=${startGame}>Begin Battle (Turn 1: Player ${fr.win ? 'B' : 'A'}) \u203a</button>`}
+          <button onClick=${close}>View Board First</button>
+        </div>
+      </div>
+    </div>`;
+  }
 
   function shortcutsModal(params) {
     var u = unpack(params);
@@ -1777,6 +1851,7 @@
   });
 
   WH.ui.modals = {
+    firstTurnModal: firstTurnModal,
     diceStatsModal: diceStatsModal,
     shortcutsModal: shortcutsModal,
     helpModal: helpModal,

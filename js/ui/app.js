@@ -122,6 +122,7 @@
     var _showHelp = useState(false), showHelp = _showHelp[0], setShowHelp = _showHelp[1];
     var _showShortcuts = useState(false), showShortcuts = _showShortcuts[0], setShowShortcuts = _showShortcuts[1];
     var _showDiceStats = useState(false), showDiceStats = _showDiceStats[0], setShowDiceStats = _showDiceStats[1];
+    var _showFirstRollModal = useState(false), showFirstRollModal = _showFirstRollModal[0], setShowFirstRollModal = _showFirstRollModal[1];
     var _stkPop = useState(null), stkPop = _stkPop[0], setStkPop = _stkPop[1];
     var _testRep = useState(null), testRep = _testRep[0], setTestRep = _testRep[1];
     var _useLH = useState(true), useLH = _useLH[0], setUseLH = _useLH[1];
@@ -700,8 +701,10 @@
 
     function doFirstTurnRoll() {
       var r = [R.r6For ? R.r6For(0) : R.r6(), R.r6For ? R.r6For(1) : R.r6()];
+      setShowFirstRollModal(true);
       if (r[0] === r[1]) {
         setFirstRoll({ r: r, win: null, note: 'Tie — roll again.' });
+        say('First-Turn Roll-off: A ' + r[0] + ', B ' + r[1] + ' — Tie! Roll again.');
         return;
       }
       var win = r[0] > r[1] ? 0 : 1;
@@ -1735,7 +1738,11 @@
           return { faces: [tape[0], tape[1]], label: '2D6 Charge Roll' };
         }
         if (step === 'roll' || (step === 'deploy' && turn === null)) {
-          return { faces: [tape[0], tape[1]], label: '2D6 Roll-Off (A vs B)' };
+          return {
+            faces: [tape[0], tape[1]],
+            kind: 'rolloff',
+            label: step === 'roll' ? 'Deployment Roll-Off (A vs B)' : 'First-Turn Roll-Off (A vs B)'
+          };
         }
         if (step === 'battle' && phase === 'Movement') {
           var drAdv = mvUnit && arm[mvUnit.p] && arm[mvUnit.p].f === 'drukhari' && empOn(mvUnit) && tape[0] <= 3;
@@ -1760,8 +1767,18 @@
       var useTray = !!(WH.diceTray && WH.diceTray.getMode() === 'tray' && !(ai && p === 1));
       var prev = tape ? previewSpinFaces(tape, p, hint) : { faces: [1, 6], label: '' };
       var faces = (prev.faces && prev.faces.length) ? prev.faces : (tape ? tape.slice(0, 2) : [1, 6]);
-      setFxF(faces);
-      setFx({ fn: fn, p: p, tape: tape, faces: faces, label: prev.label || '', useTray: useTray, _done: false });
+      var classic3 = R.generateCryptoD6s ? R.generateCryptoD6s(3) : [1, 3, 6];
+      setFxF(useTray ? faces : classic3);
+      setFx({
+        fn: fn,
+        p: p,
+        tape: tape,
+        faces: faces,
+        kind: (hint && hint.kind) || prev.kind || '',
+        label: prev.label || '',
+        useTray: useTray,
+        _done: false
+      });
     };
 
     var queueMW = function (it) {
@@ -5303,6 +5320,7 @@
     }
 
     function beginBattle() {
+      setShowFirstRollModal(false);
       if (R.resetRollStats) R.resetRollStats();
       var stampedUs = stampStartOnObj(units);
       setUnits(stampedUs);
@@ -5724,8 +5742,13 @@
       if (aiRep) return { label: 'Confirm & Continue \u203a', disabled: false, aiWait: true, kind: 'confirm' };
       if (step === 'deploy') {
         if (turn === null) {
-          if (firstRoll.win === null) return { label: 'Roll Off for First Turn \u203a', disabled: false, aiWait: false, kind: 'firstroll' };
-          return { label: 'Begin Battle \u203a', disabled: false, aiWait: false, kind: 'begin' };
+          if (firstRoll.win === null) {
+            var tieTxt = firstRoll.r ? ('Tie (' + firstRoll.r[0] + ' vs ' + firstRoll.r[1] + ') \u2014 Re-Roll First Turn \u203a') : 'Roll Off for First Turn \u203a';
+            return { label: tieTxt, disabled: false, aiWait: false, kind: 'firstroll' };
+          }
+          var winWho = 'Player ' + (firstRoll.win ? 'B' : 'A') + (ai ? (firstRoll.win ? ' (AI)' : ' (YOU)') : '');
+          var scoreTxt = firstRoll.r ? (' (' + firstRoll.r[0] + ' vs ' + firstRoll.r[1] + ')') : '';
+          return { label: winWho + ' Won' + scoreTxt + ' \u2014 Begin Battle \u203a', disabled: false, aiWait: false, kind: 'begin' };
         }
         if (turn === 1 && ai) return { label: 'Run Next AI Deployment \u203a', disabled: false, aiWait: true, kind: 'ai' };
         return { label: 'Deploy Units to Continue', disabled: true, aiWait: false, kind: 'wait' };
@@ -5901,6 +5924,7 @@
 
       if (e.key === 'Escape') {
         if (openPop) { setOpenPop(null); return; }
+        if (showFirstRollModal) { setShowFirstRollModal(false); return; }
         if (showDiceStats) { setShowDiceStats(false); return; }
         if (showShortcuts) { setShowShortcuts(false); return; }
         if (showHelp) { setShowHelp(false); return; }
@@ -5929,6 +5953,15 @@
         if (tagNm === 'A' || tagNm === 'SUMMARY') return;
         e.preventDefault();
         if (fx) { if (fx.useTray) completeFx(fx); return; }
+        if (showFirstRollModal) {
+          if (firstRoll.win === null) {
+            if (spin) spin(doFirstTurnRoll);
+            else doFirstTurnRoll();
+          } else {
+            beginBattle();
+          }
+          return;
+        }
         if (showDiceStats) { setShowDiceStats(false); return; }
         if (showShortcuts) { setShowShortcuts(false); return; }
         if (showHelp) { setShowHelp(false); return; }
@@ -6148,7 +6181,7 @@
       cg: cgModalOpen ? cg : null, cgFlow: cg,
       ov: ov, vo: vo, dk: dk, pin: pin, ai: ai, lq: lq, rq: rq, formationsLocked: formationsLocked, fx: fx, fxF: fxF, ruler: ruler,
       rm: rm, aiRep: aiRep, aiTrails: aiTrails, mb: mb, qa: qa, su: su, cn: cn, ct: ct,
-      stk: stk, hc: hc, dis: dis, hoverOn: hoverOn, showHelp: showHelp, showShortcuts: showShortcuts, showDiceStats: showDiceStats, stkPop: stkPop,
+      stk: stk, hc: hc, dis: dis, hoverOn: hoverOn, showHelp: showHelp, showShortcuts: showShortcuts, showDiceStats: showDiceStats, showFirstRollModal: showFirstRollModal, stkPop: stkPop,
       testRep: testRep, useLH: useLH, gkGate: gkGate, skipConfirm: skipConfirm, secPrompt: secPrompt,
       shadowUsed: shadowUsed, sporeSeed: sporeSeed,
       cam: cam, isPanning: isPanning, panMode: panMode, spaceHeld: spaceHeld, openPop: openPop, lastAiRep: lastAiRep, advanceMeta: getAdvanceMeta(),
@@ -6182,7 +6215,7 @@
           return Object.assign(keep0, f.rq);
         });
       },
-      aiAssign: AI.aiAssign, setHoverOn: setHoverOn, setShowHelp: setShowHelp, setShowShortcuts: setShowShortcuts, setShowDiceStats: setShowDiceStats,
+      aiAssign: AI.aiAssign, setHoverOn: setHoverOn, setShowHelp: setShowHelp, setShowShortcuts: setShowShortcuts, setShowDiceStats: setShowDiceStats, setShowFirstRollModal: setShowFirstRollModal,
       finishFxNow: function () {
         if (!fx) return;
         completeFx(fx);
