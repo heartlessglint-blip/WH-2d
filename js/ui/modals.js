@@ -181,7 +181,7 @@
   }
 
   function renderGlobalModals(params, includeCard) {
-    return html`${firstTurnModal(params)}${diceStatsModal(params)}${shortcutsModal(params)}${helpModal(params)}${testModal(params)}${includeCard ? cardEl(params) : null}`;
+    return html`${heroicFlowBar(params)}${firstTurnModal(params)}${diceStatsModal(params)}${shortcutsModal(params)}${helpModal(params)}${testModal(params)}${includeCard ? cardEl(params) : null}`;
   }
 
   function resolveBoard(ctx, state, cfg) {
@@ -732,7 +732,7 @@
     var state = u.state, ctx = u.ctx, actions = u.actions;
     var hc = state.hc;
     var hoverOn = state.hoverOn !== false;
-    var diceBusy = !!(state.cb || state.cg || state.fx || state.ex || state.sc || state.stkPop || state.skipConfirm || state.secPrompt);
+    var diceBusy = !!(state.cb || state.cg || state.fx || state.ex || state.sc || state.stkPop || state.skipConfirm || state.hiPrompt || state.secPrompt);
     var isSec = !!(hc && hc.d && hc.d.t === 'sec');
     if (!hc || (!hoverOn && !isSec) || diceBusy) return null;
     if (isSec) return secCard(params);
@@ -1015,8 +1015,8 @@
     var a0 = preAtk || (R.calcAtk ? R.calcAtk(c, ctx) : null);
     if (!a0) return null;
 
-    var ggCost = R.stratCost11e ? R.stratCost11e(t.p, t.id, 1, ctx) : 1;
-    var rrCost = R.stratCost11e ? R.stratCost11e(p, uid, 1, ctx) : 1;
+    var ggCost = R.stratCost11e ? R.stratCost11e(t.p, t.id, 1, ctx, 'gg') : 1;
+    var rrCost = R.stratCost11e ? R.stratCost11e(p, uid, 1, ctx, 'rr') : 1;
     var canS = function (plIdx, code, targetId) { return R.canS ? R.canS(plIdx, code, targetId, ctx) : true; };
 
     var gg = st === 0 && c.kind === 'shoot' && !c.ow && phase === 'Shooting' &&
@@ -1160,7 +1160,7 @@
       if (/\bAV4\b/.test(kwStr) && /Vehicle/i.test(t.kw || '')) return 'Anti-Vehicle ' + a.anti + '+';
       return 'Anti-Infantry ' + a.anti + '+';
     })();
-    var rrDmgCost = R.stratCost11e ? R.stratCost11e(c.by, c.uid, 1, ctx) : 1;
+    var rrDmgCost = R.stratCost11e ? R.stratCost11e(c.by, c.uid, 1, ctx, 'rr') : 1;
 
     var hzTriggered = function (hz) {
       return !!(hz && ((hz.fails != null && hz.fails > 0) || (hz.fails == null && hz.v <= (hz.t || 1))));
@@ -1309,7 +1309,7 @@
       : chFid === 'orcs' ? 'Da Big Hunt'
       : chFid === 'tyranids' ? 'Synaptic Charge Aura'
       : 'Free Charge Re-Roll';
-    var rrCost = R.stratCost11e ? R.stratCost11e(charger.p, charger.id, 1, ctx) : 1;
+    var rrCost = R.stratCost11e ? R.stratCost11e(charger.p, charger.id, 1, ctx, 'rr') : 1;
     var canRr = R.canS ? R.canS(charger.p, 'rr', charger.id, ctx) : true;
     var runRoll = function (arg) {
       var hint = (arg === 3 || arg === 4) ? { count: 1, label: '1D6 Charge Re-Roll' } : { count: 2, label: '2D6 Charge Roll' };
@@ -1808,12 +1808,107 @@
     return null;
   }
 
+  function hiPromptModal(params) {
+    var u = unpack(params);
+    var state = u.state, ctx = u.ctx, actions = u.actions;
+    if (!state.hiPrompt) return null;
+
+    var R = WH.rules || {};
+    var pIdx = state.hiPrompt.p != null ? state.hiPrompt.p : 0;
+    var ai = !!state.ai;
+    var cpAvail = (state.cp && state.cp[pIdx]) || 0;
+    var cands = R.eligibleHeroicUnits11e ? R.eligibleHeroicUnits11e(pIdx, ctx) : [];
+    var onPass = function () { if (actions.passHeroicPrompt) actions.passHeroicPrompt(); };
+
+    return html`<div className="modal" onClick=${onPass}>
+      <div className="mbox" role="dialog" aria-modal="true" aria-label="Heroic Intervention Window" onClick=${function (e) { e.stopPropagation(); }}>
+        <h2>End of Opponent\u2019s Charge Phase: Heroic Intervention (15.11)</h2>
+        <div className=${'badge b' + pIdx}>${pn(pIdx, ai)} REACTION WINDOW \u00b7 ${cpAvail} CP AVAILABLE</div>
+        <p className="mute">
+          Counter-charge with an eligible unit before the Fight Phase begins. Intervening units still trigger on-charge melee abilities (such as <b>[LANCE]</b>), but do not gain <b>Fights First</b> from charging.
+        </p>
+        ${cands.length
+          ? cands.map(function (item) {
+              var hu = item.unit;
+              return html`<div key=${hu.id} className="step" style=${{ marginBottom: '8px' }}>
+                <div><b>${hu.label}</b> <small className="mute">(${(hu.models || []).length}/${hu.n} models)</small></div>
+                <div className="btns" style=${{ marginTop: '6px' }}>
+                  ${item.canLeap ? html`<button className="go" onClick=${function () {
+                    if (actions.triggerHeroicFromPrompt) actions.triggerHeroicFromPrompt(hu.id, 'leap');
+                  }}>
+                    Leap to Defend (${item.leapCost} CP \u00b7 12" vs charger, ${item.leapDist.toFixed(1)}" away)
+                  </button>` : null}
+                  ${item.canFray ? html`<button className=${item.canLeap ? '' : 'go'} onClick=${function () {
+                    if (actions.triggerHeroicFromPrompt) actions.triggerHeroicFromPrompt(hu.id, 'fray');
+                  }}>
+                    Into the Fray (${item.frayCost} CP \u00b7 max 6" vs any enemy, ${item.frayDist.toFixed(1)}" away)
+                  </button>` : null}
+                </div>
+              </div>`;
+            })
+          : html`<div className="step"><small className="mute">No eligible units remaining.</small></div>`}
+        <div className="btns">
+          <button className=${cands.length ? '' : 'go'} onClick=${onPass}>Pass \u2014 Proceed to Fight Phase \u203a</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function heroicFlowBar(params) {
+    var u = unpack(params);
+    var state = u.state, ctx = u.ctx, actions = u.actions;
+    var cf = state.cgFlow;
+    if (!cf || (cf.stage !== 'targets' && cf.stage !== 'move')) return null;
+    if (!cf.heroicMode && cf.p === state.ap) return null;
+
+    var units = ctx.units || state.units || [];
+    var charger = units.find(function (z) { return z.id === cf.uid; });
+    if (!charger) return null;
+
+    return html`<div style=${{
+      position: 'fixed', top: '58px', left: '50%', transform: 'translateX(-50%)', zIndex: 55,
+      background: 'var(--panel)', border: '2px solid var(--ink)', borderRadius: '8px',
+      padding: '8px 12px', boxShadow: '0 8px 24px rgba(0,0,0,0.38)', maxWidth: '640px', width: 'calc(100vw - 24px)'
+    }}>
+      <div style=${{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', flexWrap: 'wrap' }}>
+        <span className="sans" style=${{ fontSize: '12.5px' }}>
+          <span className=${'badge b' + cf.p} style=${{ margin: '0 6px 0 0', padding: '3px 7px' }}>HEROIC INTERVENTION</span>
+          <b>${charger.label}</b> \u00b7 Max Distance <b>${cf.maxDist}"</b>
+        </span>
+        ${cf.stage === 'targets'
+          ? html`<div className="btns" style=${{ margin: 0 }}>
+              ${(cf.eligibleTids || []).map(function (tid) {
+                var tu = units.find(function (z) { return z.id === tid; });
+                var picked = (cf.tids || []).indexOf(tid) >= 0;
+                return tu ? html`<button key=${tid} className=${picked ? 'go' : ''}
+                  onClick=${function () { if (actions.toggleChargeTarget11e) actions.toggleChargeTarget11e(tid); }}>
+                  ${picked ? '\u2714 ' : ''}${tu.label}
+                </button>` : null;
+              })}
+              <button className="go" disabled=${!(cf.tids && cf.tids.length)}
+                onClick=${function () { if (actions.confirmChargeTargets11e) actions.confirmChargeTargets11e(); }}>
+                Lock Targets &amp; Move \u203a
+              </button>
+              <button onClick=${function () { if (actions.declineCharge11e) actions.declineCharge11e(); }}>Decline</button>
+            </div>`
+          : html`<div className="btns" style=${{ margin: 0 }}>
+              <button onClick=${function () { if (actions.autoMoveCharge11e) actions.autoMoveCharge11e(); }}>Auto-Move All</button>
+              <button onClick=${function () { if (actions.stepOneChargeModel11e) actions.stepOneChargeModel11e(false); }}>Auto-Move Next</button>
+              <button className="go" onClick=${function () { if (actions.finishChargeMove11e) actions.finishChargeMove11e(); }}>Finish Heroic Intervention \u203a</button>
+              <button onClick=${function () { if (actions.resetChargeMove11e) actions.resetChargeMove11e(); }}>Reset</button>
+              <button onClick=${function () { if (actions.declineCharge11e) actions.declineCharge11e(); }}>Snap Back (Fail)</button>
+            </div>`}
+      </div>
+    </div>`;
+  }
+
   function activeModal(params) {
     var state = unpack(params).state;
     if (state.ex) return exModal(params);
     if (state.sc) return scModal(params);
     if (state.stkPop) return stkModal(params);
     if (state.secPrompt) return secPromptModal(params);
+    if (state.hiPrompt) return hiPromptModal(params);
     if (state.cg) return cgModal(params);
     if (state.cb) return combatModal(params);
     if (state.skipConfirm) return skipPhaseModal(params);
@@ -1867,6 +1962,8 @@
     scModal: scModal,
     stkModal: stkModal,
     skipPhaseModal: skipPhaseModal,
+    hiPromptModal: hiPromptModal,
+    heroicFlowBar: heroicFlowBar,
     secPromptModal: secPromptModal,
     repModal: repModal,
     activeModal: activeModal,

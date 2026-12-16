@@ -196,7 +196,7 @@
 
   function fst(u, ctx) {
     if (!u) return false;
-    if (u.chg || u.fightsFirst || u.ff || /\bFights First\b/i.test(u.kw || '')) return true;
+    if ((u.chg && !u.heroicChg) || u.fightsFirst || u.ff || /\bFights First\b/i.test(u.kw || '')) return true;
     var D = data();
     if (D.AB) {
       var abList = [].concat(D.AB[u.name] || [], u.ldr ? (D.AB[u.ldr] || []) : []);
@@ -208,8 +208,9 @@
       var C = normCtx(ctx), hooks = getFactionHooks(C.arm[u.p] && C.arm[u.p].f);
       if (hooks) {
         var compat = buildCompatCtx(C, true);
-        if ((typeof hooks.hasFightsFirst === 'function' && hooks.hasFightsFirst(u, compat)) ||
-            (typeof hooks.onFightsFirst === 'function' && hooks.onFightsFirst(u, compat))) return true;
+        var uFst = u.heroicChg ? Object.assign({}, u, { chg: false }) : u;
+        if ((typeof hooks.hasFightsFirst === 'function' && hooks.hasFightsFirst(uFst, compat)) ||
+            (typeof hooks.onFightsFirst === 'function' && hooks.onFightsFirst(uFst, compat))) return true;
       }
     }
     return false;
@@ -2110,10 +2111,18 @@
     });
   }
 
+  function isImmobileUnit11e(u) {
+    if (!u) return true;
+    if (/Fortification/i.test(u.kw || '') || /^(Spore Mines|Mucolid Spores)$/.test(u.name || '')) return true;
+    var m = /M(\d+|-)/.exec(u.stats || '');
+    return !!(m && (m[1] === '-' || +m[1] <= 0));
+  }
+
   function cantCh(u, ctx) {
     if (!u) return 'No unit';
     var C = normCtx(ctx);
     if (/Aircraft/i.test(u.kw || '')) return 'Aircraft cannot declare charges (23.04)';
+    if (isImmobileUnit11e(u)) return 'Immobile / Fortification units cannot declare charges';
     if (u.wingedSwarmMoved) return 'used Winged Swarm move this turn';
     if (u.seededSpores) return 'seeded Spore Mines this turn';
     if (u.cd) return 'already declared a charge';
@@ -2142,13 +2151,19 @@
       if (blk) return { ok: false, why: blk, minDist: 999, enemyIds: [] };
     } else if (heroicMode) {
       if (/Aircraft/i.test(u.kw || '')) return { ok: false, why: 'Aircraft cannot charge (23.04)', minDist: 999, enemyIds: [] };
+      if (isImmobileUnit11e(u)) return { ok: false, why: 'Immobile / Fortification units cannot declare charges', minDist: 999, enemyIds: [] };
+      if (u.bs) return { ok: false, why: 'Battle-shocked units cannot use Heroic Intervention (15.01)', minDist: 999, enemyIds: [] };
+      if (!o.ignoreDeclared && u.cd) return { ok: false, why: 'already declared a charge this phase', minDist: 999, enemyIds: [] };
+      if (u.mv && ['Disembarked', 'Rapid Disembark', 'Combat Disembark', 'Emergency Disembark', 'Shock Disembark'].indexOf(u.mv.type) >= 0) {
+        return { ok: false, why: 'cannot charge after ' + u.mv.type, minDist: 999, enemyIds: [] };
+      }
       if (engNonAircraft(u, C)) return { ok: false, why: 'already In Combat', minDist: 999, enemyIds: [] };
     }
 
     var canFly = /Fly/i.test(u.kw || ''), rangeCap = heroicMode === 'fray' ? 6 : 12, bestD = 999, enemyIds = [];
     C.units.forEach(function (t) {
       if (!t || t.p === u.p || t.status !== 'placed' || !(t.models && t.models.length)) return;
-      if ((/Aircraft/i.test(t.kw || '') && !canFly) || (heroicMode === 'leap' && !t.chg)) return;
+      if ((/Aircraft/i.test(t.kw || '') && !canFly) || (heroicMode === 'leap' && !(t.chg && !t.heroicChg))) return;
       var d = edU(u, t, C);
       if (d < bestD) bestD = d;
       if (d <= 12 + 1e-6 && (!heroicMode || d <= rangeCap + 1e-6)) enemyIds.push(t.id);
@@ -2175,7 +2190,7 @@
     var canFly = /Fly/i.test(u.kw || ''), cap = Math.min(heroicMode === 'fray' ? 6 : 12, maxDist), out = [];
     C.units.forEach(function (t) {
       if (!t || t.p === u.p || t.status !== 'placed' || !(t.models && t.models.length)) return;
-      if ((/Aircraft/i.test(t.kw || '') && !canFly) || (heroicMode === 'leap' && !t.chg)) return;
+      if ((/Aircraft/i.test(t.kw || '') && !canFly) || (heroicMode === 'leap' && !(t.chg && !t.heroicChg))) return;
       var d = edU(u, t, C);
       if (d <= cap + 1e-6) out.push({ t: t, d: d });
     });
@@ -2607,6 +2622,14 @@
     return true;
   }
 
+  function hasFreeHeroicRepeat11e(u) {
+    return !!(u && !u.freeStratUsed && (
+      u.name === "Von Ryan's Leapers" ||
+      u.name === 'Hyperadapted Raveners' ||
+      u.ldr === 'Hyperadapted Raveners'
+    ));
+  }
+
   function stratCost11e(p, uid, base, ctx, stratName) {
     var C = normCtx(ctx), cost = base != null ? base : 1;
     var u = typeof uid === 'string' ? C.units.find(function (x) { return x.id === uid; }) : uid;
@@ -2614,9 +2637,8 @@
     var sideP = C.arm && C.arm[p];
     var isCore = isCoreStratagem11e(stratName);
     var tlAlreadyUsed = !!(sideP && sideP.tacticalLeaderRound === C.bt.round);
-    var uForHook = ((!isCore && stratName != null) || tlAlreadyUsed) && !u.freeStratUsed
-      ? Object.assign({}, u, { freeStratUsed: true })
-      : u;
+    var maskFreeStrat = ((!isCore && stratName != null) || (tlAlreadyUsed && hasTacticalLeader11e(u, C))) && !u.freeStratUsed;
+    var uForHook = maskFreeStrat ? Object.assign({}, u, { freeStratUsed: true }) : u;
     var beforeOwn = cost;
     var fids = [];
     if (sideP && sideP.f) fids.push(sideP.f);
@@ -2647,12 +2669,37 @@
 
   function canS(p, n, uid, ctx, allowBs) {
     var C = normCtx(ctx);
-    if (C.su[stratKey(p, n, C)]) return false;
+    var u = uid ? (typeof uid === 'string' ? C.units.find(function (x) { return x.id === uid; }) : uid) : null;
+    var bypassPhaseDup = n === 'hi' && hasFreeHeroicRepeat11e(u);
+    if (!bypassPhaseDup && C.su[stratKey(p, n, C)]) return false;
     if (uid) {
-      var u = typeof uid === 'string' ? C.units.find(function (x) { return x.id === uid; }) : uid;
       if (C.su[stratUnitKey(p, u ? u.id : uid, C)] || (!allowBs && u && u.bs)) return false;
     }
     return true;
+  }
+
+  function eligibleHeroicUnits11e(p, ctx) {
+    var C = normCtx(ctx), cpAvail = (C.cp && C.cp[p]) || 0, out = [];
+    C.units.forEach(function (u) {
+      if (!u || u.p !== p || u.status !== 'placed' || !(u.models && u.models.length)) return;
+      if (!canS(p, 'hi', u.id, C)) return;
+      var leapCost = stratCost11e(p, u.id, 1, C, 'hi');
+      var frayCost = stratCost11e(p, u.id, 2, C, 'hi');
+      var leapChk = cpAvail >= leapCost ? canDeclareCharge11e(u, C, { heroicMode: 'leap' }) : { ok: false, minDist: 999 };
+      var frayChk = cpAvail >= frayCost ? canDeclareCharge11e(u, C, { heroicMode: 'fray' }) : { ok: false, minDist: 999 };
+      if (leapChk.ok || frayChk.ok) {
+        out.push({
+          unit: u,
+          canLeap: !!leapChk.ok,
+          leapCost: leapCost,
+          leapDist: leapChk.minDist,
+          canFray: !!frayChk.ok,
+          frayCost: frayCost,
+          frayDist: frayChk.minDist
+        });
+      }
+    });
+    return out;
   }
 
   function quarters(ctx) {
@@ -2735,7 +2782,7 @@
     hasSuperHeavyWalker11e: hasSuperHeavyWalker11e, overrunReachDist11e: overrunReachDist11e,
     overrunTargets11e: overrunTargets11e, isEligibleToFight11e: isEligibleToFight11e,
     fightType11e: fightType11e, canUnitFightNow11e: canUnitFightNow11e,
-    stratKey: stratKey, stratUnitKey: stratUnitKey, stratCost11e: stratCost11e, canS: canS, quarters: quarters
+    stratKey: stratKey, stratUnitKey: stratUnitKey, stratCost11e: stratCost11e, canS: canS, eligibleHeroicUnits11e: eligibleHeroicUnits11e, quarters: quarters
   });
 
   if (!WH.rulesExtensions) WH.rulesExtensions = WH.rules;

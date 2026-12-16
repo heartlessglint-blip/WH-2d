@@ -128,6 +128,7 @@
     var _useLH = useState(true), useLH = _useLH[0], setUseLH = _useLH[1];
     var _gkGate = useState({ tNo: -1, count: 0, prescientTNo: -1 }), gkGate = _gkGate[0], setGkGate = _gkGate[1];
     var _skipConfirm = useState(null), skipConfirm = _skipConfirm[0], setSkipConfirm = _skipConfirm[1];
+    var _hiPrompt = useState(null), hiPrompt = _hiPrompt[0], setHiPrompt = _hiPrompt[1];
     var _shootPlan = useState({}), shootPlan = _shootPlan[0], setShootPlan = _shootPlan[1];
     var _activeWpn = useState(null), activeWpn = _activeWpn[0], setActiveWpn = _activeWpn[1];
     var _shadowUsed = useState([false, false]), shadowUsed = _shadowUsed[0], setShadowUsed = _shadowUsed[1];
@@ -152,6 +153,7 @@
     var vpRef = useRef([[0, 0], [0, 0]]);
     var burdenConfirmedTurnRef = useRef([-1, -1]);
     var oppScoreCheckedRef = useRef(-1);
+    var hiPromptPassedRef = useRef('');
     var aiCbCheckedRef = useRef('');
 
     /* ---- Derived State (Zero Globals) ---- */
@@ -253,7 +255,7 @@
     };
     var secPrompt = secQueue.length ? secQueue[0] : null;
     var cgModalOpen = !!(cg && (!cg.stage || cg.stage === 'roll'));
-    var diceBusy = !!(cb || cgModalOpen || fx || ex || sc || stkPop || skipConfirm || secPrompt);
+    var diceBusy = !!(cb || cgModalOpen || fx || ex || sc || stkPop || skipConfirm || secPrompt || hiPrompt);
     var all = useMemo(function () {
       var acc = [];
       for (var ui = 0; ui < units.length; ui++) {
@@ -377,7 +379,7 @@
     var fst = function (x) {
       if (R.fst) return R.fst(x, ctx);
       if (AI.fst) return AI.fst(x, ctx);
-      return !!(x && x.chg);
+      return !!(x && x.chg && !x.heroicChg);
     };
 
     var isFightPhase = step === 'battle' && phase === 'Fight' && !over;
@@ -602,7 +604,7 @@
         setPendingEndPhase(null);
         return;
       }
-      if (cb || qa || al || ex || fx || aiRep || cg || sc || stkPop || secPrompt || dis || sporeSeed) return;
+      if (cb || qa || al || ex || fx || aiRep || cg || sc || stkPop || secPrompt || hiPrompt || dis || sporeSeed) return;
       var t = setTimeout(function () {
         nextPhase(true);
       }, 60);
@@ -792,20 +794,42 @@
             );
           });
           var c0 = 0;
+          var isMultiHardpointModel = d.n <= 2 && /Vehicle|Monster|Walker|Battlesuit|Titanic/i.test((d.kw || '') + ' ' + d.name);
           (A.md || []).forEach(function (g) {
             var left = g.cap * q.mult;
+            var gModelCursor = 0;
+            var defMatch = /\(default\s+([^)]+)\)/i.exec(g.g || '');
+            var defRepLow = defMatch ? defMatch[1].trim().toLowerCase().replace(/s\s*$/, '') : '';
             g.o.forEach(function (o) {
               if (o.slot === 'x') return;
               var ws = o.w.map(WH.PW).map(tg);
               var cnt = Math.min((q.spec || {})[o.n] || 0, left);
               left -= cnt;
+              if (cnt <= 0) return;
               ws.forEach(function (w) {
                 if (!exW.some(function (z) { return z.tag === w.tag; })) exW.push(w);
               });
-              for (var i = 0; i < cnt && c0 < n; i++, c0++) {
-                models[c0].wpn = models[c0].wpn
-                  .filter(function (t) { return !(o.slot === 'rm' ? /\|[rm]$/.test(t) : t.endsWith('|' + o.slot)); })
-                  .concat(ws.map(function (w) { return w.tag; }));
+              if (isMultiHardpointModel || d.n === 1) {
+                for (var kIdx = 0; kIdx < cnt; kIdx++) {
+                  var mIdx = n > 0 ? (gModelCursor % n) : 0;
+                  gModelCursor++;
+                  var filteredWpn = models[mIdx].wpn.filter(function (t) {
+                    if (o.slot === 'm' && !defRepLow) return !t.endsWith('|m');
+                    if (!defRepLow) return true;
+                    var wNameLow = t.split('|')[0].toLowerCase();
+                    return wNameLow.indexOf(defRepLow) < 0;
+                  });
+                  ws.forEach(function (w) {
+                    if (filteredWpn.indexOf(w.tag) < 0) filteredWpn.push(w.tag);
+                  });
+                  models[mIdx].wpn = filteredWpn;
+                }
+              } else {
+                for (var i = 0; i < cnt && c0 < n; i++, c0++) {
+                  models[c0].wpn = models[c0].wpn
+                    .filter(function (t) { return !(o.slot === 'rm' ? /\|[rm]$/.test(t) : t.endsWith('|' + o.slot)); })
+                    .concat(ws.map(function (w) { return w.tag; }));
+                }
               }
             });
           });
@@ -2367,7 +2391,7 @@
     }
 
     function reBs(u, k) {
-      var cost = R.stratCost11e(u.p, u.id, 1, ctx);
+      var cost = R.stratCost11e(u.p, u.id, 1, ctx, 'rr');
       if (cp[u.p] < cost || !R.canS(u.p, 'rr', u.id, ctx, true)) return;
       var t = u.tr;
       if (!t) return;
@@ -3201,7 +3225,7 @@
     /* ---- Combat Resolution, Allocation & Transport Explosion ---- */
 
     function goToGround(t) {
-      var cost = R.stratCost11e(t.p, t.id, 1, ctx);
+      var cost = R.stratCost11e(t.p, t.id, 1, ctx, 'gg');
       if (cp[t.p] < cost || !R.canS(t.p, 'gg', t.id, ctx)) return;
       spendCp(t.p, cost);
       useS(t.p, 'gg', t.id);
@@ -3222,7 +3246,7 @@
         setMsg(a.ow ? 'Snap Shooting (15.09): cannot re-roll Hit rolls.' : 'Indirect Fire (10.07): cannot re-roll Hit rolls.');
         return;
       }
-      var cost = R.stratCost11e(p, uid, 1, ctx);
+      var cost = R.stratCost11e(p, uid, 1, ctx, 'rr');
       if (r[k][i].rr || (ai && p === 1)) return;
       if (cp[p] < cost) { setMsg('Need ' + cost + ' CP to Command Re-Roll.'); return; }
       if (!R.canS(p, 'rr', uid, ctx)) { setMsg('Command Re-Roll unavailable for this unit/phase.'); return; }
@@ -3243,7 +3267,7 @@
       var w = c && c.w;
       if (!r || !w) return;
       var a = R.calcAtk(c, ctx);
-      var cost = R.stratCost11e(c.by, c.uid, 1, ctx);
+      var cost = R.stratCost11e(c.by, c.uid, 1, ctx, 'rr');
       if (!/D/.test(String(w.D)) || (r.dr || []).indexOf(i) >= 0 || (ai && c.by === 1) ||
           cp[c.by] < cost || !R.canS(c.by, 'rr', c.uid, ctx)) return;
       var rawFailedSr = r.sr.filter(function (x) { return !x.ok; });
@@ -3334,7 +3358,7 @@
 
       var RR = function (p0, uid0, st0) {
         return !(st0 === 1 && (a.ow || a.indBlind)) &&
-          cp[p0] >= R.stratCost11e(p0, uid0, 1, ctx) &&
+          cp[p0] >= R.stratCost11e(p0, uid0, 1, ctx, 'rr') &&
           R.canS(p0, 'rr', uid0, ctx) &&
           !(ai && p0 === 1);
       };
@@ -4196,7 +4220,7 @@
       if (!cg) return;
       var u = units.find(function (x) { return x.id === cg.uid; });
       if (!u) return;
-      var cost = R.stratCost11e(u.p, u.id, 1, ctx);
+      var cost = R.stratCost11e(u.p, u.id, 1, ctx, 'rr');
       if (rr === 6 && (!R.canS(u.p, 'rr', u.id, ctx) || cp[u.p] < cost)) return;
 
       var pr = cg.res;
@@ -4350,14 +4374,13 @@
           resMsg = ai && u.p === 1 ? 'The charge fails.' : 'No legal per-model path reaches Engagement Range while keeping Coherency.';
         }
       }
-      if (ok && t && !cg.heroicMode) {
+      if (ok && t) {
         krush = rollChargeImpactMW(u, t);
       }
-      var grantsChgBonus = !cg.heroicMode;
       patchU(u.id, function (x) {
         return Object.assign({}, x, {
           cd: true,
-          chg: grantsChgBonus ? ok : x.chg,
+          chg: ok ? true : x.chg,
           heroicChg: cg.heroicMode ? ok : x.heroicChg,
           models: ok
             ? x.models.map(function (m) {
@@ -4382,7 +4405,7 @@
       });
       cgRef.current = legNext;
       setCg(legNext);
-      setOv(ok ? u.id : null);
+      if (!cg.heroicMode) setOv(ok ? u.id : null);
       say(pl(u.p) + ': ' + u.label + ' charges ' + ts.map(function (x) { return x.label; }).join(' + ') + ': ' + effRoll + ' vs ' + need.toFixed(1) + '. ' + (ok ? 'Success.' : 'Failed.'));
     }
 
@@ -4513,6 +4536,7 @@
           return Object.assign({}, x, {
             cd: true,
             chg: false,
+            heroicChg: false,
             models: snapStart
               ? x.models.map(function (m) {
                   return snapStart[m.id] ? Object.assign({}, m, { x: snapStart[m.id].x, y: snapStart[m.id].y, a: snapStart[m.id].a }) : m;
@@ -4739,12 +4763,12 @@
       var primaryTgt = targetUnits[0] || null;
       var krush = primaryTgt ? rollChargeImpactMW(u, primaryTgt) : null;
 
-      // 15.11 Heroic Intervention does not grant Charge bonus (Fights First), so chg is true only for normal charges
-      var grantsChargeBonus = !curCg.heroicMode;
+      // 15.11 Heroic Intervention counts as having made a Charge move (chg: true for [LANCE]/abilities),
+      // while heroicChg: true withholds the Charge bonus (Fights First) in R.fst().
       patchU(u.id, function (x) {
         return Object.assign({}, x, {
           cd: true,
-          chg: grantsChargeBonus ? true : x.chg,
+          chg: true,
           heroicChg: curCg.heroicMode ? true : x.heroicChg
         });
       });
@@ -4957,7 +4981,7 @@
     /* ---- Stratagems, Scoring, Phases & AI Step ---- */
 
     function runExplosives(u, t) {
-      var cost = R.stratCost11e(u.p, u.id, 1, ctx);
+      var cost = R.stratCost11e(u.p, u.id, 1, ctx, 'exp');
       if (!R.canS(u.p, 'exp', u.id, ctx) || cp[u.p] < cost) return;
       spendCp(u.p, cost);
       useS(u.p, 'exp', u.id);
@@ -4968,7 +4992,7 @@
     }
 
     function runCrush(u, t) {
-      var cost = R.stratCost11e(u.p, u.id, 1, ctx);
+      var cost = R.stratCost11e(u.p, u.id, 1, ctx, 'ci');
       if (!R.canS(u.p, 'ci', u.id, ctx) || cp[u.p] < cost) return;
       spendCp(u.p, cost);
       useS(u.p, 'ci', u.id);
@@ -5333,6 +5357,8 @@
       setOpenPop(null);
       setSecQueue([]);
       setPendingEndPhase(null);
+      setHiPrompt(null);
+      hiPromptPassedRef.current = '';
       burdenConfirmedTurnRef.current = [-1, -1];
       oppScoreCheckedRef.current = -1;
       syncSetVp([[0, 0], [0, 0]]);
@@ -5365,6 +5391,7 @@
     }
 
     function nextPhase(force) {
+      if (hiPrompt) { setMsg('Choose a Heroic Intervention unit or Pass first.'); return; }
       if (secQueue && secQueue.length) { setMsg('Complete the open Secondary Mission prompt first.'); return; }
       if (dis) { setMsg('Finish placing or cancel the Disembark first.'); return; }
       if (sporeSeed) { setMsg('Finish placing or cancel Seed Spore Mines first.'); return; }
@@ -5468,6 +5495,13 @@
             setPendingEndPhase(eKey());
             return;
           }
+        }
+      }
+      if (ai && ap === 1 && phase === 'Charge' && hiPromptPassedRef.current !== eKey()) {
+        var hiCands = R.eligibleHeroicUnits11e ? R.eligibleHeroicUnits11e(0, buildCtx()) : [];
+        if (hiCands.length > 0) {
+          setHiPrompt({ p: 0, turnKey: eKey() });
+          return;
         }
       }
       setPendingEndPhase(null);
@@ -5621,7 +5655,7 @@
           next = stampStartOnObj(next.map(function (u) {
             return Object.assign({}, u, {
               mv: null, shot: [], selectedToShoot: false, fought: false, cl: false, clObj: null,
-              plundered: false, plunderFeat: null, tested: false, chg: false, cd: false,
+              plundered: false, plunderFeat: null, tested: false, chg: false, heroicChg: false, cd: false,
               dis: false, arrivedThisTurn: false, oi: 0, gg: false, pi: false, fw: null, fw2: null,
               cof: false, ec: false, ws: false, obsCount: 0, withered: null,
               gkGuided: null, gkIntMoved: false, gkMightTurn: null,
@@ -5739,6 +5773,13 @@
     }
 
     function getAdvanceMeta() {
+      if (cg && cg.stage === 'targets' && !(ai && cg.p === 1)) {
+        var hasT = !!(cg.tids && cg.tids.length);
+        return { label: hasT ? 'Lock Charge Targets & Move \u203a' : 'Select Charge Target(s) on Board', disabled: !hasT, aiWait: false, kind: 'cg_targets' };
+      }
+      if (cg && cg.stage === 'move' && !(ai && cg.p === 1)) {
+        return { label: 'Finish ' + (cg.heroicMode ? 'Heroic Intervention' : 'Charge Move') + ' \u203a', disabled: false, aiWait: false, kind: 'cg_move' };
+      }
       if (aiRep) return { label: 'Confirm & Continue \u203a', disabled: false, aiWait: true, kind: 'confirm' };
       if (step === 'deploy') {
         if (turn === null) {
@@ -5759,6 +5800,8 @@
     }
 
     function advancePrimary() {
+      if (cg && cg.stage === 'targets' && !(ai && cg.p === 1)) { confirmChargeTargets11e(); return; }
+      if (cg && cg.stage === 'move' && !(ai && cg.p === 1)) { finishChargeMove11e(); return; }
       if (aiRep) { repOk(); return; }
       if (step === 'deploy') {
         if (turn === null) {
@@ -5929,6 +5972,7 @@
         if (showShortcuts) { setShowShortcuts(false); return; }
         if (showHelp) { setShowHelp(false); return; }
         if (testRep) { setTestRep(null); return; }
+        if (hiPrompt) { passHeroicPrompt(); return; }
         if (skipConfirm) { setSkipConfirm(null); return; }
         if (cb && (!cb.res || cb.res.st === 0) && !(cb.salvoIdx > 0) && !(ai && cb.by === 1)) {
           setCb(null); setQa(null); return;
@@ -5993,7 +6037,12 @@
           }
           return;
         }
+        if (hiPrompt) { passHeroicPrompt(); return; }
         if (skipConfirm) { setSkipConfirm(null); nextPhase(true); return; }
+        if ((phase === 'Charge' || (cg && cg.heroicMode)) && cg && !(ai && cg.p === 1)) {
+          if (cg.stage === 'targets' && (cg.tids || []).length > 0) { confirmChargeTargets11e(); return; }
+          if (cg.stage === 'move') { finishChargeMove11e(); return; }
+        }
         if (aiRep) { repOk(); return; }
         if (al) return;
 
@@ -6172,6 +6221,19 @@
       };
     }, []);
 
+    var triggerHeroicFromPrompt = function (uid, mode) {
+      setHiPrompt(null);
+      setPendingEndPhase(eKey());
+      declareCharge11e(uid, { heroicMode: mode });
+    };
+
+    var passHeroicPrompt = function () {
+      hiPromptPassedRef.current = eKey();
+      setHiPrompt(null);
+      setPendingEndPhase(null);
+      nextPhase(true);
+    };
+
         var uiState = {
       step: step, cfg: cfg, board: board, terrain: terrain, arm: arm, aiProfile: aiProfile,
       gsel: gsel, roll: roll, firstRoll: firstRoll, units: units, turn: turn, active: active, sel: sel, hov: hov,
@@ -6182,7 +6244,7 @@
       ov: ov, vo: vo, dk: dk, pin: pin, ai: ai, lq: lq, rq: rq, formationsLocked: formationsLocked, fx: fx, fxF: fxF, ruler: ruler,
       rm: rm, aiRep: aiRep, aiTrails: aiTrails, mb: mb, qa: qa, su: su, cn: cn, ct: ct,
       stk: stk, hc: hc, dis: dis, hoverOn: hoverOn, showHelp: showHelp, showShortcuts: showShortcuts, showDiceStats: showDiceStats, showFirstRollModal: showFirstRollModal, stkPop: stkPop,
-      testRep: testRep, useLH: useLH, gkGate: gkGate, skipConfirm: skipConfirm, secPrompt: secPrompt,
+      testRep: testRep, useLH: useLH, gkGate: gkGate, skipConfirm: skipConfirm, hiPrompt: hiPrompt, secPrompt: secPrompt,
       shadowUsed: shadowUsed, sporeSeed: sporeSeed,
       cam: cam, isPanning: isPanning, panMode: panMode, spaceHeld: spaceHeld, openPop: openPop, lastAiRep: lastAiRep, advanceMeta: getAdvanceMeta(),
       shootPlan: shootPlan, activeWpn: activeWpn, ap: ap, phase: phase, wl: wl, over: over, aiTurn: aiTurn
@@ -6239,7 +6301,7 @@
         patchU(uid, function (q) { return Object.assign({}, q, { shrineTokensUsed: ((q.shrineTokensUsed || 0) + 1) }); });
         say('Aspect Shrine Token spent: ' + (stage === 1 ? 'Hit' : 'Wound') + ' roll becomes an unmodified 6!');
       },
-      setTestRep: setTestRep, hv: hv, spin: spin, unitOf: unitOf, isSel: isSel,
+      setTestRep: setTestRep, setHiPrompt: setHiPrompt, triggerHeroicFromPrompt: triggerHeroicFromPrompt, passHeroicPrompt: passHeroicPrompt, hv: hv, spin: spin, unitOf: unitOf, isSel: isSel,
       board: boardClick, down: down, pmove: pmove, up: up, tok: tok,
       setHov: setHov, setRuler: setRuler, setRm: setRm,
       setCam: setCam, zoomBoardAt: zoomBoardAt, resetCam: resetCam, setPanMode: setPanMode,

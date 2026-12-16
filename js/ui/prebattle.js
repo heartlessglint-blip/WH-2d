@@ -957,7 +957,9 @@
           <div className="sans mute" style=${{ fontWeight: 700, fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.04em', margin: '4px 0 3px' }}>
             ${c.label} (${buckets[c.id].length})
           </div>
-          ${buckets[c.id].map(function (q) { return sqCard(p, q, arm, actions); })}
+          ${buckets[c.id].map(function (q) {
+            return html`<${SquadCard} key=${q.uid} p=${p} q=${q} arm=${arm} actions=${actions} />`;
+          })}
         </div>`;
       });
   }
@@ -1031,20 +1033,359 @@
     </div>`;
   }
 
-  function sqCard(p, q, arm, actions) {
+  function parseWeaponProfile(x) {
+    var PW = WH.PW || function (s) { return typeof s === 'object' ? s : { n: String(s || '') }; };
+    var w = typeof x === 'string' ? PW(x) : (x || {});
+    var R = WH.rules || {};
+    var kwRaw = String(w.kw || '').trim();
+    var isTor = /Torrent|\bTOR\b/i.test(kwRaw);
+    var skillTxt = isTor
+      ? 'Auto'
+      : ((w.k != null && !isNaN(w.k) && w.k > 0) ? (w.k + '+') : '\u2014');
+    var apNum = w.AP != null && w.AP !== '' ? +w.AP : 0;
+    var apTxt = apNum === 0 ? '0' : (apNum > 0 ? '-' + apNum : String(apNum));
+    var kwFull = kwRaw;
+    if (kwRaw && typeof R.wfmt === 'function') {
+      var m = /\[([^\]]+)\]\s*$/.exec(R.wfmt(w));
+      if (m) kwFull = m[1];
+    }
+    return {
+      n: w.n || 'Weapon',
+      t: w.t === 'm' ? 'm' : 'r',
+      typeLabel: w.t === 'm' ? 'Melee' : 'Ranged',
+      rng: w.t === 'm' ? 'Melee' : ((w.R || 0) + '"'),
+      A: w.A != null && w.A !== '' ? String(w.A) : '1',
+      skill: skillTxt,
+      S: w.S != null && w.S !== '' ? String(w.S) : '\u2014',
+      AP: apTxt,
+      D: w.D != null && w.D !== '' ? String(w.D) : '1',
+      kw: kwFull
+    };
+  }
+
+  function buildOptionWeapons(baseWps, opt) {
+    var base = (baseWps || []).map(parseWeaponProfile);
+    var combined;
+    if (!opt) {
+      combined = base.map(function (w) { return Object.assign({}, w, { status: 'base' }); });
+    } else {
+      var repSet = new Set(opt.rep || []);
+      var added = (opt.w || []).map(function (x) {
+        return Object.assign(parseWeaponProfile(x), { status: 'added' });
+      });
+      var kept = base
+        .filter(function (w) { return !repSet.has(w.n); })
+        .map(function (w) { return Object.assign({}, w, { status: 'kept' }); });
+      combined = added.concat(kept);
+    }
+    // Group Ranged weapons first, then Close Combat (Melee) weapons for clean side-by-side scanning
+    var rangedRows = combined.filter(function (w) { return w.t !== 'm'; });
+    var meleeRows = combined.filter(function (w) { return w.t === 'm'; });
+    return rangedRows.concat(meleeRows);
+  }
+
+  function renderWeaponComparisonTable(rows) {
+    if (!rows || !rows.length) {
+      return html`<div className="mute" style=${{ fontSize: '12px', padding: '4px 0' }}>No weapon profile changes (stat/ability option only).</div>`;
+    }
+    return html`<div style=${{ overflowX: 'auto', marginTop: '6px' }}>
+      <table className="wpn-cmp-table sans" style=${{ width: '100%', borderCollapse: 'collapse', fontSize: '12px' }}>
+        <thead>
+          <tr style=${{ borderBottom: '1px solid var(--line)', color: 'var(--mute)', fontSize: '11px', textTransform: 'uppercase' }}>
+            <th style=${{ textAlign: 'left', padding: '3px 6px' }}>Weapon</th>
+            <th style=${{ textAlign: 'center', padding: '3px 4px' }}>Type</th>
+            <th style=${{ textAlign: 'center', padding: '3px 4px' }}>Rng</th>
+            <th style=${{ textAlign: 'center', padding: '3px 4px' }}>A</th>
+            <th style=${{ textAlign: 'center', padding: '3px 4px' }}>BS/WS</th>
+            <th style=${{ textAlign: 'center', padding: '3px 4px' }}>S</th>
+            <th style=${{ textAlign: 'center', padding: '3px 4px' }}>AP</th>
+            <th style=${{ textAlign: 'center', padding: '3px 4px' }}>D</th>
+            <th style=${{ textAlign: 'left', padding: '3px 6px' }}>Abilities</th>
+          </tr>
+        </thead>
+        <tbody>
+          ${rows.map(function (w, idx) {
+            var isAdded = w.status === 'added';
+            var isKept = w.status === 'kept';
+            return html`<tr key=${w.n + '_' + idx} style=${{
+              borderBottom: '1px dotted var(--line)',
+              opacity: isKept ? 0.78 : 1,
+              background: isAdded ? 'color-mix(in srgb, var(--ok) 11%, transparent)' : 'transparent'
+            }}>
+              <td style=${{ padding: '4px 6px', fontWeight: isKept ? 500 : 700 }}>
+                ${isAdded ? html`<span className="chip y" style=${{ padding: '0 4px', marginRight: '5px', fontSize: '10px', animation: 'none' }}>NEW</span>` : null}
+                ${w.n}
+                ${isKept ? html` <small className="mute">(kept)</small>` : null}
+              </td>
+              <td style=${{ textAlign: 'center', padding: '4px' }}>
+                <small style=${{
+                  fontWeight: 700,
+                  color: w.t === 'm' ? 'var(--p1)' : 'var(--p0)'
+                }}>${w.typeLabel}</small>
+              </td>
+              <td style=${{ textAlign: 'center', padding: '4px' }}>${w.rng}</td>
+              <td style=${{ textAlign: 'center', padding: '4px', fontWeight: 700 }}>${w.A}</td>
+              <td style=${{ textAlign: 'center', padding: '4px' }}>${w.skill}</td>
+              <td style=${{ textAlign: 'center', padding: '4px', fontWeight: 700 }}>${w.S}</td>
+              <td style=${{ textAlign: 'center', padding: '4px' }}>${w.AP}</td>
+              <td style=${{ textAlign: 'center', padding: '4px', fontWeight: 700 }}>${w.D}</td>
+              <td style=${{ padding: '4px 6px', fontSize: '11.5px' }}>
+                ${w.kw ? html`<span className="ok">${w.kw}</span>` : html`<span className="mute">\u2014</span>`}
+              </td>
+            </tr>`;
+          })}
+        </tbody>
+      </table>
+    </div>`;
+  }
+
+  function LoadoutComparisonModal(props) {
+    var useEffect = global.React.useEffect;
+    var p = props.p, q = props.q, u = props.u, A = props.A, baseWps = props.baseWps, n = props.n, pts = props.pts, actions = props.actions, onClose = props.onClose;
+    var D = WH.data || {}, INVL = D.INVL || {};
+    var sqOpts = A.sq || [];
+    var mdGroups = A.md || [];
+    var sp = q.spec || {};
+    var curLoadout = q.loadout || '';
+    var activeSo = sqOpts.find(function (o) { return o.n === curLoadout; }) || null;
+    var baseInv = INVL[u.name] || null;
+    var effStats = activeSo && activeSo.dW
+      ? (u.stats || '').replace(/W(\d+)/, function (_, w) { return 'W' + (+w + activeSo.dW); })
+      : (u.stats || '');
+    if ((sp["'Ard Case"] || 0) > 0) effStats = effStats.replace(/Sv\d\+/, 'Sv2+');
+
+    useEffect(function () {
+      var onKey = function (e) {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          onClose();
+        }
+      };
+      global.window.addEventListener('keydown', onKey, true);
+      return function () { global.window.removeEventListener('keydown', onKey, true); };
+    }, [onClose]);
+
+    var pickWholeSquadLoadout = function (val) {
+      if (actions.setSq) {
+        actions.setSq(p, q.uid, function (z) {
+          var clean = Object.assign({}, z, { loadout: val });
+          delete clean.loadoutR;
+          delete clean.loadoutM;
+          return clean;
+        });
+      }
+      if (!mdGroups.length) onClose();
+    };
+
+    var adjustMdCount = function (optName, delta, cap, maxHere, used) {
+      if (!actions.setSq) return;
+      actions.setSq(p, q.uid, function (z) {
+        var nextSpec = Object.assign({}, z.spec || {});
+        var cur = nextSpec[optName] || 0;
+        var nextVal = cur + delta;
+        if (nextVal < 0 || nextVal > maxHere || (delta > 0 && used >= cap)) return z;
+        nextSpec[optName] = nextVal;
+        return Object.assign({}, z, { spec: nextSpec });
+      });
+    };
+
+    var allLoadoutCards = [{ key: '', title: 'Standard / Default Arsenal', opt: null }].concat(
+      sqOpts.map(function (o) { return { key: o.n, title: o.n, opt: o }; })
+    );
+
+    return html`<div className="modal" onClick=${onClose}>
+      <div className="mbox loadout-modal" role="dialog" aria-modal="true"
+        aria-label=${'Loadout comparison for ' + u.name}
+        style=${{ maxWidth: '820px', width: '96vw' }}
+        onClick=${function (e) { e.stopPropagation(); }}>
+
+        <div className="row" style=${{ borderBottom: '2px solid var(--ink)', paddingBottom: '8px', marginBottom: '10px' }}>
+          <div>
+            <h2 style=${{ margin: 0, fontSize: '17px' }}>${u.name} \u2014 Loadout &amp; Weapon Comparison</h2>
+            <div className="sans mute" style=${{ fontSize: '12px', marginTop: '2px' }}>
+              ${tag(p)} \u00b7 <b>${n} model${n > 1 ? 's' : ''}</b> (${pts} pts) \u00b7 Statline: <b>${effStats}</b>${baseInv && !(activeSo && activeSo.ninv) ? (' \u00b7 Invuln ' + baseInv + '++') : ''}
+            </div>
+          </div>
+          <button onClick=${onClose} title="Close (Esc)">\u2715 Close</button>
+        </div>
+
+        ${sqOpts.length ? html`<div>
+          <div className="sans" style=${{ fontSize: '12.5px', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '6px' }}>
+            <b>${mdGroups.length ? '1. Click a Primary / Whole-Squad Loadout to Select:' : 'Click Any Loadout Card Below to Equip It:'}</b>
+            <small className="mute">Showing full resulting weapon arsenal for each configuration</small>
+          </div>
+
+          <div style=${{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+            ${allLoadoutCards.map(function (card) {
+              var isSelected = curLoadout === card.key;
+              var o = card.opt;
+              var rows = buildOptionWeapons(baseWps, o);
+              var repList = (o && o.rep) || [];
+              return html`<div key=${card.key || '__default__'}
+                className=${'loadout-card' + (isSelected ? ' selected' : '')}
+                role="button" tabIndex="0"
+                aria-pressed=${isSelected}
+                onClick=${function () { pickWholeSquadLoadout(card.key); }}
+                onKeyDown=${function (e) {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    pickWholeSquadLoadout(card.key);
+                  }
+                }}
+                style=${{
+                  border: isSelected ? '2px solid var(--ok)' : '1px solid var(--line)',
+                  borderRadius: '7px',
+                  padding: '10px 12px',
+                  cursor: 'pointer',
+                  background: isSelected
+                    ? 'color-mix(in srgb, var(--ok) 10%, var(--panel))'
+                    : 'var(--bg)',
+                  transition: 'border-color 0.12s ease, background 0.12s ease'
+                }}>
+                <div style=${{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+                  <div className="sans" style=${{ fontSize: '13.5px', fontWeight: 700 }}>
+                    ${isSelected ? html`<span className="ok" style=${{ marginRight: '6px' }}>\u2714</span>` : null}
+                    ${card.title}
+                  </div>
+                  <div style=${{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+                    ${o && o.dW ? html`<span className="chip y" style=${{ padding: '1px 6px', animation: 'none' }}>+${o.dW} Wounds</span>` : null}
+                    ${o && o.ninv ? html`<span className="chip n" style=${{ padding: '1px 6px', animation: 'none' }}>Loses Invuln Save</span>` : null}
+                    ${!o && baseInv ? html`<span className="chip y" style=${{ padding: '1px 6px', animation: 'none' }}>Keeps ${baseInv}++ Invuln</span>` : null}
+                    <span className="sans" style=${{
+                      fontSize: '11.5px', fontWeight: 700, padding: '2px 9px', borderRadius: '4px',
+                      background: isSelected ? 'var(--ok)' : 'var(--panel)',
+                      color: isSelected ? '#fff' : 'var(--ink)',
+                      border: '1px solid ' + (isSelected ? 'var(--ok)' : 'var(--ink)')
+                    }}>
+                      ${isSelected ? 'Equipped' : 'Click to Equip'}
+                    </span>
+                  </div>
+                </div>
+                ${repList.length ? html`<div className="sans mute" style=${{ fontSize: '11.5px', marginTop: '3px' }}>
+                  Replaces: <span className="bad">${repList.join(', ')}</span>
+                </div>` : null}
+                ${renderWeaponComparisonTable(rows)}
+              </div>`;
+            })}
+          </div>
+        </div>` : html`<div style=${{ marginBottom: '10px' }}>
+          <div className="sans" style=${{ fontSize: '12.5px', fontWeight: 700, marginBottom: '4px' }}>Base Datasheet Arsenal</div>
+          <div style=${{ border: '1px solid var(--line)', borderRadius: '7px', padding: '8px 12px', background: 'var(--bg)' }}>
+            ${renderWeaponComparisonTable(buildOptionWeapons(baseWps, null))}
+          </div>
+        </div>`}
+
+        ${mdGroups.length ? html`<div style=${{ marginTop: '14px', paddingTop: '10px', borderTop: '2px solid var(--line)' }}>
+          <div className="sans" style=${{ fontSize: '12.5px', fontWeight: 700, marginBottom: '6px' }}>
+            ${sqOpts.length ? '2. Hardpoints, Sponsons & Special Wargear Upgrades:' : 'Hardpoints, Sponsons & Special Wargear Upgrades:'}
+          </div>
+          ${mdGroups.map(function (g) {
+            var isFlagGroup = (g.o || []).length > 0 && g.o.every(function (o) { return o.slot === 'x'; });
+            var cap = isFlagGroup ? g.cap : g.cap * q.mult;
+            var used = (g.o || []).reduce(function (t, o) { return t + (sp[o.n] || 0); }, 0);
+            var isMultiModelSwap = !isFlagGroup && u.n >= 3 && cap < n;
+            var restModels = Math.max(0, n - used);
+
+            return html`<div key=${g.g} style=${{
+              border: '1px solid var(--line)', borderRadius: '7px', padding: '9px 12px', marginBottom: '8px', background: 'var(--bg)'
+            }}>
+              <div className="row" style=${{ borderBottom: 'none', paddingBottom: '4px' }}>
+                <b className="sans" style=${{ fontSize: '12.5px' }}>${g.g}</b>
+                <span className=${'chip ' + (used > 0 ? 'y' : '')} style=${{ padding: '1px 7px', animation: 'none' }}>
+                  ${used} / ${cap} selected${isMultiModelSwap ? (' \u00b7 ' + restModels + ' keep default') : ''}
+                </span>
+              </div>
+
+              ${(g.o || []).map(function (o) {
+                var curVal = sp[o.n] || 0;
+                var maxHere = (o.slot === 'x' || (u.n === 1 && q.mult === 1)) ? 1 : cap;
+                var wRows = (o.w || []).map(function (x) {
+                  return Object.assign(parseWeaponProfile(x), { status: curVal > 0 ? 'added' : 'base' });
+                });
+                var canToggleSingle = cap === 1 || maxHere === 1;
+
+                return html`<div key=${o.n} style=${{
+                  border: curVal > 0 ? '1.5px solid var(--ok)' : '1px solid var(--line)',
+                  borderRadius: '6px', padding: '7px 10px', marginTop: '6px',
+                  background: curVal > 0 ? 'color-mix(in srgb, var(--ok) 9%, var(--panel))' : 'var(--panel)',
+                  cursor: canToggleSingle ? 'pointer' : 'default'
+                }}
+                onClick=${function () {
+                  if (!canToggleSingle) return;
+                  if (curVal > 0) adjustMdCount(o.n, -1, cap, maxHere, used);
+                  else if (cap === 1 && used >= 1 && actions.setSq) {
+                    actions.setSq(p, q.uid, function (z) {
+                      var nextSpec = Object.assign({}, z.spec || {});
+                      (g.o || []).forEach(function (other) { nextSpec[other.n] = 0; });
+                      nextSpec[o.n] = 1;
+                      return Object.assign({}, z, { spec: nextSpec });
+                    });
+                  } else if (used < cap) {
+                    adjustMdCount(o.n, 1, cap, maxHere, used);
+                  }
+                }}>
+                  <div style=${{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                    <span className="sans" style=${{ fontWeight: 700, fontSize: '12.5px' }}>
+                      ${curVal > 0 ? html`<span className="ok" style=${{ marginRight: '5px' }}>\u2714</span>` : null}
+                      ${o.n}
+                      ${o.slot === 'x' ? html` <small className="mute">(Wargear ability)</small>` : null}
+                    </span>
+                    <span className="sans" style=${{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}
+                      onClick=${function (e) { e.stopPropagation(); }}>
+                      <button disabled=${!curVal} onClick=${function () { adjustMdCount(o.n, -1, cap, maxHere, used); }}>\u2212</button>
+                      <b style=${{ minWidth: '18px', textAlign: 'center' }}>${curVal}</b>
+                      <button disabled=${used >= cap || curVal >= maxHere} onClick=${function () { adjustMdCount(o.n, 1, cap, maxHere, used); }}>+</button>
+                    </span>
+                  </div>
+                  ${wRows.length ? renderWeaponComparisonTable(wRows) : null}
+                </div>`;
+              })}
+            </div>`;
+          })}
+        </div>` : null}
+
+        <div className="btns" style=${{ justifyContent: 'flex-end', marginTop: '12px', marginBottom: 0 }}>
+          <button className="go" onClick=${onClose}>Done \u2713</button>
+        </div>
+      </div>
+    </div>`;
+  }
+
+  function SquadCard(props) {
+    var useState = global.React.useState;
+    var _modal = useState(false), showLoadoutModal = _modal[0], setShowLoadoutModal = _modal[1];
+
+    var p = props.p, q = props.q, arm = props.arm, actions = props.actions;
     var F = WH.factions || {}, WP = WH.weapons || {}, D = WH.data || {};
     var ALT = D.ALT || {}, SZ = D.SZ || {};
-    var PW = WH.PW || function (s) { return { n: s }; };
-    var pf = (WH.rules && WH.rules.pf) || function (x) { return typeof x === 'string' ? x : (x && x.n) || ''; };
 
     var a = arm[p], fac = a && F[a.f];
     if (!fac || !fac.units[q.uIdx]) return null;
 
     var u = fac.units[q.uIdx], mm = maxMult(u), n = sqN(u, q.mult);
     var A = ALT[u.name] || {};
+    var baseWps = WP[u.name] || [];
     var so = (A.sq || []).find(function (o) { return o.n === q.loadout; });
     var ks = a.squads.filter(function (z) { return z.uIdx === q.uIdx; });
     var sp = q.spec || {};
+    var enhObj = (q.enh && WH.enhancements && WH.enhancements.getEnhancement(q.enh)) || null;
+    var totalPts = sqC(u, q.mult) + (enhObj ? enhObj.cost : 0);
+
+    var activeWps = buildOptionWeapons(baseWps, so);
+    var activeMdPicks = [];
+    var totalMdSlots = 0;
+    (A.md || []).forEach(function (g) {
+      var isFlag = (g.o || []).length > 0 && g.o.every(function (o) { return o.slot === 'x'; });
+      totalMdSlots += isFlag ? g.cap : g.cap * q.mult;
+      (g.o || []).forEach(function (o) {
+        var cnt = sp[o.n] || 0;
+        if (cnt > 0) activeMdPicks.push(cnt > 1 ? (cnt + '\u00d7 ' + o.n) : o.n);
+      });
+    });
+
+    var hasCustomizableWargear = !!(A.sq || A.md);
+    var canInspectArsenal = hasCustomizableWargear || baseWps.length >= 3;
+    var sqOptionCount = (A.sq ? A.sq.length + 1 : 0);
 
     return html`<div className="sqc" key=${q.uid}>
       <div className="row">
@@ -1055,10 +1396,11 @@
             title="Designate Warlord (Strategic Commander Warlords generate +1 CP at the start of each Battle Round while alive)"
             onClick=${function () {
               if (actions.upd) actions.upd(p, function (x) { return Object.assign({}, x, { warlordUid: q.uid }); });
-            }}>${a.warlordUid === q.uid ? '★ Warlord' : 'Set Warlord'}</button>` : null}
+            }}>${a.warlordUid === q.uid ? '\u2605 Warlord' : 'Set Warlord'}</button>` : null}
           <button onClick=${function () { if (actions.delSq) actions.delSq(p, q.uid); }}>Remove</button>
         </span>
       </div>
+
       <div className="sans" style=${{ margin: '4px 0' }}>
         ${mm > 1
           ? Array.from({ length: mm }, function (_, i) { return i + 1; }).map(function (m) {
@@ -1068,8 +1410,9 @@
                 }}>${SZ[u.name] ? sqN(u, m) + ' models' : m + 'x'}</button>`;
             })
           : html`<small className="mute">1x only</small>`}
-        <b> ${SZ[u.name] ? '' : q.mult + 'x = '}${n} model${n > 1 ? 's' : ''}, ${sqC(u, q.mult) + ((q.enh && WH.enhancements && WH.enhancements.getEnhancement(q.enh)) ? WH.enhancements.getEnhancement(q.enh).cost : 0)} pts${q.enh && WH.enhancements && WH.enhancements.getEnhancement(q.enh) ? ' (incl. +' + WH.enhancements.getEnhancement(q.enh).cost + ' pt Enhancement)' : ''}</b>
+        <b> ${SZ[u.name] ? '' : q.mult + 'x = '}${n} model${n > 1 ? 's' : ''}, ${totalPts} pts${enhObj ? ' (incl. +' + enhObj.cost + ' pt Enhancement)' : ''}</b>
       </div>
+
       ${(function () {
         var ENH = WH.enhancements;
         if (!ENH) return null;
@@ -1083,7 +1426,7 @@
         var capFullForNew = (!curEnh || curEnh.exemptFromCap) && usedCap >= maxCap;
         return html`<div className="cust" style=${{ marginTop: '4px', borderTop: '1px dashed var(--line)', paddingTop: '4px' }}>
           <label>
-            <span style=${{ fontWeight: 700 }}>✦ Enhancement</span> <small className="mute">(${usedCap}/${maxCap} army slots)</small>
+            <span style=${{ fontWeight: 700 }}>\u2726 Enhancement</span> <small className="mute">(${usedCap}/${maxCap} army slots)</small>
             <select value=${q.enh || ''} disabled=${!eligList.length && !q.enh}
               onChange=${function (e) {
                 var val = e.target.value || null;
@@ -1094,7 +1437,7 @@
                 var dup = takenIds.has(enh.id);
                 var blockedByCap = !enh.exemptFromCap && capFullForNew && q.enh !== enh.id;
                 return html`<option key=${enh.id} value=${enh.id} disabled=${dup || blockedByCap}>
-                  ${enh.name} (+${enh.cost} pts · ${enh.det}${enh.exemptFromCap ? ' · FREE SLOT' : ''})${dup ? ' [already taken]' : (blockedByCap ? ' [cap full]' : '')}
+                  ${enh.name} (+${enh.cost} pts \u00b7 ${enh.det}${enh.exemptFromCap ? ' \u00b7 FREE SLOT' : ''})${dup ? ' [already taken]' : (blockedByCap ? ' [cap full]' : '')}
                 </option>`;
               })}
             </select>
@@ -1104,64 +1447,39 @@
           </small>` : null}
         </div>`;
       })()}
-      ${A.sq || A.md ? html`<div className="cust">
-        ${A.sq ? html`<div>
-          <label>Whole-Squad weapons
-            <select value=${q.loadout || ''} onChange=${function (e) {
-              var val = e.target.value;
-              if (actions.setSq) actions.setSq(p, q.uid, function (z) { return Object.assign({}, z, { loadout: val }); });
-            }}>
-              <option value="">Default: ${(WP[u.name] || []).map(function (w) { return w.n; }).join(', ')}</option>
-              ${A.sq.map(function (o) { return html`<option key=${o.n} value=${o.n}>${o.n}</option>`; })}
-            </select>
-          </label>
-          ${so ? html`<small className="mute">
-            ${so.w.map(function (x) { return PW(x).n + ' (' + pf(x) + ')'; }).join('; ')}${so.dW ? '. +' + so.dW + ' W per model' : ''}${so.ninv ? '. Loses its Invulnerable Save' : ''}.
-          </small>` : null}
-        </div>` : null}
-        ${(A.md || []).map(function (g) {
-          var isFlagGroup = (g.o || []).length > 0 && g.o.every(function (o) { return o.slot === 'x'; });
-          var cap = isFlagGroup ? g.cap : g.cap * q.mult;
-          var used = g.o.reduce(function (t, o) { return t + (sp[o.n] || 0); }, 0);
-          var restModels = Math.max(0, n - used);
-          return html`<div key=${g.g}>
-            <small className="mute">
-              ${isFlagGroup
-                ? (g.g + ': ' + used + ' / ' + cap + ' squad upgrade' + (cap > 1 ? 's' : '') + ' active.')
-                : (g.g + ': ' + used + ' / ' + cap + ' (' + g.cap + ' per 1x). The other ' + restModels + ' model' + (restModels === 1 ? '' : 's') + ' keep the default weapon.')}
+
+      ${canInspectArsenal ? html`<div className="cust">
+        <div style=${{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <div style=${{ minWidth: 0, flex: '1 1 180px' }}>
+            <div className="sans" style=${{ fontSize: '12px' }}>
+              <b>Loadout:</b> ${so ? html`<span className="ok"><b>${so.n}</b></span>` : 'Standard Arsenal'}
+              ${so && so.dW ? html` <span className="chip y" style=${{ padding: '0 4px', animation: 'none' }}>+${so.dW}W</span>` : null}
+              ${so && so.ninv ? html` <span className="chip n" style=${{ padding: '0 4px', animation: 'none' }}>No Invuln</span>` : null}
+            </div>
+            <small className="mute" style=${{ display: 'block', marginTop: '1px' }}>
+              ${activeWps.map(function (w) { return w.n; }).concat(activeMdPicks).join(' \u00b7 ') || 'Default datasheet weapons'}
+              ${A.md && !activeMdPicks.length ? (' (' + totalMdSlots + ' optional upgrade slot' + (totalMdSlots === 1 ? '' : 's') + ' available)') : ''}
             </small>
-            ${g.o.map(function (o) {
-              var curVal = sp[o.n] || 0;
-              var maxHere = o.slot === 'x' ? 1 : cap;
-              return html`<div className="row" key=${o.n}>
-                <span>${o.n}${o.w && o.w.length ? html` <small className="mute">${o.w.map(pf).join('; ')}</small>` : null}</span>
-                <span className="sans">
-                  <button disabled=${!curVal} onClick=${function () {
-                    if (actions.setSq) {
-                      actions.setSq(p, q.uid, function (z) {
-                        var nextSpec = Object.assign({}, z.spec || {});
-                        nextSpec[o.n] = Math.max(0, (nextSpec[o.n] || 0) - 1);
-                        return Object.assign({}, z, { spec: nextSpec });
-                      });
-                    }
-                  }}>\u2212</button>
-                  ${' '}${curVal}${' '}
-                  <button disabled=${used >= cap || curVal >= maxHere} onClick=${function () {
-                    if (actions.setSq) {
-                      actions.setSq(p, q.uid, function (z) {
-                        var nextSpec = Object.assign({}, z.spec || {});
-                        nextSpec[o.n] = (nextSpec[o.n] || 0) + 1;
-                        return Object.assign({}, z, { spec: nextSpec });
-                      });
-                    }
-                  }}>+</button>
-                </span>
-              </div>`;
-            })}
-          </div>`;
-        })}
+          </div>
+          <button type="button" className=${hasCustomizableWargear ? 'go' : ''}
+            onClick=${function () { setShowLoadoutModal(true); }}>
+            ${A.sq
+              ? ('\u2694 Compare Loadouts (' + sqOptionCount + ')')
+              : A.md
+                ? '\u2694 Customize Weapons'
+                : ('Inspect Arsenal (' + baseWps.length + ')')}
+          </button>
+        </div>
       </div>` : null}
+
+      ${showLoadoutModal ? html`<${LoadoutComparisonModal}
+        p=${p} q=${q} u=${u} A=${A} baseWps=${baseWps} n=${n} pts=${totalPts}
+        actions=${actions} onClose=${function () { setShowLoadoutModal(false); }} />` : null}
     </div>`;
+  }
+
+  function sqCard(p, q, arm, actions) {
+    return html`<${SquadCard} key=${q.uid} p=${p} q=${q} arm=${arm} actions=${actions} />`;
   }
 
   function setupP(p, state, actions) {
@@ -1835,6 +2153,8 @@
     renderLoad: renderLoad,
     setupP: setupP,
     sqCard: sqCard,
+    SquadCard: SquadCard,
+    LoadoutComparisonModal: LoadoutComparisonModal,
     leadUI: leadUI,
     ptsOf: ptsOf,
     dpOf: dpOf,
