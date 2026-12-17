@@ -570,7 +570,7 @@
   }
 
   function ocU(u, m, ctx) { return (!u || u.bs) ? 0 : Math.max(0, applyStatHooks(u, 'oc', ocU0(u, m), ctx, m)); }
-  function hasO(u, k) { return !!(u && !u.bs && (u.ords || []).some(function (o) { return o.k === k; })); }
+  function hasO(u, k) { return !!(u && (u.ords || []).some(function (o) { return o.k === k; })); }
 
   function half(u) {
     if (!u) return false;

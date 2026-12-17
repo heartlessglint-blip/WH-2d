@@ -298,17 +298,26 @@
       var profile = info.profile || {};
       var tankPrio = Array.isArray(profile.command && profile.command.tankOrderTargets) ? profile.command.tankOrderTargets : [];
       var ORD = (igHooks && igHooks.orders) || {
-        ta: 'Take Aim! (+1 to Hit, ranged)', mm: 'Move! Move! Move! (+2 M)',
-        fb: 'Fix Bayonets! (+1 to Hit, melee)', fr: 'First Rank, Fire! (+1 A, Rapid Fire)',
+        ta: 'Take Aim! (Improve BS by 1)', mm: 'Move! Move! Move! (+3" M)',
+        fb: 'Fix Bayonets! (Improve WS by 1)', fr: 'First Rank, Fire! (+1 A, Rapid Fire)',
         tc: 'Take Cover! (+1 Sv, max 3+)', dh: 'Duty and Honour! (+1 Ld, +1 OC)'
       };
 
       var orderLimit = function (o) {
         if (igHooks && typeof igHooks.orderLimitOf === 'function') return igHooks.orderLimitOf(o, armSide);
+        if (!/Officer/i.test((o.kw || '') + ' ' + (o.ldk || ''))) return 0;
         var n = o.ldr || o.name;
-        var base = (n === 'Lord Solar Leontus' || n === 'Ursula Creed') ? 3
-          : (/^(Cadian Castellan|Commissar Yarrick|Lord Marshal Dreir|Tank Commander|Rogal Dorn Commander)$/.test(n) ? 2 : 1);
-        return AI.hasDet(armSide, 'Grizzled Company') && /Officer/i.test(o.kw || '') ? base + 1 : base;
+        var base = /^(Lord Solar Leontus|Ursula Creed|Lord Marshal Dreir)$/.test(n) ? 3
+          : (/^(Cadian Castellan|Commissar Yarrick|Gaunt's Ghosts|'Iron Hand' Straken|Tank Commander|Rogal Dorn Commander)$/.test(n) ? 2 : 1);
+        return AI.hasDet(armSide, 'Grizzled Company') ? base + 1 : base;
+      };
+      var allowedOrders = function (o, isSelf) {
+        return (igHooks && typeof igHooks.allowedOrdersFor === 'function')
+          ? igHooks.allowedOrdersFor(o, isSelf)
+          : ['ta', 'mm', 'fb', 'fr', 'tc', 'dh'];
+      };
+      var maxOffOn = function (tg) {
+        return (igHooks && typeof igHooks.maxOfficerOrdersOn === 'function') ? igHooks.maxOfficerOrdersOn(tg) : 1;
       };
 
       var assigned = {};
@@ -317,21 +326,32 @@
       });
 
       var applyOrder = function (officer, target, code, source) {
-        assigned[target.id] = (assigned[target.id] || []).filter(function (q) { return q.s !== source; }).concat([{ k: code, s: source }]);
+        var cap = maxOffOn(target);
+        var nextListFor = function (list) {
+          var arr = (list || []).slice();
+          if (source === 'self') {
+            arr = arr.filter(function (q) { return q.s !== 'self'; });
+          } else {
+            var offs = arr.filter(function (q) { return q.s === 'off'; });
+            var selfs = arr.filter(function (q) { return q.s !== 'off'; });
+            while (offs.length >= cap) offs.shift();
+            arr = selfs.concat(offs);
+          }
+          return arr.concat([{ k: code, s: source }]);
+        };
+        assigned[target.id] = nextListFor(assigned[target.id]);
         if (A.patchU) {
           A.patchU(target.id, function (q) {
-            return Object.assign({}, q, {
-              ords: (q.ords || []).filter(function (z) { return z.s !== source; }).concat([{ k: code, s: source }])
-            });
+            return Object.assign({}, q, { ords: nextListFor(q.ords) });
           });
         }
         if (A.say) A.say(AI.pl(C.p) + ': ' + officer.label + ' orders ' + target.label + ': ' + (ORD[code] || code) + '.');
         info.lines.push('Voice of Command: ' + officer.label + ' orders ' + target.label + ': ' + (ORD[code] || code) + '.');
       };
 
-      // 1. Kasrkin Warrior Elite: free self-Order stacks with an Officer Order
+      // 1. Kasrkin Warrior Elite: free self-Order stacks with Officer Orders (usable even while Battle-shocked)
       info.mine
-        .filter(function (x) { return x.name === 'Kasrkin' && !x.bs && !x.so && (x.models || []).length; })
+        .filter(function (x) { return x.name === 'Kasrkin' && !x.so && (x.models || []).length; })
         .forEach(function (kUnit) {
           var existing = (assigned[kUnit.id] || []).map(function (z) { return z.k; });
           applyOrder(kUnit, kUnit, chooseOrderForTarget(kUnit, C, profile, existing), 'self');
@@ -364,27 +384,44 @@
         var eligible = (igHooks && typeof igHooks.validOrderTargets === 'function')
           ? igHooks.validOrderTargets(Object.assign({}, off, { status: 'placed' }), C.units, distFn)
           : [];
+        var allowCodes = allowedOrders(off, false);
 
-        var ranked = eligible
-          .filter(function (tg) { return !(assigned[tg.id] || []).some(function (q) { return q.s === 'off'; }); })
-          .sort(function (a, b) {
-            var score = function (u) {
-              var s = u.cost, pi = tankPrio.indexOf(u.name);
-              if (pi >= 0) s += (220 - pi * 12);
-              if (HEAVY_ARMOR_RE.test(u.name)) s += 140;
-              if (ELITE_STRIKERS_RE.test(u.name)) s += 110;
-              if (ARTILLERY_RE.test(u.name)) s += 95;
-              if (AI.visT(u, 0, C).length > 0 || hasIndirectGun(u, C)) s += 60;
-              if (u.id === off.id && u.cost >= 170) s += 40;
-              return s;
-            };
-            return score(b) - score(a);
-          });
+        var scoreTgt = function (u) {
+          var s = u.cost, pi = tankPrio.indexOf(u.name);
+          if (pi >= 0) s += (220 - pi * 12);
+          if (HEAVY_ARMOR_RE.test(u.name)) s += 140;
+          if (ELITE_STRIKERS_RE.test(u.name)) s += 110;
+          if (ARTILLERY_RE.test(u.name)) s += 95;
+          if (AI.visT(u, 0, C).length > 0 || hasIndirectGun(u, C)) s += 60;
+          if (u.id === off.id && u.cost >= 170) s += 40;
+          return s;
+        };
 
-        for (var i = 0; i < ranked.length && used < lim; i++) {
-          var tg = ranked[i];
+        var pickNextTarget = function () {
+          return eligible
+            .filter(function (tg) {
+              var curOff = (assigned[tg.id] || []).filter(function (q) { return q.s === 'off'; });
+              if (curOff.length >= maxOffOn(tg)) return false;
+              var curCodes = (assigned[tg.id] || []).map(function (q) { return q.k; });
+              return allowCodes.some(function (ck) { return curCodes.indexOf(ck) < 0; });
+            })
+            .sort(function (a, b) {
+              var aHas = (assigned[a.id] || []).some(function (q) { return q.s === 'off'; }) ? 1 : 0;
+              var bHas = (assigned[b.id] || []).some(function (q) { return q.s === 'off'; }) ? 1 : 0;
+              return aHas - bHas || scoreTgt(b) - scoreTgt(a);
+            })[0] || null;
+        };
+
+        while (used < lim) {
+          var tg = pickNextTarget();
+          if (!tg) break;
           var existingCodes = (assigned[tg.id] || []).map(function (z) { return z.k; });
-          applyOrder(off, tg, chooseOrderForTarget(tg, C, profile, existingCodes), 'off');
+          var pref = chooseOrderForTarget(tg, C, profile, existingCodes);
+          var chosenCode = (allowCodes.indexOf(pref) >= 0 && existingCodes.indexOf(pref) < 0)
+            ? pref
+            : allowCodes.find(function (ck) { return existingCodes.indexOf(ck) < 0; });
+          if (!chosenCode) break;
+          applyOrder(off, tg, chosenCode, 'off');
           used += 1;
         }
         if (used > (off.oi || 0) && A.patchU) A.patchU(off.id, function (q) { return Object.assign({}, q, { oi: used }); });
@@ -593,8 +630,53 @@
       return 'Aerial Drop / Reserves: ' + u.label + ' arrives (>8" from enemies).';
     },
 
-    /* ---- End of Movement: Regimental Enginseer Omnissiah's Blessing (4++ & D3 Heal) ---- */
+    /* ---- End of Movement: Disembarked/Reserves Voice of Command & Regimental Enginseer ---- */
     onEndOfMovement: function (cur, C, A, info) {
+      var R = rules();
+      var igHooks = R.getFactionHooks ? R.getFactionHooks('ig') : null;
+      var armSide = C.arm && C.arm[C.p];
+      var liveCtx = Object.assign({}, C, { all: cur || C.all });
+      var ORD = (igHooks && igHooks.orders) || {};
+      var arrivedOffs = (C.units || []).filter(function (u) {
+        if (u.p !== C.p || u.bs || u.status !== 'placed' || !(u.models && u.models.length)) return false;
+        if (!/Officer/i.test((u.kw || '') + ' ' + (u.ldk || ''))) return false;
+        var justIn = !!(u.arrivedThisTurn || u.dis || (u.mv && /Deep Strike|Ingress|Disembark/i.test(u.mv.type || '')));
+        var lim = (igHooks && igHooks.orderLimitOf) ? igHooks.orderLimitOf(u, armSide) : 1;
+        return justIn && (u.oi || 0) < lim;
+      });
+      arrivedOffs.forEach(function (off) {
+        var lim = (igHooks && igHooks.orderLimitOf) ? igHooks.orderLimitOf(off, armSide) : 1;
+        var used = off.oi || 0;
+        var allowCodes = (igHooks && igHooks.allowedOrdersFor) ? igHooks.allowedOrdersFor(off, false) : ['ta', 'mm', 'fb', 'fr', 'tc', 'dh'];
+        var maxOffOn = (igHooks && igHooks.maxOfficerOrdersOn) ? igHooks.maxOfficerOrdersOn : function () { return 1; };
+        var distFn = function (a, b) { return R.edU ? R.edU(a, b, liveCtx) : AI.unitDist(a, b); };
+        var elig = (igHooks && igHooks.validOrderTargets) ? igHooks.validOrderTargets(off, C.units, distFn) : [];
+        for (var i = 0; i < elig.length && used < lim; i++) {
+          var tg = elig[i];
+          var curOff = (tg.ords || []).filter(function (q) { return q.s === 'off'; });
+          if (curOff.length >= maxOffOn(tg)) continue;
+          var exCodes = (tg.ords || []).map(function (q) { return q.k; });
+          var pref = chooseOrderForTarget(tg, liveCtx, info.profile || {}, exCodes);
+          var code = (allowCodes.indexOf(pref) >= 0 && exCodes.indexOf(pref) < 0)
+            ? pref
+            : allowCodes.find(function (ck) { return exCodes.indexOf(ck) < 0; });
+          if (!code) continue;
+          if (A.patchU) {
+            A.patchU(tg.id, function (q) {
+              var cur0 = (q.ords || []).slice();
+              var offs0 = cur0.filter(function (z) { return z.s === 'off'; });
+              var selfs0 = cur0.filter(function (z) { return z.s !== 'off'; });
+              while (offs0.length >= maxOffOn(q)) offs0.shift();
+              return Object.assign({}, q, { ords: selfs0.concat(offs0, [{ k: code, s: 'off' }]) });
+            });
+          }
+          used += 1;
+          if (A.say) A.say(AI.pl(C.p) + ': ' + off.label + ' (post-arrival Voice of Command) orders ' + tg.label + ': ' + (ORD[code] || code) + '.');
+          info.lines.push('Voice of Command (Arrival): ' + off.label + ' orders ' + tg.label + ': ' + (ORD[code] || code) + '.');
+        }
+        if (used > (off.oi || 0) && A.patchU) A.patchU(off.id, function (q) { return Object.assign({}, q, { oi: used }); });
+      });
+
       if (typeof A.engAct !== 'function') return null;
       var mine = (C.units || []).filter(function (x) { return x.p === C.p && x.status === 'placed' && (x.models || []).length; });
       var isIgVeh = function (t) { return C.arm[t.p] && C.arm[t.p].f === 'ig' && /Vehicle/i.test(t.kw || '') && t.name !== 'Aegis Defence Line'; };

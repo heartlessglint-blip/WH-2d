@@ -307,7 +307,7 @@
       'The Lord Solar: generates +1 CP in the Command Phase. Issues 3 Orders to any Regiment, Squadron, or Titanic unit.'
     ],
     'Ursula Creed': [
-      'Lord Castellan: issues 3 Orders to Regiment units. Tactical Genius: once per battle round, reduce a Stratagem CP cost by 1 within 12 Units.'
+      'Lord Castellan: issues 3 Orders to Regiment units; her led unit can be affected by up to 2 different Orders at once. Tactical Genius: once per battle round, reduce a Stratagem CP cost by 1 within 12 Units.'
     ],
     'Commissar Yarrick': [
       'Hero of Hades Hive: issues 2 Orders to Regiment, Squadron, or Titanic units. Inspiring Hero: re-roll Battle-shock and Leadership tests within 6 Units.'
@@ -316,7 +316,7 @@
       'Icon of Discipline: attached unit can shoot and declare a Charge in a turn in which it Fell Back.'
     ],
     'Lord Marshal Dreir': [
-      'Leading from the Front: issues 2 Orders to Regiment units; attached Death Riders gain Devastating Wounds on Charge.'
+      'Leading from the Front: issues 3 Orders to Regiment units; attached Death Riders gain Devastating Wounds on Charge.'
     ],
     'Rogal Dorn Commander': [
       'Vox-net: issues 2 Orders to Squadron units up to 12 Units away.',
@@ -794,9 +794,9 @@
   };
 
   var ORDERS = {
-    ta: 'Take Aim! (+1 to Hit, ranged)',
-    mm: 'Move! Move! Move! (+2 M)',
-    fb: 'Fix Bayonets! (+1 to Hit, melee)',
+    ta: 'Take Aim! (Improve BS by 1)',
+    mm: 'Move! Move! Move! (+3" M)',
+    fb: 'Fix Bayonets! (Improve WS by 1)',
     fr: 'First Rank, Fire! (+1 A, Rapid Fire)',
     tc: 'Take Cover! (+1 Sv, max 3+)',
     dh: 'Duty and Honour! (+1 Ld, +1 OC)'
@@ -804,11 +804,11 @@
 
   var ARMYRULE = {
     t: 'Voice of Command',
-    d: 'In your Command Phase, friendly Officer models (and Kasrkin) issue Orders to friendly units within 6 Units (12 Units for Tank/Rogal Dorn Commanders with Vox-net). Battle-shocked units cannot receive Orders, and a unit can hold one Order at a time.',
+    d: 'In your Command Phase (and at the end of a phase in which an Officer disembarked or was set up on the battlefield), Officers issue Orders within 6" (12" Vox-net for Tank/Rogal Dorn Commanders; 24" Master Vox for Command Squads). Battle-shocked units cannot receive new Orders, but existing Orders stay active.',
     l: [
-      ['Take Aim!', '+1 to Hit rolls for ranged attacks.'],
-      ['Move! Move! Move!', '+2 Units to Move.'],
-      ['Fix Bayonets!', '+1 to Hit rolls for melee attacks.'],
+      ['Take Aim!', 'Improve Ballistic Skill (BS) of ranged weapons by 1 (stacks with Heavy +1 Hit and counters Cover).'],
+      ['Move! Move! Move!', '+3" to Move characteristic.'],
+      ['Fix Bayonets!', 'Improve Weapon Skill (WS) of melee weapons by 1.'],
       ['First Rank, Fire! Second Rank, Fire!', '+1 Attack to ranged weapons with Rapid Fire.'],
       ['Take Cover!', '+1 to Save rolls (cannot improve Save better than 3+).'],
       ['Duty and Honour!', '+1 to Leadership and Objective Control characteristics.']
@@ -964,34 +964,90 @@
   }
 
   function hasOrder(u, code) {
-    return !!(u && !u.bs && Array.isArray(u.ords) && u.ords.some(function (o) { return o.k === code; }));
+    return !!(u && Array.isArray(u.ords) && u.ords.some(function (o) { return o.k === code; }));
   }
 
   function hasAnyOrder(u) {
-    return !!(u && !u.bs && Array.isArray(u.ords) && u.ords.length > 0);
+    return !!(u && Array.isArray(u.ords) && u.ords.length > 0);
   }
 
   function arrivedThisTurn(u) {
     return !!(u && (u.arrivedThisTurn || u.dis || (u.mv && /Deep Strike|Ingress|Disembark/i.test(u.mv.type || ''))));
   }
 
+  function officerEnhBonus(u) {
+    if (!u) return { extraOrders: 0, range24: false, allTypes: false };
+    var ids = [u.enh, u.ldrEnh].filter(Boolean);
+    var extraOrders = 0, range24 = false, allTypes = false;
+    ids.forEach(function (id) {
+      if (id === 'ig_grand_strategist' || id === 'ig_drill_commander' || id === 'ig_calm_under_fire') extraOrders += 1;
+      if (id === 'ig_bombast_vox') range24 = true;
+      if (id === 'ig_drill_commander') allTypes = true;
+    });
+    return { extraOrders: extraOrders, range24: range24, allTypes: allTypes };
+  }
+
+  function isOfficerUnit(u) {
+    return !!(u && /Officer/i.test((u.kw || '') + ' ' + (u.ldk || '')));
+  }
+
   function orderLimitOf(u, armSide) {
-    var n = (u && (u.ldr || u.name)) || '';
-    var base = (n === 'Lord Solar Leontus' || n === 'Ursula Creed') ? 3
-      : /^(Cadian Castellan|Commissar Yarrick|Lord Marshal Dreir|Tank Commander|Rogal Dorn Commander)$/.test(n) ? 2 : 1;
-    return base + (U.hasDet(armSide, 'Grizzled Company') && /Officer/.test((u && u.kw) || '') ? 1 : 0);
+    if (!u || !isOfficerUnit(u)) return 0;
+    var n = (u.ldr || u.name) || '';
+    var base = /^(Lord Solar Leontus|Ursula Creed|Lord Marshal Dreir)$/.test(n) ? 3
+      : /^(Cadian Castellan|Commissar Yarrick|Gaunt's Ghosts|'Iron Hand' Straken|Tank Commander|Rogal Dorn Commander)$/.test(n) ? 2 : 1;
+    var detBonus = U.hasDet(armSide, 'Grizzled Company') ? 1 : 0;
+    var enhB = officerEnhBonus(u).extraOrders;
+    return base + detBonus + enhB;
+  }
+
+  function orderRangeOf(u) {
+    if (!u) return 6;
+    if (officerEnhBonus(u).range24) return 24;
+    var n = (u.ldr || u.name) || '';
+    if (/Command Squad$/i.test(n)) return 24;
+    if (n === 'Tank Commander' || n === 'Rogal Dorn Commander') return 12;
+    return 6;
+  }
+
+  function allowedOrdersFor(officer, isSelfKasrkin) {
+    if (isSelfKasrkin) return ['ta', 'mm', 'fb', 'fr', 'tc', 'dh'];
+    var n = (officer && (officer.ldr || officer.name)) || '';
+    if (n === 'Commissar') return ['dh', 'fb'];
+    if (n === 'Commissar Graves on Foot') return ['mm', 'dh', 'fb'];
+    return ['ta', 'mm', 'fb', 'fr', 'tc', 'dh'];
+  }
+
+  function maxOfficerOrdersOn(targetUnit) {
+    if (!targetUnit) return 1;
+    if (U.hasUnitOrLeader(targetUnit, 'Ursula Creed') || U.hasUnitOrLeader(targetUnit, 'Militarum Tempestus Command Squad')) {
+      return 2;
+    }
+    return 1;
   }
 
   function validOrderTargets(officer, allUnits, distFn) {
-    var ld = (officer && (officer.ldr || officer.name)) || '';
-    var isSelfKasrkin = officer && officer.name === 'Kasrkin' && !officer.ldr;
-    var maxRange = (ld === 'Tank Commander' || ld === 'Rogal Dorn Commander') ? 12 : 6;
+    if (!officer) return [];
+    var ld = (officer.ldr || officer.name) || '';
+    var isSelfKasrkin = officer.name === 'Kasrkin' && !isOfficerUnit(officer);
+    if (isSelfKasrkin) {
+      return officer.status === 'placed' ? [officer] : [];
+    }
+    if (!isOfficerUnit(officer)) return [];
+    var maxRange = orderRangeOf(officer);
+    var allTypes = officerEnhBonus(officer).allTypes;
     var okUnit = function (x) {
-      if (isSelfKasrkin) return x.id === officer.id;
-      if (ld === 'Lord Solar Leontus' || ld === 'Commissar Yarrick') return true;
-      if (ld === 'Tank Commander' || ld === 'Rogal Dorn Commander') return /Squadron/.test(x.kw || '');
-      if (ld === 'Ursula Creed' || ld === 'Cadian Castellan' || ld === 'Lord Marshal Dreir') return /Regiment/.test(x.kw || '');
-      return /Regiment|Squadron/.test(x.kw || '');
+      var kw = x.kw || '';
+      if (ld === 'Lord Solar Leontus' || ld === 'Commissar Yarrick' || allTypes) {
+        return /(Regiment|Squadron|Titanic)/i.test(kw);
+      }
+      if (ld === 'Tank Commander' || ld === 'Rogal Dorn Commander') {
+        return /Squadron/i.test(kw);
+      }
+      if (ld === "Gaunt's Ghosts") {
+        return /Regiment/i.test(kw) || x.name === "Gaunt's Ghosts";
+      }
+      return /Regiment/i.test(kw);
     };
     return (allUnits || []).filter(function (x) {
       return x.p === officer.p && x.status === 'placed' && !x.bs && okUnit(x) &&
@@ -1004,6 +1060,9 @@
   var hooks = {
     orders: ORDERS,
     orderLimitOf: orderLimitOf,
+    orderRangeOf: orderRangeOf,
+    allowedOrdersFor: allowedOrdersFor,
+    maxOfficerOrdersOn: maxOfficerOrdersOn,
     validOrderTargets: validOrderTargets,
 
     onCommandPhaseCp: function (p, ctx) {
@@ -1032,7 +1091,7 @@
       if (!u) return {};
       var armU = ctx && ctx.arm && ctx.arm[u.p];
       return {
-        moveBonus: hasOrder(u, 'mm') ? 2 : 0,
+        moveBonus: hasOrder(u, 'mm') ? 3 : 0,
         ignoreEngagedVehicleHitPenalty: U.isFaction(armU, 'ig') && U.hasDet(armU, 'Hammer of the Emperor') && /Vehicle/.test(u.kw || '')
       };
     },
@@ -1093,14 +1152,14 @@
       S.gw = !!R.gw;
       S.fz = Array.isArray(R.fz) ? R.fz.slice() : [];
 
-      // Voice of Command Orders (when not Battle-shocked)
+      // Voice of Command Orders (11e: Take Aim! improves BS by 1; Fix Bayonets! improves WS by 1)
       if (sh && hasOrder(u, 'ta')) {
-        S.hm += 1;
-        S.ch.push(['ok', 'Take Aim!: +1 to Hit rolls for ranged attacks.']);
+        S.bsMod = (S.bsMod || 0) - 1;
+        S.ch.push(['ok', 'Take Aim!: improves Ballistic Skill (BS) by 1.']);
       }
       if (me && hasOrder(u, 'fb')) {
-        S.hm += 1;
-        S.ch.push(['ok', 'Fix Bayonets!: +1 to Hit rolls for melee attacks.']);
+        S.bsMod = (S.bsMod || 0) - 1;
+        S.ch.push(['ok', 'Fix Bayonets!: improves Weapon Skill (WS) by 1.']);
       }
       if (sh && hasOrder(u, 'fr') && /\bRF\b/.test(w.kw || '')) {
         S.models = U.addBonusAttacks(S.models, 1);

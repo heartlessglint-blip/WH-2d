@@ -5558,6 +5558,147 @@
     </div>`;
   }
 
+  function igVoicePanel(params, opts) {
+    var o = opts || {};
+    var p = unpack(params);
+    var state = p.state, ctx = p.ctx, actions = p.actions;
+    var R = WH.rules || {};
+    var arm = ctx.arm || state.arm || [{ f: '', dets: [] }, { f: '', dets: [] }];
+    var units = ctx.units || state.units || [];
+    var ap = getAP(state, ctx);
+    var mode = o.mode || 'command'; // 'command' | 'movement' | 'kasrkin'
+    if (!arm[ap] || !isIgFid(arm[ap].f)) return null;
+
+    var ORD = getOrdTable();
+    var igHooks = R.getFactionHooks ? R.getFactionHooks('ig') : null;
+    var olim = (igHooks && igHooks.orderLimitOf) || function (x) {
+      var isOff0 = /Officer/i.test(((x && x.kw) || '') + ' ' + ((x && x.ldk) || ''));
+      if (!isOff0) return 0;
+      var n = (x && (x.ldr || x.name)) || '';
+      return /^(Lord Solar Leontus|Ursula Creed|Lord Marshal Dreir)$/.test(n) ? 3
+        : /^(Cadian Castellan|Commissar Yarrick|Gaunt's Ghosts|'Iron Hand' Straken|Tank Commander|Rogal Dorn Commander)$/.test(n) ? 2 : 1;
+    };
+    var orng = (igHooks && igHooks.orderRangeOf) || function (x) {
+      var n = (x && (x.ldr || x.name)) || '';
+      if (/Command Squad$/i.test(n)) return 24;
+      if (n === 'Tank Commander' || n === 'Rogal Dorn Commander') return 12;
+      return 6;
+    };
+    var allowedFor = (igHooks && igHooks.allowedOrdersFor) || function () { return Object.keys(ORD); };
+    var maxOn = (igHooks && igHooks.maxOfficerOrdersOn) || function () { return 1; };
+    var isOfficer = function (x) { return !!(x && /Officer/i.test((x.kw || '') + ' ' + (x.ldk || ''))); };
+
+    var vo = state.vo || {};
+    var offs = units.filter(function (x) {
+      if (x.p !== ap) return false;
+      var offFlag = isOfficer(x);
+      var kasrkinFlag = x.name === 'Kasrkin';
+      if (!offFlag && !kasrkinFlag) return false;
+      if (mode === 'kasrkin') {
+        return kasrkinFlag && !x.so && x.status === 'placed' && (x.models || []).length > 0;
+      }
+      if (mode === 'movement') {
+        if (kasrkinFlag && !x.so && x.status === 'placed' && (x.models || []).length > 0) return true;
+        if (!offFlag || x.bs) return false;
+        var justArrived = !!(x.arrivedThisTurn || x.dis || (x.mv && /Deep Strike|Ingress|Disembark/i.test(x.mv.type || '')));
+        return justArrived && x.status === 'placed' && (x.models || []).length > 0 && (x.oi || 0) < olim(x, arm[ap]);
+      }
+      // Command Phase: Officers (not Battle-shocked) + Kasrkin (even if Battle-shocked for Warrior Elite)
+      if (kasrkinFlag && !offFlag) return x.status === 'placed' && (x.models || []).length > 0;
+      if (x.bs) return false;
+      if (x.status === 'placed' && (x.models || []).length) return true;
+      return x.status === 'embarked' && units.some(function (tr) {
+        return tr.id === x.inT && tr.status === 'placed' && tr.name === 'Chimera';
+      });
+    });
+
+    if (mode !== 'command' && !offs.length) return null;
+
+    var tgOf = function (offU) {
+      if (!igHooks || !igHooks.validOrderTargets) return [];
+      var origin = offU.status === 'embarked' ? units.find(function (tr) { return tr.id === offU.inT; }) : offU;
+      if (!origin || !(origin.models || []).length) return [];
+      var distFn = function (a, b) { return R.edU(a.id === offU.id ? origin : a, b, ctx); };
+      return igHooks.validOrderTargets(Object.assign({}, offU, { status: 'placed' }), units, distFn);
+    };
+
+    var selectedOff = offs.find(function (x) { return x.id === vo.of; });
+    var isSelfMode = !!(selectedOff && selectedOff.name === 'Kasrkin' && (!isOfficer(selectedOff) || vo.self));
+    var selectedRange = selectedOff ? orng(selectedOff) : 6;
+    var selectedTgt = vo.tg ? units.find(function (x) { return x.id === vo.tg; }) : null;
+    var existingTgtCodes = selectedTgt ? (selectedTgt.ords || []).map(function (q) { return q.k; }) : [];
+    var orderKeys = selectedOff ? allowedFor(selectedOff, isSelfMode) : Object.keys(ORD);
+    var titleTxt = mode === 'movement'
+      ? 'Voice of Command (Disembark / Deep Strike & Warrior Elite)'
+      : mode === 'kasrkin'
+        ? 'Warrior Elite (Kasrkin Free Self-Order)'
+        : 'Voice of Command';
+
+    return html`<div className=${mode !== 'command' ? 'step' : undefined} style=${mode !== 'command' ? { borderLeftColor: 'var(--ok)', marginTop: '6px' } : undefined}>
+      <h3>${titleTxt}</h3>
+      ${offs.length
+        ? offs.map(function (x) {
+            var offFlag = isOfficer(x);
+            var selfOnly = x.name === 'Kasrkin' && !offFlag;
+            var lim = olim(x, arm[ap]);
+            var rng = orng(x);
+            var inChimera = x.status === 'embarked';
+            var disabledBtn = selfOnly ? !!x.so : ((x.oi || 0) >= lim || !!x.bs);
+            if (mode === 'kasrkin') {
+              return html`<button key=${'wk_' + x.id} className=${'u sg' + (vo.of === x.id && vo.self ? ' act' : '')}
+                disabled=${!!x.so}
+                onClick=${function () { if (actions.setVo) actions.setVo({ of: x.id, tg: x.id, self: true }); }}>
+                ⚡ ${x.label}: Warrior Elite free self-order${x.bs ? ' (usable while Battle-shocked)' : ''}
+              </button>`;
+            }
+            if (mode === 'movement' && selfOnly) {
+              return html`<button key=${'wkm_' + x.id} className=${'u sg' + (vo.of === x.id && vo.self ? ' act' : '')}
+                disabled=${!!x.so}
+                onClick=${function () { if (actions.setVo) actions.setVo({ of: x.id, tg: x.id, self: true }); }}>
+                ⚡ ${x.label}: Warrior Elite free self-order${x.bs ? ' (usable while Battle-shocked)' : ''}
+              </button>`;
+            }
+            return html`<button key=${x.id} className=${'u' + (vo.of === x.id && !vo.self ? ' act' : '')}
+              disabled=${disabledBtn}
+              onClick=${function () {
+                if (!actions.setVo) return;
+                if (selfOnly) actions.setVo({ of: x.id, tg: x.id, self: true });
+                else actions.setVo({ of: x.id });
+              }}>
+              ${x.label}${inChimera ? ' (in Chimera)' : ''} <small>${selfOnly
+                ? ((x.so ? '1/1' : '0/1') + ' self-order')
+                : ((x.oi || 0) + '/' + lim + ' orders · ' + rng + '"')}</small>
+            </button>`;
+          })
+        : html`<p className="mute">No Officer on the table.</p>`}
+      ${mode !== 'kasrkin' ? offs.filter(function (x) { return x.name === 'Kasrkin' && isOfficer(x) && x.status === 'placed'; }).map(function (x) {
+        return html`<button key=${'se' + x.id} className=${'u' + (vo.of === x.id && vo.self ? ' act' : '')} disabled=${!!x.so}
+          onClick=${function () { if (actions.setVo) actions.setVo({ of: x.id, tg: x.id, self: true }); }}>
+          ${x.label}: Warrior Elite free self-order${x.so ? ' (used)' : ''}
+        </button>`;
+      }) : null}
+      ${selectedOff && !isSelfMode ? (function () {
+        var cands = tgOf(selectedOff);
+        return cands.length
+          ? cands.map(function (x) {
+              var mCap = maxOn(x);
+              return html`<button key=${x.id} className=${'u' + (vo.tg === x.id ? ' act' : '')}
+                onClick=${function () { if (actions.setVo) actions.setVo(Object.assign({}, vo, { tg: x.id, self: false })); }}>
+                Order ${x.label} (${selectedRange}"${mCap > 1 ? ', holds 2' : ''})${(x.ords || []).length ? ' — now: ' + x.ords.map(function (q) { return (ORD[q.k] || q.k).split(' (')[0]; }).join(' + ') : ''}
+              </button>`;
+            })
+          : html`<small className="mute">No eligible friendly unit within ${selectedRange}".</small>`;
+      })() : null}
+      ${selectedOff && vo.tg ? orderKeys.map(function (k) {
+        var alreadyHas = existingTgtCodes.indexOf(k) >= 0;
+        return html`<button key=${k} className="u sg" disabled=${alreadyHas}
+          onClick=${function () { if (actions.issue) actions.issue(k); }}>
+          ${ORD[k] || k}${alreadyHas ? ' (active)' : ''}
+        </button>`;
+      }) : null}
+    </div>`;
+  }
+
   function armyPanel(params) {
     var p = unpack(params);
     var state = p.state, ctx = p.ctx, actions = p.actions;
@@ -5761,62 +5902,7 @@
 
     // Astra Militarum (Imperial Guard) ONLY — prevents other factions from falling through into Voice of Command
     if (isIgFid(facId)) {
-      var ORD = getOrdTable();
-      var igHooks = R.getFactionHooks ? R.getFactionHooks('ig') : null;
-      var olim = (igHooks && igHooks.orderLimitOf) || function (x) {
-        var n = x.ldr || x.name;
-        return (n === 'Lord Solar Leontus' || n === 'Ursula Creed') ? 3 : n === 'Cadian Castellan' ? 2 : 1;
-      };
-      var vo = state.vo || {};
-      var offs = units.filter(function (x) {
-        if (x.p !== ap || x.bs) return false;
-        if ((x.kw || '').indexOf('Officer') < 0 && x.name !== 'Kasrkin') return false;
-        if (x.status === 'placed' && (x.models || []).length) return true;
-        return x.status === 'embarked' && units.some(function (tr) {
-          return tr.id === x.inT && tr.status === 'placed' && tr.name === 'Chimera';
-        });
-      });
-      var tgOf = function (o) {
-        if (!igHooks || !igHooks.validOrderTargets) return [];
-        var origin = o.status === 'embarked' ? units.find(function (tr) { return tr.id === o.inT; }) : o;
-        if (!origin || !(origin.models || []).length) return [];
-        var distFn = function (a, b) { return R.edU(a.id === o.id ? origin : a, b, ctx); };
-        return igHooks.validOrderTargets(Object.assign({}, o, { status: 'placed' }), units, distFn);
-      };
-      var selectedOff = offs.find(function (x) { return x.id === vo.of; });
-      var selectedRange = selectedOff && /^(Tank Commander|Rogal Dorn Commander)$/.test(selectedOff.ldr || selectedOff.name) ? 12 : 6;
-
-      return html`<div>
-        <h3>Voice of Command</h3>
-        ${offs.length
-          ? offs.map(function (x) {
-              var selfOnly = x.name === 'Kasrkin' && !x.ldr;
-              var lim = olim(x, arm[ap]);
-              var inChimera = x.status === 'embarked';
-              return html`<button key=${x.id} className=${'u' + (vo.of === x.id ? ' act' : '')}
-                disabled=${(x.oi || 0) >= lim || (selfOnly && x.so)}
-                onClick=${function () { if (actions.setVo) actions.setVo({ of: x.id }); }}>
-                ${x.label}${inChimera ? ' (in Chimera)' : ''} <small>${selfOnly ? (x.so ? '1/1' : '0/1') + ' self-order' : (x.oi || 0) + '/' + lim + ' orders'}</small>
-              </button>`;
-            })
-          : html`<p className="mute">No Officer on the table.</p>`}
-        ${offs.filter(function (x) { return x.name === 'Kasrkin' && x.ldr && x.status === 'placed'; }).map(function (x) {
-          return html`<button key=${'se' + x.id} className="u" disabled=${x.so}
-            onClick=${function () { if (actions.setVo) actions.setVo({ of: x.id, tg: x.id, self: true }); }}>
-            ${x.label}: Warrior Elite free self-order${x.so ? ' (used)' : ''}
-          </button>`;
-        })}
-        ${selectedOff ? tgOf(selectedOff).map(function (x) {
-          return html`<button key=${x.id} className=${'u' + (vo.tg === x.id ? ' act' : '')}
-            onClick=${function () { if (actions.setVo) actions.setVo(Object.assign({}, vo, { tg: x.id })); }}>
-            Order ${x.label} (within ${selectedRange} Units)${(x.ords || []).length ? ' now: ' + x.ords.map(function (q) { return (ORD[q.k] || q.k).split(' (')[0]; }).join(' + ') : ''}
-          </button>`;
-        }) : null}
-        ${vo.tg ? Object.entries(ORD).map(function (entry) {
-          return html`<button key=${entry[0]} className="u"
-            onClick=${function () { if (actions.issue) actions.issue(entry[0]); }}>${entry[1]}</button>`;
-        }) : null}
-      </div>`;
+      return igVoicePanel(params, { mode: 'command' });
     }
 
     var arDef = (WH.data && WH.data.ARMYRULE && WH.data.ARMYRULE[facId]) ||
@@ -7011,6 +7097,7 @@
       ${jumpPanel(params)}
       ${resPanel(params)}
       ${transPanel(params)}
+      ${igVoicePanel(params, { mode: 'movement' })}
       ${dgMove(params)}
       ${healMove(params)}
       ${noteEl(state)}
@@ -7145,10 +7232,12 @@
       return x.p === ap && x.status === 'placed' && x.name === 'Scout Sentinel' && !x.bs && !x.rc;
     });
     var mk = units.filter(function (x) { return x.mkd; });
-    if (!sn.length && !mk.length) return null;
+    var kasrkinBox = igVoicePanel(params, { mode: 'kasrkin' });
+    if (!sn.length && !mk.length && !kasrkinBox) return null;
 
     return html`<div>
-      <h3>Daring Recon (Scout Sentinel)</h3>
+      ${kasrkinBox}
+      ${(sn.length || mk.length) ? html`<h3>Daring Recon (Scout Sentinel)</h3>` : null}
       ${mk.map(function (x) {
         return html`<p key=${x.id} className="ok">${x.label} is marked: no Benefit of Cover, and Hit rolls of 1 against it are re-rolled this phase.</p>`;
       })}

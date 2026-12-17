@@ -8,9 +8,9 @@
   var html = global.htm.bind(global.React.createElement);
 
   var DEFAULT_ORD = {
-    ta: 'Take Aim! (+1 to Hit, ranged)',
-    mm: 'Move! Move! Move! (+2 M)',
-    fb: 'Fix Bayonets! (+1 to Hit, melee)',
+    ta: 'Take Aim! (Improve BS by 1)',
+    mm: 'Move! Move! Move! (+3" M)',
+    fb: 'Fix Bayonets! (Improve WS by 1)',
     fr: 'First Rank, Fire! (+1 A, Rapid Fire)',
     tc: 'Take Cover! (+1 Sv, max 3+)',
     dh: 'Duty and Honour! (+1 Ld, +1 OC)'
@@ -806,8 +806,15 @@
         var impEntry = tyrH && tyrH.synapticImperatives && tyrH.synapticImperatives[A.imperative];
         bf.push('Active Synaptic Imperative: ' + (impEntry ? impEntry[0] + ' (' + impEntry[1] + ')' : A.imperative));
       }
-    } else if (/Officer/.test(unit.kw || '') || unit.name === 'Kasrkin') {
-      bf.push('Voice of Command: can issue Orders to friendly units within ' + (/^(Tank Commander|Rogal Dorn Commander)$/.test(unit.name) ? '12' : '6') + ' Units in the Command Phase.');
+    } else if (/Officer/.test((unit.kw || '') + ' ' + (unit.ldk || '')) || unit.name === 'Kasrkin') {
+      var igHooksM = R.getFactionHooks ? R.getFactionHooks('ig') : null;
+      if (unit.name === 'Kasrkin' && !/Officer/.test((unit.kw || '') + ' ' + (unit.ldk || ''))) {
+        bf.push('Warrior Elite: can issue 1 free self-Order at the start of any phase (once per battle round, usable while Battle-shocked, stacks with Officer Orders).');
+      } else {
+        var oLimM = igHooksM && igHooksM.orderLimitOf ? igHooksM.orderLimitOf(unit, A) : 1;
+        var oRngM = igHooksM && igHooksM.orderRangeOf ? igHooksM.orderRangeOf(unit) : (/^(Tank Commander|Rogal Dorn Commander)$/.test(unit.ldr || unit.name) ? 12 : 6);
+        bf.push('Voice of Command: issues up to ' + oLimM + ' Order' + (oLimM === 1 ? '' : 's') + ' within ' + oRngM + '" (Command Phase, or after Disembarking / Reserves Set-Up).');
+      }
     }
     (A.dets || []).forEach(function (x) {
       if (DB[x]) bf.push(x + ' (' + (DET[x] || x) + '): ' + DB[x]);

@@ -205,12 +205,12 @@
   E('gk_immaterial_ward', 'Immaterial Interdiction', 'Aegis Reliquary', 15, 'Models in the bearer\u2019s unit gain Feel No Pain 4+ against Mortal Wounds and Psychic Attacks.', { effects: { fnpMW: 4 } });
 
   // 3. Astra Militarum (8 Detachments — v1.4)
-  E('ig_grand_strategist', 'Combined Arms', 'Grand Strategist', 15, 'Officer only: bearer can issue 1 additional Order in your Command phase and unit re-rolls Hit 1s.', { kwReq: /Officer/i, effects: { scope: 'unit', rerollHit1: true } });
-  E('ig_drill_commander', 'Combined Arms', 'Drill Commander', 20, 'Infantry Officer only: while Stationary, ranged attacks by the bearer\u2019s unit score Critical Hits on 5+.', { kwReq: /Infantry.*Officer|Officer.*Infantry/i, effects: { scope: 'unit', critHit5: true } });
+  E('ig_grand_strategist', 'Combined Arms', 'Grand Strategist', 15, 'Officer only: bearer can issue 1 additional Order in your Command phase and unit re-rolls Hit 1s.', { kwReq: /Officer/i, effects: { scope: 'unit', rerollHit1: true, orderBonus: 1 } });
+  E('ig_drill_commander', 'Combined Arms', 'Drill Commander', 20, 'Officer only (11e Errata): bearer can issue 1 additional Order and can issue Orders to Regiment, Squadron, and Titanic units.', { kwReq: /Officer/i, effects: { orderBonus: 1, orderAllTypes: true } });
   E('ig_death_mask', 'Combined Arms', 'Death Mask of Ollanius', 10, 'While Battle-shocked, models in the bearer\u2019s unit keep Objective Control 1 instead of 0.', { kwReq: /Infantry/i, effects: { keepOcWhenShocked: true, dLd: -1 } });
   E('ig_reactive_cmd', 'Combined Arms', 'Reactive Command', 15, 'Officer only: issue Orders reactively and improve unit Save against ranged fire.', { kwReq: /Officer/i, effects: { fnp: 6 } });
 
-  E('ig_calm_under_fire', 'Hammer of the Emperor', 'Calm Under Fire', 15, 'Squadron Officer only: +1 to ranged Hit rolls and issue 1 extra Squadron Order.', { kwReq: /Squadron/i, effects: { scope: 'bearer', rangeHit: 1 } });
+  E('ig_calm_under_fire', 'Hammer of the Emperor', 'Calm Under Fire', 15, 'Squadron Officer only: +1 to ranged Hit rolls and issue 1 extra Squadron Order.', { kwReq: /Squadron/i, effects: { scope: 'bearer', rangeHit: 1, orderBonus: 1 } });
   E('ig_veteran_crew', 'Hammer of the Emperor', 'Veteran Crew', 20, 'Squadron Officer only: re-roll Hit rolls of 1 and Wound rolls of 1 with ranged weapons.', { kwReq: /Squadron/i, effects: { scope: 'bearer', rerollHit1: true, rerollWound1: true } });
   E('ig_indomitable_steed', 'Hammer of the Emperor', 'Indomitable Steed', 15, 'Bearer gains Feel No Pain 5+.', { effects: { fnp: 5 } });
 
@@ -220,7 +220,7 @@
   E('ig_spec_ops', 'Grizzled Company', 'Spec Ops Veteran', 15, 'Infantry Officer only: bearer\u2019s unit gains Stealth and Infiltrators.', { kwReq: /Infantry/i, effects: { stealth: true, infiltrators: true } });
   E('ig_aquilan_eye', 'Grizzled Company', 'Aquilan Eye', 20, 'Ranged weapons in the bearer\u2019s unit improve AP by 1.', { kwReq: /Infantry/i, effects: { scope: 'unit', rangeAP: 1 } });
 
-  E('ig_bombast_vox', 'Bridgehead Strike', 'Bombast-class Vox-array', 20, 'Tempestus Officer: extend Order range to 24" and re-roll Hit rolls of 1.', { kwReq: /Infantry/i, effects: { scope: 'unit', rerollHit1: true } });
+  E('ig_bombast_vox', 'Bridgehead Strike', 'Bombast-class Vox-array', 20, 'Tempestus Officer: extend Order range to 24" and re-roll Hit rolls of 1.', { kwReq: /Infantry/i, effects: { scope: 'unit', rerollHit1: true, orderRange: 24 } });
   E('ig_priority_beacon', 'Bridgehead Strike', 'Priority-drop Beacon', 25, 'Bearer\u2019s unit gains Deep Strike and can arrive in Battle Round 1.', { kwReq: /Infantry/i, effects: { deepStrike: true, turn1DeepStrike: true } });
 
   E('ig_eager_advance', 'Siege Regiment', 'Eager Advance', 15, 'Bearer\u2019s unit gains Scouts 6".', { kwReq: /Infantry/i, effects: { scouts: 6 } });
@@ -903,6 +903,23 @@
     if (typeof origOcOf === 'function') {
       R.ocOf = function (u, ctx) {
         var base = origOcOf(u, ctx);
+        if (!u) return base;
+        if (u.bs && hasEff(u, function (ef) { return !!ef.keepOcWhenShocked; })) {
+          return Math.max(1, base);
+        }
+        if (u.bs) return base;
+        var bonus = 0;
+        activeEnhListForUnit(u).forEach(function (item) {
+          if (item.enh.effects && item.enh.effects.dOc) bonus += item.enh.effects.dOc;
+        });
+        return base + bonus;
+      };
+    }
+
+    var origOcU = R.ocU;
+    if (typeof origOcU === 'function') {
+      R.ocU = function (u, m, ctx) {
+        var base = origOcU(u, m, ctx);
         if (!u) return base;
         if (u.bs && hasEff(u, function (ef) { return !!ef.keepOcWhenShocked; })) {
           return Math.max(1, base);

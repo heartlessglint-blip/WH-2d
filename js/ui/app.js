@@ -297,9 +297,8 @@
     var say = function (t) { setLog(function (l) { return [t].concat(l).slice(0, 40); }); };
     var pl = function (p) { return 'Player ' + (p ? 'B' : 'A'); };
     var sanitizeShockedOrders = function (u) {
-      if (u && u.bs && Array.isArray(u.ords) && u.ords.length && arm && arm[u.p] && arm[u.p].f === 'ig') {
-        return Object.assign({}, u, { ords: [] });
-      }
+      // 11e Dec 2026 Voice of Command Errata & Kasrkin FAQ:
+      // Battle-shocked units cannot receive new Voice of Command Orders, but existing Orders stay active.
       return u;
     };
     var patchU = function (id, fn) { setUnits(function (us) { return us.map(function (u) { return u.id === id ? sanitizeShockedOrders(fn(u)) : u; }); }); };
@@ -1369,7 +1368,10 @@
           var igH = R.getFactionHooks ? R.getFactionHooks('ig') : null;
           if (vo.of) {
             var offU = units.find(function (x) { return x.id === vo.of; });
-            var vTgts = (offU && igH && igH.validOrderTargets)
+            var offLim = offU && igH && igH.orderLimitOf ? igH.orderLimitOf(offU, arm[ap]) : 1;
+            var offSelfOnly = !!(offU && offU.name === 'Kasrkin' && !/Officer/i.test((offU.kw || '') + ' ' + (offU.ldk || '')));
+            var offHasLeft = offU && (offSelfOnly ? !offU.so : ((offU.oi || 0) < offLim));
+            var vTgts = (offU && offHasLeft && igH && igH.validOrderTargets)
               ? igH.validOrderTargets(offU, units, function (a, b) { return R.edU(a, b, ctx); })
               : [];
             if (vTgts.some(function (z) { return z.id === clickedU.id; })) {
@@ -1378,9 +1380,19 @@
               return;
             }
           }
-          if ((clickedU.kw || '').indexOf('Officer') >= 0 || clickedU.name === 'Kasrkin') {
-            setVo({ of: clickedU.id });
-            setMsg('Officer selected: ' + clickedU.label + '. Click a friendly unit in range or pick an Order target on the right.');
+          var isOffClick = /Officer/i.test((clickedU.kw || '') + ' ' + (clickedU.ldk || ''));
+          var isKasrkinClick = clickedU.name === 'Kasrkin';
+          if (isOffClick || isKasrkinClick) {
+            var cLim = igH && igH.orderLimitOf ? igH.orderLimitOf(clickedU, arm[ap]) : (isOffClick ? 1 : 0);
+            if (isOffClick && !clickedU.bs && (clickedU.oi || 0) < cLim) {
+              setVo({ of: clickedU.id });
+              setMsg('Officer selected: ' + clickedU.label + ' (' + (clickedU.oi || 0) + '/' + cLim + ' orders used). Click a friendly unit in range or pick an Order target on the right.');
+            } else if (isKasrkinClick && !clickedU.so) {
+              setVo({ of: clickedU.id, tg: clickedU.id, self: true });
+              setMsg('Warrior Elite selected on ' + clickedU.label + '. Pick a free self-Order on the right.');
+            } else {
+              setMsg(clickedU.label + (clickedU.bs && isOffClick ? ' is Battle-shocked and cannot issue Orders.' : ' has no Orders remaining this phase.'));
+            }
           }
         }
       }
@@ -2766,19 +2778,56 @@
       var o = units.find(function (x) { return x.id === vo.of; });
       var t = units.find(function (x) { return x.id === vo.tg; });
       if (!o || !t) return;
-      var s = o.name === 'Kasrkin' && t.id === o.id && (!o.ldr || vo.self) ? 'self' : 'off';
+      var igH = R.getFactionHooks ? R.getFactionHooks('ig') : null;
+      var isOff = /Officer/i.test((o.kw || '') + ' ' + (o.ldk || ''));
+      var s = (o.name === 'Kasrkin' && t.id === o.id && (!isOff || vo.self)) ? 'self' : 'off';
+      var lim = (igH && igH.orderLimitOf) ? igH.orderLimitOf(o, arm[ap]) : (isOff ? 1 : 0);
+      if (s === 'self') {
+        if (o.so) { setMsg(o.label + ' already used Warrior Elite this round.'); return; }
+      } else {
+        if (o.bs) { setMsg(o.label + ' is Battle-shocked and cannot issue Orders.'); return; }
+        if ((o.oi || 0) >= lim) { setMsg(o.label + ' has already issued all ' + lim + ' Order(s).'); return; }
+        if (t.bs) { setMsg(t.label + ' is Battle-shocked and cannot receive Orders.'); return; }
+      }
+      var allowed = (igH && igH.allowedOrdersFor) ? igH.allowedOrdersFor(o, s === 'self') : ['ta', 'mm', 'fb', 'fr', 'tc', 'dh'];
+      if (allowed.indexOf(k) < 0) {
+        setMsg(o.label + ' cannot issue that Order.');
+        return;
+      }
+      var curOrds = t.ords || [];
+      if (curOrds.some(function (q) { return q.k === k; })) {
+        setMsg(t.label + ' is already affected by that Order.');
+        return;
+      }
+      var maxOff = (igH && igH.maxOfficerOrdersOn) ? igH.maxOfficerOrdersOn(t) : 1;
       patchU(t.id, function (x) {
-        return Object.assign({}, x, {
-          ords: (x.ords || []).filter(function (q) { return q.s !== s; }).concat([{ k: k, s: s }])
-        });
+        var existing = (x.ords || []).slice();
+        if (s === 'self') {
+          existing = existing.filter(function (q) { return q.s !== 'self'; });
+        } else {
+          var offList = existing.filter(function (q) { return q.s === 'off'; });
+          var selfList = existing.filter(function (q) { return q.s !== 'off'; });
+          while (offList.length >= maxOff) offList.shift();
+          existing = selfList.concat(offList);
+        }
+        return Object.assign({}, x, { ords: existing.concat([{ k: k, s: s }]) });
       });
+      var nextOi = (o.oi || 0) + (s === 'off' ? 1 : 0);
       patchU(o.id, function (x) {
         return s === 'self'
           ? Object.assign({}, x, { so: true })
           : Object.assign({}, x, { oi: (x.oi || 0) + 1 });
       });
-      setVo({});
-      say(pl(ap) + ': ' + o.label + ' orders ' + t.label + ' (' + k + ').');
+      var ORD = (igH && igH.orders) || {};
+      var ordLbl = (ORD[k] || k).split(' (')[0];
+      if (s === 'off' && nextOi < lim) {
+        setVo({ of: o.id });
+        setMsg(o.label + ' issued ' + ordLbl + ' to ' + t.label + ' (' + nextOi + '/' + lim + ' used — pick next target).');
+      } else {
+        setVo({});
+        setMsg('');
+      }
+      say(pl(ap) + ': ' + o.label + (s === 'self' ? ' (Warrior Elite)' : '') + ' orders ' + t.label + ' (' + ordLbl + ').');
     }
 
     function setKt(x, k) {
