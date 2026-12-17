@@ -1039,15 +1039,15 @@
     var okUnit = function (x) {
       var kw = x.kw || '';
       if (ld === 'Lord Solar Leontus' || ld === 'Commissar Yarrick' || allTypes) {
-        return /(Regiment|Squadron|Titanic)/i.test(kw);
+        return /\b(Regiment|Squadron|Titanic)\b/i.test(kw);
       }
       if (ld === 'Tank Commander' || ld === 'Rogal Dorn Commander') {
-        return /Squadron/i.test(kw);
+        return /\bSquadron\b/i.test(kw);
       }
       if (ld === "Gaunt's Ghosts") {
-        return /Regiment/i.test(kw) || x.name === "Gaunt's Ghosts";
+        return /\bRegiment\b/i.test(kw) || x.name === "Gaunt's Ghosts";
       }
-      return /Regiment/i.test(kw);
+      return /\bRegiment\b/i.test(kw);
     };
     return (allUnits || []).filter(function (x) {
       return x.p === officer.p && x.status === 'placed' && !x.bs && okUnit(x) &&

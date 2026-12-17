@@ -186,6 +186,90 @@
     return chMap;
   }
 
+  var _losAnglesOn = (function () {
+    try { return global.localStorage ? global.localStorage.getItem('tmsAngles') !== 'off' : true; } catch (_) { return true; }
+  })();
+
+  function getLosAnglesOn() { return _losAnglesOn; }
+  function setLosAnglesOn(v) {
+    _losAnglesOn = !!v;
+    try { if (global.localStorage) global.localStorage.setItem('tmsAngles', _losAnglesOn ? 'on' : 'off'); } catch (_) {}
+    return _losAnglesOn;
+  }
+
+  function renderLiveSightlines(els, state, ctx, actions, units, mvUnit, pv, phase, H) {
+    if (!_losAnglesOn || state.aiTurn) return;
+    if (phase !== 'Movement' && phase !== 'Command') return;
+    var R = WH.rules || {};
+    if (typeof R.previewUnitSightlines11e !== 'function') return;
+
+    var dragU = null, provModels = null, dragInvalid = false;
+    if (pv && pv.mode === 'move' && Array.isArray(pv.ids) && pv.ids.length) {
+      dragU = findUnitOf(pv.ids[0], units, actions);
+      if (dragU && dragU.status === 'placed') {
+        var dx = pv.x1 - pv.x0, dy = pv.y1 - pv.y0;
+        var moveSet = new Set(pv.ids);
+        provModels = (dragU.models || []).map(function (m) {
+          return moveSet.has(m.id) ? Object.assign({}, m, { x: m.x + dx, y: m.y + dy }) : m;
+        });
+        var why = typeof actions.moveCheck === 'function'
+          ? actions.moveCheck(pv.ids, dx, dy)
+          : (R.moveCheck ? R.moveCheck(pv.ids, dx, dy, dragU, ctx) : '');
+        dragInvalid = !!why;
+      }
+    }
+
+    var subjectU = dragU || (mvUnit && mvUnit.status === 'placed' ? mvUnit : null);
+    var ap = ctx.ap != null ? ctx.ap : state.ap;
+    if (!subjectU || (ap != null && subjectU.p !== ap)) return;
+
+    var lines = R.previewUnitSightlines11e(subjectU, provModels, ctx);
+    var blockedShown = 0;
+    lines.forEach(function (ln) {
+      if (ln.state === 'blocked' || ln.state === 'hidden15') {
+        if (blockedShown >= 2) return;
+        blockedShown++;
+      }
+      var col = '#94a3b8', dash = '.45 .3', sw = 0.16, tag = '';
+      var dTxt = ln.dist.toFixed(1) + '"';
+      var cntTxt = ln.totalModels > 1 ? (' ' + ln.firingCount + '/' + ln.totalModels) : '';
+      if (ln.state === 'clear') {
+        col = '#2ecc71'; dash = undefined; sw = 0.2;
+        tag = '\u2714 ' + dTxt + cntTxt;
+      } else if (ln.state === 'cover') {
+        col = '#f2c94c'; dash = '.5 .25'; sw = 0.19;
+        tag = '\u25d0 ' + dTxt + ' Cov' + cntTxt;
+      } else if (ln.state === 'indirect') {
+        col = '#a78bfa'; dash = '.3 .3'; sw = 0.17;
+        tag = '\u2312 ' + dTxt + ' Ind';
+      } else if (ln.state === 'los_blocked_rule') {
+        col = '#60a5fa'; dash = '.35 .3'; sw = 0.15;
+        var reason = ln.noShootWhy ? 'No Shoot' : (ln.loneOp && ln.dist > ln.loneOp ? ('>' + ln.loneOp + '" LoneOp') : ('>' + ln.maxWpnR + '" Rng'));
+        tag = 'LoS ' + dTxt + ' (' + reason + ')';
+      } else if (ln.state === 'hidden15') {
+        col = '#f28c18'; dash = '.25 .25'; sw = 0.13;
+        tag = '\u2715 ' + dTxt + ' (>15" Hid)';
+      } else {
+        col = 'var(--bad)'; dash = '.22 .28'; sw = 0.12;
+        tag = '\u2715 No LoS (' + dTxt + ')';
+      }
+
+      var mx = (ln.from.x + ln.to.x) / 2;
+      var my = H - (ln.from.y + ln.to.y) / 2;
+      var op = dragInvalid ? 0.45 : (ln.state === 'blocked' ? 0.55 : 0.88);
+      var pillW = Math.max(3.6, tag.length * 0.46 + 0.7);
+
+      els.push(html`<g key=${'los_pv_' + ln.tid} opacity=${op} pointerEvents="none">
+        <line x1=${ln.from.x} y1=${H - ln.from.y} x2=${ln.to.x} y2=${H - ln.to.y}
+          stroke=${col} strokeWidth=${sw} strokeDasharray=${dash}/>
+        <circle cx=${ln.to.x} cy=${H - ln.to.y} r="0.32" fill=${col}/>
+        <rect x=${mx - pillW / 2} y=${my - 0.82} width=${pillW} height="1.28" rx="0.26"
+          fill="var(--panel)" fillOpacity="0.88" stroke=${col} strokeWidth="0.1"/>
+        <text x=${mx} y=${my + 0.12} fontSize="0.78" fontWeight="700" textAnchor="middle" fill=${col}>${tag}</text>
+      </g>`);
+    });
+  }
+
   /* ---- Battle Tactical Overlays ---- */
 
   function overlay(params) {
@@ -429,6 +513,8 @@
         }
       });
     }
+
+    renderLiveSightlines(els, state, ctx, actions, units, mvUnit, pv, phase, H);
 
     // Drag-move & wall-climb path preview
     if (pv && pv.mode === 'move' && Array.isArray(pv.ids) && pv.ids.length) {
@@ -823,9 +909,9 @@
             return m.n + (badge ? ' [' + badge + ']' : '') + wTxt + (cCnt ? ' [' + cCnt + ' embarked]' : '');
           })()}</title>
           ${isRect(m)
-            ? html`<rect x=${m.x - m.bw / 2 - 0.25} y=${H - m.y - m.l / 2 - 0.25} width=${m.bw + 0.5} height=${m.l + 0.5}
+            ? html`<rect x=${m.x - m.bw / 2 - 0.08} y=${H - m.y - m.l / 2 - 0.08} width=${m.bw + 0.16} height=${m.l + 0.16}
                 transform=${'rotate(' + (m.a || 0) + ' ' + m.x + ' ' + (H - m.y) + ')'} fill="transparent"/>`
-            : html`<circle cx=${m.x} cy=${H - m.y} r=${r + 0.45} fill="transparent"/>`}
+            : html`<circle cx=${m.x} cy=${H - m.y} r=${r + 0.08} fill="transparent"/>`}
           ${SP && isRect(m) && SP.renderRectToken
             ? SP.renderRectToken({ m: m, u: mu0, fid: fid, H: H, selected: selected, isBad: isBad, badge: badge, cargoCount: mu0 ? (cargoMap[mu0.id] || 0) : 0 })
             : SP && !isRect(m) && SP.renderRoundToken
@@ -982,6 +1068,15 @@
           <button aria-pressed=${ruler} className=${ruler ? 'go' : ''} onClick=${toggleRuler}>
             Ruler: ${ruler ? 'ON' : 'OFF'}
           </button>
+          <button aria-pressed=${_losAnglesOn} className=${_losAnglesOn ? 'go' : ''}
+            title="Show live firing angles, cover, and range while moving or rotating units"
+            onClick=${function () {
+              var next = setLosAnglesOn(!_losAnglesOn);
+              if (actions.setMsg) actions.setMsg('Firing-angle preview: ' + (next ? 'ON' : 'OFF'));
+              else if (actions.setHov) actions.setHov(null);
+            }}>
+            Angles: ${_losAnglesOn ? 'ON' : 'OFF'}
+          </button>
           ${rm ? html`<span><b>${Math.hypot(rm.x1 - rm.x0, rm.y1 - rm.y0).toFixed(1)}"</b></span>` : null}
           <label title="Toggle AI control of Player B">
             <input type="checkbox" checked=${ai}
@@ -1017,5 +1112,5 @@
   }
 
   WH.ui.renderBoard = renderBoard;
-  WH.ui.board = { renderBoard: renderBoard, overlay: overlay, rulerEl: rulerEl };
+  WH.ui.board = { renderBoard: renderBoard, overlay: overlay, rulerEl: rulerEl, getLosAnglesOn: getLosAnglesOn, setLosAnglesOn: setLosAnglesOn };
 })(typeof globalThis !== 'undefined' ? globalThis : window);

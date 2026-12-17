@@ -979,8 +979,13 @@
 
     var models = (u.models || [])
       .filter(function (m) { return modelHasWeapon(u, m, w); })
-      .map(function (m) { return { m: m, d: minDistToModels(m, tPlaced, G), b: 0, mt: 0 }; })
-      .filter(function (x) { return isMelee ? G.eligM(u, x.m, tPlaced) : (x.d <= w.R && ((!c.ow && hasInd) || G.mSeeU(x.m, t, ct, terrain))); });
+      .map(function (m) {
+        var rawD = minDistToModels(m, tPlaced, G);
+        var halfSnap = Math.round(rawD * 2) / 2;
+        var dClean = Math.abs(rawD - halfSnap) <= 1e-6 ? halfSnap : rawD;
+        return { m: m, d: dClean, b: 0, mt: 0 };
+      })
+      .filter(function (x) { return isMelee ? G.eligM(u, x.m, tPlaced) : (x.d <= w.R + 1e-6 && ((!c.ow && hasInd) || G.mSeeU(x.m, t, ct, terrain))); });
 
     var lb = isShoot && !G.los(u, t, ct, terrain);
     var indSpotted = !!(isShoot && hasInd && lb && !(u.mv && u.mv.moved) && C.units.some(function (z) {
@@ -1449,7 +1454,7 @@
         var tPlaced = placedOf(t), bestD = 1e9, ok = false;
         for (var i = 0; i < firing.length; i++) {
           var md = minDistToModels(firing[i], tPlaced, G);
-          if (md <= w.R && (hasInd || G.mSeeU(firing[i], t, ct, C.terrain))) {
+          if (md <= w.R + 1e-6 && (hasInd || G.mSeeU(firing[i], t, ct, C.terrain))) {
             ok = true; if (md < bestD) bestD = md;
           }
         }
@@ -1464,19 +1469,132 @@
     var C = normCtx(ctx);
     return tgtsB(u, w, C).filter(function (x) {
       var t = x.t;
-      if (t.loneOpRange != null && x.d > t.loneOpRange) return false;
-      if (t.stratUntargetableRange != null && x.d > Math.max(18, t.stratUntargetableRange)) return false;
+      if (t.loneOpRange != null && x.d > t.loneOpRange + 1e-6) return false;
+      if (t.stratUntargetableRange != null && x.d > Math.max(18, t.stratUntargetableRange) + 1e-6) return false;
       var defHooks = getFactionHooks(C.arm[t.p] && C.arm[t.p].f);
       if (defHooks) {
         if (typeof defHooks.onTargetRangeCap === 'function') {
           var cap = defHooks.onTargetRangeCap(u, t, w, C);
-          if (typeof cap === 'number' && x.d > cap) return false;
+          if (typeof cap === 'number' && x.d > cap + 1e-6) return false;
         }
         if (typeof defHooks.canTarget === 'function' && !defHooks.canTarget(u, t, w, x.d, C)) return false;
         if (typeof defHooks.onTargetFilter === 'function' && !defHooks.onTargetFilter(u, t, w, x.d, C)) return false;
       }
       return true;
     });
+  }
+
+  // Live Movement / Command firing-angle evaluator for provisional model positions
+  function previewUnitSightlines11e(u, modelsOverride, ctx) {
+    if (!u || u.status !== 'placed') return [];
+    var G = geo(), C0 = normCtx(ctx);
+    var provModels = Array.isArray(modelsOverride) ? modelsOverride : (u.models || []);
+    var provMv = u.mv || null;
+    if (provMv && !provMv.locked) {
+      var sMap = provMv.start || {};
+      var movedProv = !!provMv.rotd || provModels.some(function (pm) {
+        var s = sMap[pm.id];
+        return s ? (Math.hypot(pm.x - s.x, pm.y - s.y) > 1e-5 || ((pm.a || 0) !== (s.a || 0))) : false;
+      });
+      provMv = Object.assign({}, provMv, { moved: movedProv });
+    }
+    var uProv = Object.assign({}, u, { models: provModels, mv: provMv });
+    var uPlaced = placedOf(uProv);
+    if (!uPlaced.length) return [];
+
+    var provMap = new Map();
+    provModels.forEach(function (m) { provMap.set(m.id, Object.assign({}, m, { p: u.p })); });
+    var provUnits = (C0.units || []).map(function (z) { return z.id === u.id ? uProv : z; });
+    var provAll = (C0.all || []).map(function (m) { return provMap.get(m.id) || m; });
+    var C = Object.assign({}, C0, { units: provUnits, all: provAll });
+
+    var allRanged = WPof(uProv, C).filter(function (w) { return w.t === 'r' && usable(w); });
+    if (!allRanged.length) return [];
+    var maxWpnR = allRanged.reduce(function (mx, w) { return Math.max(mx, w.R || 0); }, 0);
+    var eligRanged = allRanged.filter(function (w) { return !cant(uProv, w, C); });
+    var noShootWhy = !eligRanged.length ? (cant(uProv, allRanged[0], C) || 'Cannot shoot') : '';
+
+    var out = [];
+    provUnits.forEach(function (t) {
+      if (t.p === u.p || t.status !== 'placed') return;
+      var tPlaced = placedOf(t);
+      if (!tPlaced.length || isNaN(Tn(t, C)) || isNaN(Svn(t, C))) return;
+
+      var bestPairD = 1e9, fromPt = null, toPt = null;
+      uPlaced.forEach(function (um) {
+        tPlaced.forEach(function (tm) {
+          var d = G.ed ? G.ed(um, tm) : G.dist(um, tm);
+          if (d < bestPairD) { bestPairD = d; fromPt = um; toPt = tm; }
+        });
+      });
+
+      var visModels = uPlaced.filter(function (m) { return !G.mSeeU || G.mSeeU(m, t, C.tNo, C.terrain); });
+      var visCount = visModels.length;
+      if (visCount > 0) {
+        var bestVisD = 1e9;
+        visModels.forEach(function (vm) {
+          tPlaced.forEach(function (tm) {
+            var d = G.ed ? G.ed(vm, tm) : G.dist(vm, tm);
+            if (d < bestVisD) { bestVisD = d; fromPt = vm; toPt = tm; }
+          });
+        });
+      }
+
+      var canHit = false, hasDirect = false, allHaveCover = true, bestFiringCnt = 0;
+      eligRanged.forEach(function (w) {
+        var hit = tgts(uProv, w, C).some(function (z) { return z.t.id === t.id; });
+        if (!hit) return;
+        canHit = true;
+        var hasInd = hasKw(w.kw || '', 'IND');
+        var atk = calcAtk({ kind: 'shoot', uid: uProv.id, w: w, tid: t.id, by: uProv.p }, C);
+        if (atk && atk.models && atk.models.length) {
+          if (atk.models.length > bestFiringCnt) bestFiringCnt = atk.models.length;
+          if (!hasInd || !atk.lb) {
+            hasDirect = true;
+            if (!atk.trueCv) allHaveCover = false;
+          }
+        }
+      });
+
+      var state = '';
+      if (canHit && hasDirect) {
+        state = allHaveCover ? 'cover' : 'clear';
+      } else if (canHit) {
+        state = 'indirect';
+      } else if (visCount > 0) {
+        state = 'los_blocked_rule';
+      } else if (bestPairD <= Math.min(maxWpnR, 24) + 1e-6) {
+        var hidden15 = /Infantry|Beast|Swarm/i.test(t.kw || '') &&
+          ((C.tNo - (t.lastShotTurn != null ? t.lastShotTurn : -99)) > 1) &&
+          bestPairD > ((t.detectRange || 15) + 1e-6) &&
+          tPlaced.every(function (tm) { return G.inRuin && G.inRuin(tm, C.terrain); });
+        state = hidden15 ? 'hidden15' : 'blocked';
+      }
+
+      if (state && fromPt && toPt) {
+        var anchorA = G.isR && G.isR(fromPt) && G.hullPt ? G.hullPt(fromPt, toPt.x, toPt.y) : fromPt;
+        var anchorB = G.isR && G.isR(toPt) && G.hullPt ? G.hullPt(toPt, fromPt.x, fromPt.y) : toPt;
+        out.push({
+          tid: t.id,
+          targetName: t.label || t.name,
+          state: state,
+          dist: bestPairD,
+          visCount: visCount,
+          totalModels: uPlaced.length,
+          firingCount: bestFiringCnt || visCount,
+          maxWpnR: maxWpnR,
+          noShootWhy: noShootWhy,
+          loneOp: t.loneOpRange,
+          from: { x: anchorA.x, y: anchorA.y },
+          to: { x: anchorB.x, y: anchorB.y }
+        });
+      }
+    });
+
+    var rank = { clear: 0, cover: 1, indirect: 2, los_blocked_rule: 3, hidden15: 4, blocked: 5 };
+    return out
+      .sort(function (a, b) { return (rank[a.state] - rank[b.state]) || (a.dist - b.dist); })
+      .slice(0, 7);
   }
 
   /* ---- 11e Unified Fire Overwatch Salvo Builder (15.08, 15.09, 18.08, 24.07) ---- */
@@ -2759,7 +2877,7 @@
     WPb: WPb, fdWeapons: fdWeapons, WPof: WPof, armed: armed, usable: usable, chain: chain, shuf: shuf,
     hitOk: hitOk, wndOk: wndOk, clampA: clampA, calcAtk: calcAtk, aiShouldSnipeLeader11e: aiShouldSnipeLeader11e, expA: expA, expDmg: expDmg, seq: seq,
     resolveHazardRolls11e: resolveHazardRolls11e, applyDamagePackets11e: applyDamagePackets11e,
-    cant: cant, isOneShotWeapon: isOneShotWeapon, isOneShotExpended: isOneShotExpended, deadlyDemiseOf11e: deadlyDemiseOf11e, checkUnitPose11e: checkUnitPose11e, tgtsB: tgtsB, tgts: tgts,
+    cant: cant, isOneShotWeapon: isOneShotWeapon, isOneShotExpended: isOneShotExpended, deadlyDemiseOf11e: deadlyDemiseOf11e, checkUnitPose11e: checkUnitPose11e, tgtsB: tgtsB, tgts: tgts, previewUnitSightlines11e: previewUnitSightlines11e,
     overwatchWeapons11e: overwatchWeapons11e, buildOverwatchChain11e: buildOverwatchChain11e,
     Mof: Mof, maxMv: maxMv, eng: eng, engU: engU, hasM: hasM, blockers: blockers,
     moveCheck: moveCheck, rotSweep: rotSweep, wePileLimit: wePileLimit, pileErr: pileErr, canUnitAdvance11e: canUnitAdvance11e, canUnitFallBack11e: canUnitFallBack11e, forcesDesperateEscape11e: forcesDesperateEscape11e,

@@ -308,8 +308,52 @@
       }));
     }
     var r = m.r || 0.7, out = [c];
-    for (var i = 0; i < 8; i++) out.push({ x: m.x + r * Math.cos(i * Math.PI / 4), y: m.y + r * Math.sin(i * Math.PI / 4) });
+    for (var i = 0; i < 12; i++) {
+      var ang = (i * Math.PI) / 6;
+      out.push({ x: m.x + r * Math.cos(ang), y: m.y + r * Math.sin(ang) });
+    }
     return out;
+  }
+
+  // High-density perimeter sampling for 11e True Line of Sight & Partial Cover (06.01 & 13.08):
+  // <= 0.9" subdivisions (including all corners & midpoints) on rectangular hulls; 16-32 rim points on round bases.
+  function losPtsOf(m) {
+    var c = { x: m.x, y: m.y };
+    if (isR(m)) {
+      var K = corners(m), hOut = [c];
+      for (var ei = 0; ei < 4; ei++) {
+        var p = K[ei], q = K[(ei + 1) % 4];
+        var edgeLen = Math.hypot(q.x - p.x, q.y - p.y);
+        var steps = 2 * Math.max(1, Math.ceil(edgeLen / 1.8));
+        for (var s = 0; s < steps; s++) {
+          var t = s / steps;
+          hOut.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+        }
+      }
+      return hOut;
+    }
+    var r = m.r || 0.7, out = [c];
+    var n = r >= 1.8 ? 32 : (r >= 1.0 ? 24 : 16);
+    for (var i = 0; i < n; i++) {
+      var ang = (i * 2 * Math.PI) / n;
+      out.push({ x: m.x + r * Math.cos(ang), y: m.y + r * Math.sin(ang) });
+    }
+    return out;
+  }
+
+  function pairAimPts(fromM, toM) {
+    var c = { x: fromM.x, y: fromM.y };
+    if (isR(fromM)) {
+      return [hullPt(fromM, toM.x, toM.y), c];
+    }
+    var r = fromM.r || 0.7;
+    var ang = Math.atan2(toM.y - fromM.y, toM.x - fromM.x);
+    return [
+      { x: fromM.x + r * Math.cos(ang), y: fromM.y + r * Math.sin(ang) },
+      { x: fromM.x + r * Math.cos(ang + Math.PI / 2), y: fromM.y + r * Math.sin(ang + Math.PI / 2) },
+      { x: fromM.x + r * Math.cos(ang - Math.PI / 2), y: fromM.y + r * Math.sin(ang - Math.PI / 2) },
+      c
+    ];
   }
 
   function clipRectRaw(a, b, r, strict) {
@@ -331,6 +375,90 @@
   function clipRect(a, b, r, strict) {
     if (isRotRect(r)) return clipRectRaw(unrotPt(a, r), unrotPt(b, r), r, strict);
     return clipRectRaw(a, b, r, strict);
+  }
+
+  function clipRectStrictRaw(a, b, r, segLen) {
+    var t0 = 0, t1 = 1, dx = b.x - a.x, dy = b.y - a.y;
+    var edges = [[-dx, a.x - r.x0], [dx, r.x1 - a.x], [-dy, a.y - r.y0], [dy, r.y1 - a.y]];
+    for (var i = 0; i < 4; i++) {
+      var p = edges[i][0], q = edges[i][1];
+      if (Math.abs(p) < 1e-12) {
+        if (q <= 1e-7) return false;
+      } else {
+        var t = q / p;
+        if (p < 0) { if (t > t1) return false; if (t > t0) t0 = t; }
+        else { if (t < t0) return false; if (t < t1) t1 = t; }
+      }
+    }
+    return (t1 - t0) * (segLen || Math.hypot(dx, dy)) > 1e-6;
+  }
+
+  function clipIntervalPadRaw(a, b, r, eps) {
+    var t0 = 0, t1 = 1, dx = b.x - a.x, dy = b.y - a.y;
+    var edges = [
+      [-dx, a.x - (r.x0 - eps)],
+      [dx, (r.x1 + eps) - a.x],
+      [-dy, a.y - (r.y0 - eps)],
+      [dy, (r.y1 + eps) - a.y]
+    ];
+    for (var i = 0; i < 4; i++) {
+      var p = edges[i][0], q = edges[i][1];
+      if (Math.abs(p) < 1e-12) {
+        if (q < 0) return null;
+      } else {
+        var t = q / p;
+        if (p < 0) { if (t > t1) return null; if (t > t0) t0 = t; }
+        else { if (t < t0) return null; if (t < t1) t1 = t; }
+      }
+    }
+    return t1 >= t0 ? [t0, t1] : null;
+  }
+
+  function ptInWall(pt, w, eps) {
+    var u = isRotRect(w) ? unrotPt(pt, w) : pt;
+    return u.x >= w.x0 - eps && u.x <= w.x1 + eps && u.y >= w.y0 - eps && u.y <= w.y1 + eps;
+  }
+
+  // Blocks rays that enter a solid wall's interior OR pass through a seam/pinch between two abutting wall segments,
+  // while allowing hulls/bases touching an outer wall face to shoot outward cleanly.
+  function wallsBlockRay(a, b, walls) {
+    if (!walls || !walls.length) return false;
+    var dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy);
+    if (L <= 1e-9) return false;
+    var touching = null;
+    for (var i = 0; i < walls.length; i++) {
+      var w = walls[i], rot = isRotRect(w);
+      var ua = rot ? unrotPt(a, w) : a;
+      var ub = rot ? unrotPt(b, w) : b;
+      if (clipRectStrictRaw(ua, ub, w, L)) return true;
+      var iv = clipIntervalPadRaw(ua, ub, w, 1e-6);
+      if (iv) {
+        if (!touching) touching = [];
+        touching.push({ w: w, t0: iv[0], t1: iv[1] });
+      }
+    }
+    if (touching && touching.length >= 2) {
+      var nx = (-dy / L) * 2e-4, ny = (dx / L) * 2e-4;
+      for (var j = 0; j < touching.length; j++) {
+        for (var k = j + 1; k < touching.length; k++) {
+          var tLo = Math.max(touching[j].t0, touching[k].t0);
+          var tHi = Math.min(touching[j].t1, touching[k].t1);
+          if (tHi >= tLo - 1e-6) {
+            var tm = 0.5 * (tLo + tHi);
+            var mx = a.x + dx * tm, my = a.y + dy * tm;
+            var pPlus = { x: mx + nx, y: my + ny };
+            var pMinus = { x: mx - nx, y: my - ny };
+            var inPlus = false, inMinus = false;
+            for (var m = 0; m < touching.length; m++) {
+              if (!inPlus && ptInWall(pPlus, touching[m].w, 1e-6)) inPlus = true;
+              if (!inMinus && ptInWall(pMinus, touching[m].w, 1e-6)) inMinus = true;
+            }
+            if (inPlus && inMinus) return true;
+          }
+        }
+      }
+    }
+    return false;
   }
 
   function segBox(a, b, r) { return clipRect(a, b, r, true); }
@@ -581,7 +709,7 @@
 
   function ptLos(a, b, mA, mB, terrain, wallsArg) {
     var T = extractTerrain(terrain, wallsArg);
-    if (T.wall.length && T.wall.some(function (w) { return wDist(a, b, w) < 1e-9; })) return false;
+    if (T.wall.length && wallsBlockRay(a, b, T.wall)) return false;
     var pA = mA || a, pB = mB || b;
     if (T.ruin.length) {
       var groups = ruinGroups(T.ruin);
@@ -597,23 +725,49 @@
     });
   }
 
-  function mSeeU(m, t, curTurn, terrain, wallsArg) {
-    var turn = curTurn != null ? curTurn : 0, T = extractTerrain(terrain, wallsArg), A = ptsOf(m);
+  function isHidden15Model(m, o, t, curTurn, T, customIds) {
+    var turn = curTurn != null ? curTurn : 0;
     var ibs = /Infantry|Beast|Swarm/i.test((t && t.kw) || '');
     var silent = (turn - (t && t.lastShotTurn != null ? t.lastShotTurn : -99)) > 1;
-    var detR = (t && t.detectRange) || 15, customIds = customTerrainKeys(T);
-    var hasLosBlockers = T.wall.length > 0 || T.ruin.length > 0 || customIds.length > 0;
+    var detR = (t && t.detectRange) || 15;
+    if (ibs && silent && inRuin(o, T.ruin) && shapeD(m, o) > detR + 1e-6) return true;
+    var cIds = customIds || customTerrainKeys(T);
+    return cIds.some(function (tid) {
+      var def = WH.terrainTypes[tid];
+      return def && typeof def.isHiddenFrom === 'function' && def.isHiddenFrom(m, o, t, turn, T[tid]);
+    });
+  }
 
+  function mSeeM(m, o, t, curTurn, terrain, wallsArg, preA) {
+    if (!m || !o || o.placed === false) return false;
+    var T = extractTerrain(terrain, wallsArg);
+    var customIds = customTerrainKeys(T);
+    if (isHidden15Model(m, o, t, curTurn, T, customIds)) return false;
+    var hasLosBlockers = T.wall.length > 0 || T.ruin.length > 0 || customIds.length > 0;
+    if (!hasLosBlockers) return true;
+
+    // Fast analytical pair-directed tangent & hull closest-point check
+    var aimA = pairAimPts(m, o), aimB = pairAimPts(o, m);
+    for (var i = 0; i < aimA.length; i++) {
+      for (var j = 0; j < aimB.length; j++) {
+        if (ptLos(aimA[i], aimB[j], m, o, T)) return true;
+      }
+    }
+
+    // Full dense perimeter fallback for tight wall-corner peeks & narrow gaps
+    var A = preA || losPtsOf(m), B = losPtsOf(o);
+    return B.some(function (b) {
+      return A.some(function (a) { return ptLos(a, b, m, o, T); });
+    });
+  }
+
+  function mSeeU(m, t, curTurn, terrain, wallsArg) {
+    var turn = curTurn != null ? curTurn : 0, T = extractTerrain(terrain, wallsArg);
+    var A = null;
     return ((t && t.models) || []).some(function (o) {
       if (o.placed === false) return false;
-      if (ibs && silent && inRuin(o, T.ruin) && shapeD(m, o) > detR + 1e-9) return false;
-      if (customIds.some(function (tid) {
-        var def = WH.terrainTypes[tid];
-        return def && typeof def.isHiddenFrom === 'function' && def.isHiddenFrom(m, o, t, turn, T[tid]);
-      })) return false;
-      return !hasLosBlockers || ptsOf(o).some(function (b) {
-        return A.some(function (a) { return ptLos(a, b, m, o, T); });
-      });
+      if (!A) A = losPtsOf(m);
+      return mSeeM(m, o, t, turn, T, undefined, A);
     });
   }
 
@@ -625,16 +779,19 @@
     if (!T.wall.length && !T.ruin.length && !T.crater.length && !customIds.length) return false;
     var ibs = /Infantry|Beast|Swarm/i.test((t && t.kw) || '');
     var hasLosBlockers = T.wall.length > 0 || T.ruin.length > 0 || customIds.length > 0;
+    var bCache = null;
 
     return ms.some(function (x) {
-      var fm = x.m || x, A = ptsOf(fm);
-      return targets.every(function (o) {
+      var fm = x.m || x, A = losPtsOf(fm);
+      return targets.every(function (o, idx) {
         if (ibs && (inRuin(o, T.ruin) || inCr(o, T.crater))) return true;
         if (customIds.some(function (tid) {
           var def = WH.terrainTypes[tid];
           return def && typeof def.grantsCoverInside === 'function' && def.grantsCoverInside(o, t, T[tid]);
         })) return true;
-        return hasLosBlockers && ptsOf(o).some(function (b) {
+        if (!hasLosBlockers) return false;
+        if (!bCache) bCache = targets.map(losPtsOf);
+        return bCache[idx].some(function (b) {
           return A.every(function (a) { return !ptLos(a, b, fm, o, T); });
         });
       });
@@ -770,13 +927,13 @@
     return null;
   }
 
-  Object.assign(WH.geometry, {
+  Object.assign((WH.geometry = WH.geometry || {}), {
     ENGAGEMENT_RANGE, OBJ_MARKER_RADIUS, SP, normTerrain, inBoard,
     baseR, rOf, dist, segD, isR, isRotRect, rectObb, rotPt, unrotPt, rotateRectAround, rectBounds,
     frame, corners, box, satOv, ptR, polyD,
     shapeD, ed: shapeD, ovl, ovlG: ovl, hull, sweepHit, ptPolyD, segCross,
-    segPolyD, blkSeg, ptsOf, segBox, rD, segX, wDist, inRect, ruinGroups,
+    segPolyD, blkSeg, ptsOf, losPtsOf, pairAimPts, wallsBlockRay, segBox, rD, segX, wDist, inRect, ruinGroups,
     er, inER, eligM, coh, cen, hullPt, hitW, inRuin, inCr, crossCr,
-    wallPen, findPath, ptLos, mSeeU, partialCover, los, hullPts, free, okPos, autoLayout
+    wallPen, findPath, ptLos, isHidden15Model, mSeeM, mSeeU, partialCover, los, hullPts, free, okPos, autoLayout
   });
 })(typeof globalThis !== 'undefined' ? globalThis : window);
